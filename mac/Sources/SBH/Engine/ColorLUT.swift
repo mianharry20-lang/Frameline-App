@@ -152,7 +152,16 @@ enum ColorLUT {
                         y += con * 0.85 * (S - yc)
                     }
                     y = max(0, y)
-                    if y0 > 1e-5 { let k = y / y0; r *= k; gg *= k; b *= k } else { r = y; gg = y; b = y }
+                    if y0 > 1e-5 {
+                        // brightness follows the tone controls; colour grows less than brightness when lifted,
+                        // and a black lift fades toward neutral (like Lightroom), so dark colours don't glow
+                        let k = y / y0
+                        var cs = k > 1 ? pow(k, 0.5) : k
+                        if bl > 0 { cs *= 1 - 0.35 * bl * (1 - min(1, y * 2)) }
+                        r = y + (r - y0) * cs; gg = y + (gg - y0) * cs; b = y + (b - y0) * cs
+                        let mn = min(r, gg, b)
+                        if mn < 0 && y > mn { let t = y / (y - mn); r = y + (r - y) * t; gg = y + (gg - y) * t; b = y + (b - y) * t }
+                    } else { r = y; gg = y; b = y }
                     let mx = max(r, gg, b)
                     if mx > 1 { let t = min(1, (mx - 1) / mx); r = r / mx * (1 - t) + t; gg = gg / mx * (1 - t) + t; b = b / mx * (1 - t) + t }
                     // --- vibrance / saturation ---
@@ -162,6 +171,9 @@ enum ColorLUT {
                         let skin = (r > gg && gg > b) ? 0.5 : 0
                         let k = max(0, 1 + sat + vib * 1.2 * (1 - cs) * (vib > 0 ? (1 - skin) : 1))
                         r = ly + (r - ly) * k; gg = ly + (gg - ly) * k; b = ly + (b - ly) * k
+                        // more saturation must not push a channel below zero (clipping it would make the colour purer)
+                        let mn = min(r, gg, b)
+                        if mn < 0 && ly > mn { let t = max(0, ly) / (ly - mn); r = ly + (r - ly) * t; gg = ly + (gg - ly) * t; b = ly + (b - ly) * t }
                     }
                     // --- colour mixer / B&W mix ---
                     if s.bw || hslActive {

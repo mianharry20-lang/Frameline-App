@@ -303,6 +303,30 @@ extension AppState {
             if drawNow(ctx) != base { changed += 1 } else { log.check("preset \(p.id) changes the picture", false) }
         }
         log.check("all \(Presets.builtin.count) built-in presets change the picture", changed == Presets.builtin.count)
+
+        // dark saturated clothes (navy suit) must not turn electric under any look
+        do {
+            let lin = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+            func satOf(_ c: (Double, Double, Double)) -> Double {
+                let mx = max(c.0, c.1, c.2), mn = min(c.0, c.1, c.2); return mx > 0 ? (mx - mn) / mx : 0
+            }
+            // in gamut navy, and a RAW-style navy that lies outside sRGB (negative red)
+            let navies: [(Double, Double, Double)] = [(0.010, 0.013, 0.070), (-0.006, 0.010, 0.085)]
+            var worst = ("", 0.0)
+            for (ni, n) in navies.enumerated() {
+                let src = CIImage(color: CIColor(red: n.0, green: n.1, blue: n.2, alpha: 1, colorSpace: lin)!)
+                    .cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+                let plain = Engine.shared.developed(src, DevelopSettings(), Engine.Options())
+                let s0 = satOf(Engine.shared.sample(plain, at: CGPoint(x: 32, y: 32), radius: 8))
+                for p in Presets.builtin where !p.folder.contains("Effects") {
+                    let st = SettingsDict.applyLook(p.dict, to: DevelopSettings())
+                    let out = Engine.shared.sample(Engine.shared.developed(src, st, Engine.Options()), at: CGPoint(x: 32, y: 32), radius: 8)
+                    let grow = satOf(out) - s0
+                    if grow > worst.1 { worst = ("\(p.name) (navy \(ni + 1))", grow) }
+                }
+            }
+            log.check("navy suit stays navy under every preset", worst.1 < 0.12, worst.1 > 0 ? String(format: "most: %@ +%.2f", worst.0, worst.1) : "")
+        }
         let presetsBefore = lib.presets.count
         savePreset(name: "Test Look", folder: "Test", groups: Set(SettingGroups.all.map(\.name)))
         log.check("save your own preset", lib.presets.count == presetsBefore + 1)

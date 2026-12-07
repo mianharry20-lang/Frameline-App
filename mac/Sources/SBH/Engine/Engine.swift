@@ -91,7 +91,7 @@ final class Engine {
         let s = o.before ? s0.beforeVersion : s0.effective
         let ext = src.extent
         let W = Double(ext.width), H = Double(ext.height), L = max(W, H)
-        var img = src
+        var img = gamutCompress(src)
 
         // spot removal / healing
         for sp in s.spots { img = applySpot(img, sp, W: W, H: H) }
@@ -107,16 +107,20 @@ final class Engine {
         if s.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": s.exposure]) }
         // highlights & shadows (local)
         if s.highlights < 0 || s.shadows != 0 {
+            let before = img
             img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
                 "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, s.highlights) / 100, "inputShadowAmount": s.shadows / 100,
             ])
+            if s.shadows > 0 { img = calmLiftedColour(img, original: before) }
         }
         // dynamic range: compress tones at a large radius so both ends keep detail
         if s.dynamicRange > 0 {
             let k = s.dynamicRange / 100
+            let before = img
             img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
                 "inputRadius": L * 0.025, "inputHighlightAmount": 1 - 0.75 * k, "inputShadowAmount": 0.7 * k,
             ])
+            img = calmLiftedColour(img, original: before)
             // keep some local contrast so the result doesn't look flat
             img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.01, "inputIntensity": 0.25 * k]).cropped(to: ext)
         }
@@ -208,6 +212,46 @@ final class Engine {
         // HDR: lift the brightest parts above SDR white
         if s.hdr && o.hdr && !o.cropMode { img = hdrBoost(img, stops: 2 * s.hdrAmount / 100) }
         return img
+    }
+
+    /// Soft gamut mapping (working space is linear sRGB): colours a RAW file holds outside sRGB, such as the
+    /// deep blue of a navy suit, would otherwise lose their negative channels when clipped and turn electric.
+    /// Here they move toward grey at the same brightness, and the most saturated colours ease in softly.
+    private static let gamutKernel: CIColorKernel? = try? CIColorKernel(source: """
+    kernel vec4 gamutCompress(__sample s) {
+        vec3 c = s.rgb;
+        float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        if (y <= 0.0) { return vec4(vec3(0.0), s.a); }
+        float m = min(c.r, min(c.g, c.b));
+        float r = (y - m) / y;            // 1.0 = on the sRGB edge, above 1 = outside
+        float knee = 0.75;
+        if (r > knee) {
+            float rr = knee + (1.0 - knee) * (1.0 - exp(-(r - knee) / (1.0 - knee)));
+            c = y + (c - y) * (rr / r);
+        }
+        return vec4(c, s.a);
+    }
+    """)
+    func gamutCompress(_ img: CIImage) -> CIImage {
+        guard let k = Engine.gamutKernel else { return img }
+        return k.apply(extent: img.extent, arguments: [img]) ?? img
+    }
+
+    /// After a shadow lift: keep the new brightness but let colour grow less than brightness does
+    /// (Lightroom-like). Without this, dark saturated colours (navy, maroon, bottle green) glow.
+    private static let calmKernel: CIColorKernel? = try? CIColorKernel(source: """
+    kernel vec4 calmLift(__sample a, __sample o) {
+        vec3 w = vec3(0.2126, 0.7152, 0.0722);
+        float ya = dot(a.rgb, w), yo = dot(o.rgb, w);
+        if (ya <= yo || yo <= 0.00001) { return a; }
+        float k = ya / yo;
+        vec3 chroma = (o.rgb - yo) * pow(k, 0.45);
+        return vec4(ya + chroma, a.a);
+    }
+    """)
+    func calmLiftedColour(_ img: CIImage, original: CIImage) -> CIImage {
+        guard let k = Engine.calmKernel else { return img }
+        return k.apply(extent: img.extent, arguments: [img, original]) ?? img
     }
 
     private static let hdrKernel: CIColorKernel? = try? CIColorKernel(source: """
@@ -327,9 +371,11 @@ final class Engine {
         if a.dehaze != 0 { img = dehaze(img, a.dehaze) }
         if a.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": a.exposure]) }
         if a.highlights < 0 || a.shadows != 0 {
+            let before = img
             img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
                 "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, a.highlights) / 100, "inputShadowAmount": a.shadows / 100,
             ])
+            if a.shadows > 0 { img = calmLiftedColour(img, original: before) }
         }
         if a.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": a.clarity / 100 * 0.7]) }
         if a.contrast != 0 || a.whites != 0 || a.blacks != 0 || a.saturation != 0 || a.highlights > 0 {
