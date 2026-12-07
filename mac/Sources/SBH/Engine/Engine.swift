@@ -634,24 +634,56 @@ final class Engine {
         return out
     }
 
-    /// Auto tone from the luminance histogram of the undeveloped image.
+    /// Auto tone from the histogram of the undeveloped image. Scene-aware: night and low-key photos stay
+    /// dark with deep blacks (only lifted a little), high-key photos stay bright, and when the dark parts have
+    /// a strong colour cast (a blue night sky, coloured street light) they are not lifted and colour is not boosted.
     func autoTone(_ src: CIImage, base: DevelopSettings) -> DevelopSettings {
         var neutral = DevelopSettings(); neutral.temp = base.temp; neutral.tint = base.tint
         let h = histogram(output(src, neutral, Options()))
+        func pct(_ a: [Float], _ q: Float) -> Double {
+            let total = max(1e-6, a.reduce(0, +))
+            var acc: Float = 0
+            for i in 0..<256 { acc += a[i]; if acc >= q * total { return Double(i) / 255 } }
+            return 1
+        }
         let total = max(1e-6, h.l.reduce(0, +))
-        func pct(_ q: Float) -> Double { var acc: Float = 0; for i in 0..<256 { acc += h.l[i]; if acc >= q * total { return Double(i) / 255 } }; return 1 }
-        let p01 = pct(0.005), p50 = pct(0.5), p99 = pct(0.995)
+        let p01 = pct(h.l, 0.005), p10 = pct(h.l, 0.10), p50 = pct(h.l, 0.5), p90 = pct(h.l, 0.90), p99 = pct(h.l, 0.995)
         let hiFrac = Double(h.l[240...].reduce(0, +) / total), loFrac = Double(h.l[..<16].reduce(0, +) / total)
-        let ev = min(2, max(-2, log2(pow(0.46 / max(p50, 0.02), 2.2)) * 0.6))
+
+        // Scene key
+        let night = p50 < 0.16 && p99 > 0.6                     // mostly dark with lights in it
+        let lowKey = !night && p50 < 0.28 && p90 > 0.55
+        let highKey = p50 > 0.68 && p10 > 0.35
+
+        // Colour cast in the shadows: compare the channels' 10th percentiles (sRGB)
+        let r10 = pct(h.r, 0.10), g10 = pct(h.g, 0.10), b10 = pct(h.b, 0.10)
+        let shadowCast = (max(r10, g10, b10) - min(r10, g10, b10)) / max(0.03, (r10 + g10 + b10) / 3)
+        let castyShadows = shadowCast > 0.45
+
+        // Exposure: bring the mid-tones toward a target that suits the scene, and never blow the highlights.
+        let target = night ? 0.22 : lowKey ? 0.32 : highKey ? max(p50, 0.62) : 0.46
+        var ev = log2(pow(target / max(p50, 0.02), 2.2)) * 0.6
+        let maxUp = night ? 0.6 : lowKey ? 0.9 : 1.8
+        let headroom = log2(pow(0.98 / max(p99, 0.05), 2.2))   // stops before the brightest 0.5 % clips
+        ev = min(ev, max(0, headroom) + (night ? 0.3 : 0.5), maxUp)
+        ev = max(-2, ev)
         let k = pow(2, ev / 2.2)
+
         var s = base
         s.exposure = (ev * 100).rounded() / 100
-        s.contrast = min(30, max(-20, ((0.55 - (p99 - p01)) * 60).rounded()))
-        s.highlights = -min(70, max(0, (hiFrac * 600 + (p99 * k > 0.96 ? 25 : 0)).rounded()))
-        s.shadows = min(60, max(0, (loFrac * 500 + (p50 < 0.3 ? 15 : 0)).rounded()))
-        s.whites = min(40, max(-30, ((0.97 - min(1, p99 * k)) * 120).rounded()))
-        s.blacks = min(15, max(-40, ((0.03 - p01 * k) * 300).rounded()))
-        s.vibrance = 12
+        let spread = p99 - p01
+        s.contrast = night || lowKey ? min(20, max(0, ((0.7 - spread) * 40).rounded()))
+                                     : min(25, max(-15, ((0.6 - spread) * 50).rounded()))
+        s.highlights = -min(70, max(0, (hiFrac * 600 + (p99 * k > 0.96 ? 25 : 0) + (night ? 15 : 0)).rounded()))
+        // shadows: a strong lift on a dark photo makes halos and shows noise and colour casts
+        let shadowCap: Double = night ? 15 : castyShadows ? 20 : 40
+        s.shadows = min(shadowCap, max(0, (loFrac * 400 + (p50 < 0.3 ? 10 : 0)).rounded()))
+        s.whites = min(35, max(-30, ((0.97 - min(1, p99 * k)) * 110).rounded()))
+        // blacks: keep a true black (night skies stay black, not lifted to a coloured grey)
+        let blackTarget = night ? 0.0 : lowKey ? 0.015 : 0.03
+        s.blacks = min(night || castyShadows ? 0 : 10, max(-40, ((blackTarget - p01 * k) * 300).rounded()))
+        if night || castyShadows { s.blacks = min(s.blacks, -8) }
+        s.vibrance = night || castyShadows ? 0 : highKey ? 6 : 10
         return s
     }
 

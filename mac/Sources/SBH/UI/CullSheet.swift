@@ -110,6 +110,7 @@ struct CullBadges: View {
                     .help("Best of \(cull.groupSize) similar shots")
             }
             if cull.issues.contains("blur") { tag("BLUR", "Looks out of focus or shaken") }
+            if cull.issues.contains("shake") { tag("SHAKE", "Camera shake or motion blur") }
             if cull.issues.contains("eyes") { tag("EYES", "Closed eyes") }
             if cull.issues.contains("dark") { tag("DARK", "Very under-exposed") }
             if cull.issues.contains("bright") { tag("BRIGHT", "Very over-exposed") }

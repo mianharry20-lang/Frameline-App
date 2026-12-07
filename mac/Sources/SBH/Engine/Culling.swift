@@ -10,6 +10,9 @@ struct CullInfo: Codable, Hashable {
     var brightness: Double = 0       // mean luminance 0…1
     var clipped: Double = 0          // share of blown-out pixels
     var crushed: Double = 0          // share of pure-black pixels
+    var p05: Double = 0, p50: Double = 0, p95: Double = 0   // brightness percentiles 0…1 (scene key: night, low-key, high-key)
+    var motion: Double = 1           // direction bias of the detail (camera shake / motion blur makes it high)
+    var edgeFaces = 0                // faces cut off by the frame edge
     var faces = 0
     var eyesClosed = 0
     var faceQuality: Double = 0      // Vision face capture quality 0…1 (average)
@@ -31,6 +34,7 @@ extension CullInfo {
         faceQuality = c.v(.faceQuality, 0); aesthetic = c.v(.aesthetic, nil as Double?); score = c.v(.score, 0)
         group = c.v(.group, 0); groupSize = c.v(.groupSize, 1); best = c.v(.best, false); keeper = c.v(.keeper, false)
         issues = c.v(.issues, [])
+        p05 = c.v(.p05, 0); p50 = c.v(.p50, 0); p95 = c.v(.p95, 0); motion = c.v(.motion, 1); edgeFaces = c.v(.edgeFaces, 0)
     }
 }
 
@@ -86,12 +90,20 @@ enum Culler {
 
         // exposure
         var sum = 0, hi = 0, lo = 0
-        for v in gray { sum += Int(v); if v >= 250 { hi += 1 } else if v <= 4 { lo += 1 } }
+        var hist = [Int](repeating: 0, count: 256)
+        for v in gray { sum += Int(v); hist[Int(v)] += 1; if v >= 250 { hi += 1 } else if v <= 4 { lo += 1 } }
         let n = Double(w * h)
         info.brightness = Double(sum) / n / 255
         info.clipped = Double(hi) / n
         info.crushed = Double(lo) / n
+        func pct(_ q: Double) -> Double {
+            var acc = 0; let target = Int(q * n)
+            for i in 0..<256 { acc += hist[i]; if acc >= target { return Double(i) / 255 } }
+            return 1
+        }
+        info.p05 = pct(0.05); info.p50 = pct(0.5); info.p95 = pct(0.95)
         info.sharpness = focus(gray, w, h, CGRect(x: 0, y: 0, width: w, height: h), topShare: 0.1)
+        info.motion = motionBias(gray, w, h)
 
         // faces, eyes, quality, feature print, aesthetics
         let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
@@ -113,6 +125,8 @@ enum Culler {
             let b = f.boundingBox
             let r = CGRect(x: b.minX * CGFloat(w), y: (1 - b.maxY) * CGFloat(h), width: b.width * CGFloat(w), height: b.height * CGFloat(h))
             faceSharp.append(focus(gray, w, h, r, topShare: 0.3))
+            let m = 0.01
+            if b.minX < m || b.minY < m || b.maxX > 1 - m || b.maxY > 1 - m { info.edgeFaces += 1 }
             if let lm = f.landmarks, let l = lm.leftEye, let rr = lm.rightEye {
                 let open = [l, rr].map { eyeOpenness($0, face: b, w: w, h: h) }
                 // both eyes need to look shut: one squinting eye in a smile should not count
@@ -136,6 +150,39 @@ enum Culler {
         let ys = pts.map { Double($0.y) * Double(b.height) * Double(h) }
         let dx = (xs.max()! - xs.min()!), dy = (ys.max()! - ys.min()!)
         return dx > 0.5 ? dy / dx : 1
+    }
+
+    /// Camera shake and motion blur smear detail in one direction. Over the most detailed tiles,
+    /// compares the edge energy in four directions: ~1 = even (sharp or just soft), 2.5+ = smeared one way.
+    nonisolated static func motionBias(_ g: [UInt8], _ w: Int, _ h: Int) -> Double {
+        let tile = 32
+        guard w > tile * 2, h > tile * 2 else { return 1 }
+        var tiles: [(e: Double, d: [Double])] = []
+        var ty = 1
+        while ty + tile < h - 1 {
+            var tx = 1
+            while tx + tile < w - 1 {
+                var d = [0.0, 0.0, 0.0, 0.0]
+                for y in stride(from: ty, to: ty + tile, by: 2) {
+                    let row = y * w
+                    for x in stride(from: tx, to: tx + tile, by: 2) {
+                        let c = Double(g[row + x])
+                        let a = Double(g[row + x + 1]) - c, b = Double(g[row + x + w]) - c
+                        let p = Double(g[row + x + w + 1]) - c, q = Double(g[row + x + w - 1]) - c
+                        d[0] += a * a; d[1] += b * b; d[2] += p * p * 0.5; d[3] += q * q * 0.5
+                    }
+                }
+                tiles.append((d.reduce(0, +), d))
+                tx += tile
+            }
+            ty += tile
+        }
+        guard tiles.count > 8 else { return 1 }
+        tiles.sort { $0.e > $1.e }
+        var sum = [0.0, 0.0, 0.0, 0.0]
+        for t in tiles.prefix(max(6, tiles.count / 5)) { for i in 0..<4 { sum[i] += t.d[i] } }
+        let lo = max(1e-6, sum.min()!), hi = sum.max()!
+        return hi / lo
     }
 
     /// Focus measure: Laplacian variance per 32 px tile, averaged over the sharpest tiles.
@@ -193,19 +240,32 @@ enum Culler {
             let global = min(1, f.sharpness / ref)
             let subject = f.faces > 0 ? min(1, f.subjectSharpness / (ref * 0.6)) : global
             let sharp = f.faces > 0 ? 0.35 * global + 0.65 * subject : global
-            let expoErr = abs(f.brightness - 0.47) / 0.4
-            let expo = max(0, 1 - expoErr * expoErr - f.clipped * 3 - max(0, f.crushed - 0.05) * 2)
+            // Exposure is judged for the kind of scene: night and low-key shots are meant to be dark
+            // (they still have bright parts), high-key shots are meant to be bright.
+            let hasKey = f.p95 > 0
+            let lowKey = hasKey && f.p50 < 0.25 && f.p95 > 0.5
+            let highKey = hasKey && f.p50 > 0.7 && f.p05 > 0.35
+            let target = lowKey ? max(f.brightness, 0.2) : highKey ? min(f.brightness, 0.72) : 0.47
+            let expoErr = abs(f.brightness - target) / 0.4
+            let expo = max(0, 1 - expoErr * expoErr - f.clipped * (highKey ? 1.5 : 3) - max(0, f.crushed - (lowKey ? 0.2 : 0.05)) * 2)
+            // camera shake: detail smeared in one direction
+            let shaken = f.motion > [3.2, 2.7, 2.3][max(0, min(2, strictness))] && global < 0.75
             let eyes = f.faces > 0 ? 1 - Double(f.eyesClosed) / Double(f.faces) : 1
             let face = f.faces > 0 ? f.faceQuality : 0.55
             let aes = f.aesthetic.map { ($0 + 1) / 2 }
             var s = 0.38 * sharp + 0.16 * expo + 0.18 * eyes + 0.12 * face
             s += aes.map { 0.16 * $0 } ?? 0.16 * (0.5 * sharp + 0.5 * expo)
-            f.score = (s * 100).rounded()
+            if shaken { s -= 0.12 }
+            if f.faces > 0 && f.edgeFaces * 2 >= f.faces { s -= 0.05 }          // main faces cut off by the frame
+            if f.eyesClosed > 0 && f.faces >= 3 { s -= 0.06 }                  // someone blinked in a group photo
+            f.score = max(0, (s * 100).rounded())
             f.issues = []
-            if sharp < blurLimit || f.sharpness < absoluteBlur { f.issues.append("blur") }
+            if sharp < blurLimit || f.sharpness < absoluteBlur || (shaken && global < 0.5) { f.issues.append("blur") }
+            if shaken { f.issues.append("shake") }
             if f.eyesClosed > 0 && f.eyesClosed * 2 >= f.faces { f.issues.append("eyes") }
-            if f.brightness < 0.14 && f.clipped < 0.01 { f.issues.append("dark") }
-            if f.brightness > 0.86 || f.clipped > 0.22 { f.issues.append("bright") }
+            let dark = hasKey ? (f.p95 < 0.3 && f.clipped < 0.01) : (f.brightness < 0.14 && f.clipped < 0.01)
+            if dark { f.issues.append("dark") }
+            if (f.brightness > 0.86 && !(highKey && f.clipped < 0.1)) || f.clipped > 0.22 { f.issues.append("bright") }
             if f.issues.contains("blur") { f.score = min(f.score, 35) }
             if f.issues.contains("eyes") { f.score = min(f.score, 40) }
             infos[i] = f
@@ -243,7 +303,16 @@ enum Culler {
             label += 1
             let clean = idx.filter { !infos[$0].issues.contains("blur") && !infos[$0].issues.contains("eyes") }
             let pool = clean.isEmpty ? idx : clean
-            let best = pool.max { infos[$0].score < infos[$1].score }!
+            // Within a burst the frames look alike, so pick by what differs: the sharpest subject counts extra.
+            let subj = pool.map { infos[$0].faces > 0 ? infos[$0].subjectSharpness : infos[$0].sharpness }
+            let top = max(1e-6, subj.max() ?? 1)
+            func rank(_ i: Int) -> Double {
+                let f = infos[i]
+                let sh = (f.faces > 0 ? f.subjectSharpness : f.sharpness) / top
+                let open = f.faces > 0 ? 1 - Double(f.eyesClosed) / Double(f.faces) : 1
+                return f.score + 18 * sh + 10 * open - (f.issues.contains("shake") ? 10 : 0)
+            }
+            let best = pool.max { rank($0) < rank($1) }!
             for i in idx {
                 infos[i].group = label; infos[i].groupSize = idx.count
                 infos[i].best = i == best
