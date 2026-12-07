@@ -690,6 +690,8 @@ final class AppState: ObservableObject {
     }
 
     // Set by the canvas as it lays out (plain values, so they don't redraw anything).
+    /// Split before / after: where the divider is, 0…1 of the view width (left = before, right = after).
+    @Published var splitPos: Double = 0.5
     var canvasSize = CGSize.zero
     var canvasHover: CGPoint?
     var fitZoom: Double = 0.25            // the zoom at which the photo just fits

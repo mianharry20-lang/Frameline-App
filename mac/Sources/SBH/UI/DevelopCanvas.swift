@@ -10,6 +10,7 @@ struct MetalImageView: NSViewRepresentable {
     var split: Bool
     var imageRect: CGRect      // in view points, top-left origin
     var clipping: Bool
+    var splitX: CGFloat = 0    // split before/after: x of the divider in view points (fixed to the frame, not the photo)
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -29,7 +30,7 @@ struct MetalImageView: NSViewRepresentable {
 
     func updateNSView(_ v: MTKView, context: Context) {
         let c = context.coordinator
-        c.image = image; c.before = before; c.split = split; c.rect = imageRect; c.clipping = clipping
+        c.image = image; c.before = before; c.split = split; c.rect = imageRect; c.clipping = clipping; c.splitX = splitX
         v.setNeedsDisplay(v.bounds)
     }
 
@@ -39,6 +40,7 @@ struct MetalImageView: NSViewRepresentable {
         var split = false
         var rect = CGRect.zero
         var clipping = false
+        var splitX: CGFloat = 0
         var queue: MTLCommandQueue?
         let bg = CIImage(color: CIColor(red: 0.1, green: 0.1, blue: 0.105))
 
@@ -67,10 +69,9 @@ struct MetalImageView: NSViewRepresentable {
                 if let b = before {
                     let pb = place(b).cropped(to: r)
                     if split {
-                        let left = CGRect(x: r.minX, y: r.minY, width: r.width / 2, height: r.height)
-                        shown = pb.cropped(to: left).composited(over: shown)
-                        let line = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.8)).cropped(to: CGRect(x: r.midX - scale / 2, y: r.minY, width: max(1, scale), height: r.height))
-                        shown = line.composited(over: shown)
+                        // Everything left of the divider is "before", right of it "after", wherever the photo is panned.
+                        let left = CGRect(x: 0, y: 0, width: max(0, splitX * scale), height: ds.height).intersection(r)
+                        if !left.isEmpty { shown = pb.cropped(to: left).composited(over: shown) }
                     } else { shown = pb }
                 }
                 composed = shown.composited(over: composed)
@@ -120,7 +121,8 @@ struct DevelopCanvas: View {
             let rect = imageRect(in: geo.size)
             ZStack(alignment: .topLeading) {
                 MetalImageView(image: state.displayImage, before: (state.before || state.split) ? state.beforeImage : nil,
-                               split: state.split, imageRect: rect, clipping: state.clipping)
+                               split: state.split, imageRect: rect, clipping: state.clipping,
+                               splitX: geo.size.width * state.splitPos)
                 overlay(rect: rect)
                     .allowsHitTesting(false)
                 Color.clear.contentShape(Rectangle())
@@ -145,8 +147,7 @@ struct DevelopCanvas: View {
                         .background(Capsule().fill(Color.black.opacity(0.6))).padding(10)
                 }
                 if state.split {
-                    Text("Before | After").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.black.opacity(0.6))).padding(10)
+                    SplitDivider(width: geo.size.width, height: geo.size.height)
                 }
             }
             .clipped()
@@ -588,5 +589,50 @@ struct ZoomPad: View {
         .background(Capsule().fill(.ultraThinMaterial))
         .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 0.7))
         .opacity(state.tool == .crop ? 0 : 1)
+    }
+}
+
+/// The before / after divider: fixed to the frame, drag it left or right.
+/// Left of it shows the photo before editing, right of it after. Pan or zoom the photo underneath to compare any spot.
+struct SplitDivider: View {
+    @EnvironmentObject var state: AppState
+    let width: CGFloat
+    let height: CGFloat
+    @State private var start: Double?
+
+    var body: some View {
+        let x = width * state.splitPos
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Color.white.opacity(0.9)).frame(width: 1.5, height: height)
+                .shadow(color: .black.opacity(0.5), radius: 1.5)
+                .offset(x: x - 0.75)
+                .allowsHitTesting(false)
+            label("Before").offset(x: max(8, x - 70), y: 10).opacity(state.splitPos > 0.08 ? 1 : 0)
+            label("After").offset(x: min(width - 52, x + 10), y: 10).opacity(state.splitPos < 0.92 ? 1 : 0)
+            // grab area along the whole line, with a round knob in the middle
+            Color.clear.frame(width: 26, height: height).contentShape(Rectangle())
+                .overlay {
+                    ZStack {
+                        Circle().fill(.white).frame(width: 30, height: 30).shadow(color: .black.opacity(0.4), radius: 3)
+                        Image(systemName: "arrow.left.and.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.black.opacity(0.75))
+                    }
+                }
+                .offset(x: x - 13)
+                .onHover { h in if h { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if start == nil { start = state.splitPos }
+                        state.splitPos = min(1, max(0, (start ?? 0.5) + g.translation.width / max(width, 1)))
+                    }
+                    .onEnded { _ in start = nil })
+                .help("Drag left or right to compare before and after")
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+    func label(_ t: String) -> some View {
+        Text(t).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(Color.black.opacity(0.6)))
+            .allowsHitTesting(false)
     }
 }
