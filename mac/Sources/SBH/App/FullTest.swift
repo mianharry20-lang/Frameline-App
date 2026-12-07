@@ -327,6 +327,22 @@ extension AppState {
             }
             log.check("navy suit stays navy under every preset", worst.1 < 0.12, worst.1 > 0 ? String(format: "most: %@ +%.2f", worst.0, worst.1) : "")
         }
+
+        // Shadows +100 must not leave a halo at an edge (dark suit against a bright wall)
+        do {
+            let lin = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+            let dark = CIImage(color: CIColor(red: 0.02, green: 0.02, blue: 0.02, alpha: 1, colorSpace: lin)!).cropped(to: CGRect(x: 0, y: 0, width: 1000, height: 600))
+            let bright = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 1, colorSpace: lin)!).cropped(to: CGRect(x: 500, y: 0, width: 500, height: 600))
+            let edge = bright.composited(over: dark)
+            var st = DevelopSettings(); st.shadows = 100; st.highlights = -60
+            let out = Engine.shared.developed(edge, st, Engine.Options())
+            func y(_ x: Double) -> Double { let c = Engine.shared.sample(out, at: CGPoint(x: x, y: 300), radius: 4); return 0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2 }
+            let darkNear = y(490), darkFar = y(100), brightNear = y(510), brightFar = y(900)
+            log.check("shadows lift the dark side", darkFar > 0.03, String(format: "%.3f", darkFar))
+            log.check("shadows / highlights leave no halo at edges",
+                      abs(darkNear - darkFar) < 0.25 * darkFar && abs(brightNear - brightFar) < 0.08 * brightFar,
+                      String(format: "dark %.3f/%.3f bright %.3f/%.3f", darkNear, darkFar, brightNear, brightFar))
+        }
         let presetsBefore = lib.presets.count
         savePreset(name: "Test Look", folder: "Test", groups: Set(SettingGroups.all.map(\.name)))
         log.check("save your own preset", lib.presets.count == presetsBefore + 1)

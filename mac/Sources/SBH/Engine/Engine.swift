@@ -107,20 +107,12 @@ final class Engine {
         if s.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": s.exposure]) }
         // highlights & shadows (local)
         if s.highlights < 0 || s.shadows != 0 {
-            let before = img
-            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
-                "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, s.highlights) / 100, "inputShadowAmount": s.shadows / 100,
-            ])
-            if s.shadows > 0 { img = calmLiftedColour(img, original: before) }
+            img = shadowsHighlights(img, shadows: s.shadows / 100, highlights: min(0, s.highlights) / 100, radius: 0.03)
         }
         // dynamic range: compress tones at a large radius so both ends keep detail
         if s.dynamicRange > 0 {
             let k = s.dynamicRange / 100
-            let before = img
-            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
-                "inputRadius": L * 0.025, "inputHighlightAmount": 1 - 0.75 * k, "inputShadowAmount": 0.7 * k,
-            ])
-            img = calmLiftedColour(img, original: before)
+            img = shadowsHighlights(img, shadows: 0.7 * k, highlights: -0.75 * k, radius: 0.06)
             // keep some local contrast so the result doesn't look flat
             img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.01, "inputIntensity": 0.25 * k]).cropped(to: ext)
         }
@@ -237,21 +229,68 @@ final class Engine {
         return k.apply(extent: img.extent, arguments: [img]) ?? img
     }
 
-    /// After a shadow lift: keep the new brightness but let colour grow less than brightness does
-    /// (Lightroom-like). Without this, dark saturated colours (navy, maroon, bottle green) glow.
-    private static let calmKernel: CIColorKernel? = try? CIColorKernel(source: """
-    kernel vec4 calmLift(__sample a, __sample o) {
-        vec3 w = vec3(0.2126, 0.7152, 0.0722);
-        float ya = dot(a.rgb, w), yo = dot(o.rgb, w);
-        if (ya <= yo || yo <= 0.00001) { return a; }
-        float k = ya / yo;
-        vec3 chroma = (o.rgb - yo) * pow(k, 0.45);
-        return vec4(ya + chroma, a.a);
-    }
-    """)
-    func calmLiftedColour(_ img: CIImage, original: CIImage) -> CIImage {
-        guard let k = Engine.calmKernel else { return img }
-        return k.apply(extent: img.extent, arguments: [img, original]) ?? img
+    /// Shadows / Highlights / Dynamic Range, Lightroom style.
+    /// The brightness of large areas ("base") is found with an edge-aware guided filter, so a tone change
+    /// stops at edges instead of leaking across them (no halos, no grey glow around people). The base is
+    /// re-mapped by a smooth curve and the fine detail on top is kept as it was. Colour grows less than
+    /// brightness when lifted, so dark clothes keep their real colour.
+    private static let toneKernels: (pair: CIColorKernel, coef: CIColorKernel, tone: CIColorKernel)? = {
+        guard let pair = try? CIColorKernel(source: """
+            kernel vec4 lumaPair(__sample s) {
+                float y = max(dot(s.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+                float p = pow(y, 1.0 / 2.2);
+                return vec4(p, p * p, 0.0, 1.0);
+            }
+            """),
+              let coef = try? CIColorKernel(source: """
+            kernel vec4 guideCoef(__sample m, float eps) {
+                float v = max(m.g - m.r * m.r, 0.0);
+                float a = v / (v + eps);
+                return vec4(a, m.r - a * m.r, 0.0, 1.0);
+            }
+            """),
+              let tone = try? CIColorKernel(source: """
+            kernel vec4 shadowTone(__sample s, __sample ab, float sh, float hi) {
+                vec3 w = vec3(0.2126, 0.7152, 0.0722);
+                float y = max(dot(s.rgb, w), 0.0);
+                float p = pow(y, 1.0 / 2.2);
+                float base = clamp(ab.r * p + ab.g, 0.0, 1.0);
+                float nb = base;
+                float ws = (1.0 - base) * (1.0 - base);
+                if (sh > 0.0) { nb += ws * ((1.0 - pow(1.0 - base, 1.0 + sh * 1.3)) - base); }
+                else if (sh < 0.0) { nb -= ws * (base - pow(base, 1.0 - sh * 0.9)); }
+                if (hi < 0.0) { nb -= base * base * (base - pow(base, 1.0 - hi * 1.3)); }
+                float np = max(p + (nb - base), 0.0);
+                float ny = pow(np, 2.2);
+                if (y < 0.000001) { return vec4(vec3(ny), s.a); }
+                float k = ny / y;
+                float cs = k > 1.0 ? pow(k, 0.45) : k;
+                return vec4(ny + (s.rgb - y) * cs, s.a);
+            }
+            """) else { return nil }
+        return (pair, coef, tone)
+    }()
+
+    /// - Parameters: shadows / highlights in -1…1, radius as a fraction of the long edge.
+    func shadowsHighlights(_ img: CIImage, shadows: Double, highlights: Double, radius: Double) -> CIImage {
+        guard let k = Engine.toneKernels, shadows != 0 || highlights < 0 else { return img }
+        let ext = img.extent
+        let L = max(ext.width, ext.height)
+        guard L > 8 else { return img }
+        // the guide is worked out on a small copy (same look in preview and export, and fast)
+        let sc = min(1, 768 / L)
+        let small = sc < 1 ? img.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": sc, "inputAspectRatio": 1]) : img
+        guard let pair = k.pair.apply(extent: small.extent, arguments: [small]) else { return img }
+        let r = max(2, Double(L * sc) * radius)
+        func box(_ i: CIImage) -> CIImage {
+            i.clampedToExtent().applyingFilter("CIBoxBlur", parameters: ["inputRadius": r]).cropped(to: i.extent)
+        }
+        let m = box(pair)
+        guard let coef = k.coef.apply(extent: m.extent, arguments: [m, 0.012]) else { return img }
+        let ab = box(coef).clampedToExtent()
+            .transformed(by: CGAffineTransform(scaleX: 1 / sc, y: 1 / sc))
+            .cropped(to: ext)
+        return k.tone.apply(extent: ext, arguments: [img, ab, Float(shadows), Float(highlights)])?.cropped(to: ext) ?? img
     }
 
     private static let hdrKernel: CIColorKernel? = try? CIColorKernel(source: """
@@ -371,11 +410,7 @@ final class Engine {
         if a.dehaze != 0 { img = dehaze(img, a.dehaze) }
         if a.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": a.exposure]) }
         if a.highlights < 0 || a.shadows != 0 {
-            let before = img
-            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
-                "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, a.highlights) / 100, "inputShadowAmount": a.shadows / 100,
-            ])
-            if a.shadows > 0 { img = calmLiftedColour(img, original: before) }
+            img = shadowsHighlights(img, shadows: a.shadows / 100, highlights: min(0, a.highlights) / 100, radius: 0.03)
         }
         if a.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": a.clarity / 100 * 0.7]) }
         if a.contrast != 0 || a.whites != 0 || a.blacks != 0 || a.saturation != 0 || a.highlights > 0 {
