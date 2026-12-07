@@ -90,6 +90,7 @@ final class AppState: ObservableObject {
 
     enum GroupDialog: Identifiable { case copy, sync, newPreset; var id: Int { hashValue } }
 
+    @Published var balancing = 0              // photos still being balanced
     var clipboard: [String: Any]?
     var previousSettings: DevelopSettings?
     var cropBackup: DevelopSettings?
@@ -436,7 +437,51 @@ final class AppState: ObservableObject {
         return module == .develop ? (activeID.map { [$0] } ?? []) : (selection.isEmpty ? (activeID.map { [$0] } ?? []) : Array(selection)) }
 
     func applyPreset(_ dict: [String: Any], name: String, look: Bool, ids: [UUID]? = nil) {
-        apply(to: ids ?? targets, label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(dict, to: s) : SettingsDict.apply(dict, to: s) }
+        let list = ids ?? targets
+        apply(to: list, label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(dict, to: s) : SettingsDict.apply(dict, to: s) }
+        // fit the look to each photo: its own highlights, shadows and faces
+        if adaptPresets && !isTesting { balanceTone(list, quiet: list.count > 1) }
+    }
+
+    var isTesting: Bool { CommandLine.arguments.contains("-SBHFullTest") }
+
+    /// Presets are fitted to each photo (Balance Tone runs after the preset). On by default.
+    var adaptPresets: Bool {
+        get { UserDefaults.standard.object(forKey: "adaptPresets") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "adaptPresets"); objectWillChange.send() }
+    }
+
+    /// Measure each photo's rendered result and clean up highlights / shadows / whites / blacks / faces.
+    func balanceTone(_ ids: [UUID]? = nil, quiet: Bool = false) {
+        guard let lib = library else { return }
+        let list = ids ?? targets
+        guard !list.isEmpty else { return }
+        balancing += list.count
+        for id in list {
+            guard let p = lib.photo(id) else { balancing -= 1; continue }
+            let url = lib.url(for: p)
+            let isActive = id == activeID
+            let startSettings = isActive ? settings : p.settings
+            let src = isActive ? proxy : nil
+            let isRaw = p.isRaw
+            Task.detached(priority: .userInitiated) {
+                let source = src ?? Engine.shared.source(url: url, isRaw: isRaw, maxPixels: 900, settings: startSettings)
+                let rep = source.map { Engine.shared.balanceTone($0, startSettings) }
+                await MainActor.run {
+                    self.balancing -= 1
+                    guard let rep, rep.settings != startSettings else {
+                        if !quiet && list.count == 1 { self.flash("Tone already clean – nothing to change") }
+                        return
+                    }
+                    // only if nobody changed the photo in the meantime
+                    let current = id == self.activeID ? self.settings : self.library?.photo(id)?.settings
+                    guard current == startSettings else { return }
+                    self.apply(to: [id], label: "Balance Tone") { $0 = rep.settings }
+                    if !quiet && list.count == 1 { self.flash("Balance Tone: " + rep.notes.joined(separator: " · ")) }
+                    if self.balancing == 0 && list.count > 1 { self.flash("Balanced \(list.count) photos – each to its own light") }
+                }
+            }
+        }
     }
     func resetSettings(_ ids: [UUID]? = nil) {
         apply(to: ids ?? targets, label: "Reset") { s in let keepLens = s.lensProfile; s = DevelopSettings(); s.lensProfile = keepLens }

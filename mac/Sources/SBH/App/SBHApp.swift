@@ -72,6 +72,7 @@ struct SBHApp: App {
                 Button("New Preset…") { state.groupDialog = .newPreset }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Divider()
                 Button("Auto Tone") { state.autoTone() }.keyboardShortcut("u", modifiers: .command)
+                Button("Balance Shadows & Highlights") { state.balanceTone() }
                 Button("Reset All Settings") { state.resetSettings() }.keyboardShortcut("r", modifiers: [.command, .shift])
             }
             CommandGroup(after: .toolbar) {

@@ -765,7 +765,8 @@ final class Engine {
         s.blacks = min(night || castyShadows ? 0 : 10, max(-40, ((blackTarget - p01 * k) * 300).rounded()))
         if night || castyShadows { s.blacks = min(s.blacks, -8) }
         s.vibrance = night || castyShadows ? 0 : highKey ? 6 : 10
-        return s
+        // then measure the real result and fine-tune highlights, shadows, whites, blacks and faces
+        return balanceTone(src, s).settings
     }
 
     /// Neutral-grey picker: returns temp/tint that make the sampled (undeveloped) colour neutral.

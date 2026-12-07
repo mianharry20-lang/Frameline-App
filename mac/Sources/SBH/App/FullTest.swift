@@ -343,6 +343,30 @@ extension AppState {
                       abs(darkNear - darkFar) < 0.25 * darkFar && abs(brightNear - brightFar) < 0.08 * brightFar,
                       String(format: "dark %.3f/%.3f bright %.3f/%.3f", darkNear, darkFar, brightNear, brightFar))
         }
+
+        // Balance Tone: blown highlights get recovered, crushed shadows get opened
+        do {
+            let lin = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+            let ramp = CIFilter(name: "CILinearGradient", parameters: [
+                "inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: 1200, y: 0),
+                "inputColor0": CIColor(red: 0, green: 0, blue: 0, alpha: 1, colorSpace: lin)!,
+                "inputColor1": CIColor(red: 1.8, green: 1.7, blue: 1.6, alpha: 1, colorSpace: lin)!,
+            ])!.outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 800))
+            var st = DevelopSettings(); st.exposure = 0.5
+            let before = Engine.shared.toneStats(ramp, st, faces: [])
+            let rep = log.time("Balance Tone (one photo)", 1500) { Engine.shared.balanceTone(ramp, st, faces: []) }
+            let after = Engine.shared.toneStats(ramp, rep.settings, faces: [])
+            log.check("Balance Tone recovers blown highlights", after.clipHigh < before.clipHigh * 0.6,
+                      String(format: "clipped %.1f%% → %.1f%% (%@)", before.clipHigh * 100, after.clipHigh * 100, rep.notes.joined(separator: ", ")))
+            var dark = DevelopSettings(); dark.exposure = -2.5
+            let d0 = Engine.shared.toneStats(ramp, dark, faces: [])
+            let drep = Engine.shared.balanceTone(ramp, dark, faces: [])
+            let d1 = Engine.shared.toneStats(ramp, drep.settings, faces: [])
+            log.check("Balance Tone opens crushed shadows", d1.crushed < d0.crushed && drep.settings.shadows > 0,
+                      String(format: "black %.1f%% → %.1f%%", d0.crushed * 100, d1.crushed * 100))
+            let clean = Engine.shared.balanceTone(ramp, rep.settings, faces: [])
+            log.check("Balance Tone is stable (running it again changes little)", abs(clean.settings.highlights - rep.settings.highlights) <= 20 && abs(clean.settings.shadows - rep.settings.shadows) <= 20)
+        }
         let presetsBefore = lib.presets.count
         savePreset(name: "Test Look", folder: "Test", groups: Set(SettingGroups.all.map(\.name)))
         log.check("save your own preset", lib.presets.count == presetsBefore + 1)

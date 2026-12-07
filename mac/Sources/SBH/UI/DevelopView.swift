@@ -112,6 +112,11 @@ struct DevelopLeft: View {
                             }
                         }
                     }
+                    Toggle(isOn: Binding(get: { state.adaptPresets }, set: { state.adaptPresets = $0 })) {
+                        Text("Fit presets to each photo").font(.system(size: 11))
+                    }
+                    .toggleStyle(.checkbox)
+                    .help("After a preset, measure the photo and fit highlights, shadows, whites, blacks and faces to it")
                     HStack(spacing: 6) {
                         SmallButton("+ New Preset…") { state.groupDialog = .newPreset }
                         SmallButton("Install…") { state.importPresetsPanel() }
@@ -555,7 +560,13 @@ struct BasicPanel: View {
             }
             SBHSlider(label: "Temp", value: $state.settings.temp, gradient: [Color(red: 0.3, green: 0.5, blue: 1), Color(red: 1, green: 0.85, blue: 0.3)], onCommit: c)
             SBHSlider(label: "Tint", value: $state.settings.tint, gradient: [Color(red: 0.3, green: 0.85, blue: 0.3), Color(red: 0.9, green: 0.35, blue: 0.9)], onCommit: c)
-            HStack { SectionLabel("Tone"); Button("Auto") { state.autoTone() }.controlSize(.mini) }
+            HStack {
+                SectionLabel("Tone")
+                Button("Balance") { state.balanceTone() }.controlSize(.mini)
+                    .help("Measure this photo and clean up highlights, shadows, whites, blacks and faces")
+                    .disabled(state.balancing > 0)
+                Button("Auto") { state.autoTone() }.controlSize(.mini)
+            }
             SBHSlider(label: "Exposure", value: $state.settings.exposure, range: -5...5, step: 0.01, decimals: 2, onCommit: c)
             SBHSlider(label: "Contrast", value: $state.settings.contrast, onCommit: c)
             SBHSlider(label: "Highlights", value: $state.settings.highlights, onCommit: c)

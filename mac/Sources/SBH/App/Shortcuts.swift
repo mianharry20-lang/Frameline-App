@@ -122,6 +122,7 @@ enum KeyMap {
                 return true
             },
             .init(id: "autotone", title: "Auto tone", group: "Develop Tools", defaults: []) { $0.autoTone(); return true },
+            .init(id: "balance", title: "Balance shadows & highlights", group: "Develop Tools", defaults: []) { $0.balanceTone(); return true },
             .init(id: "reset", title: "Reset all settings", group: "Develop Tools", defaults: []) { $0.resetSettings(); return true },
             .init(id: "bw", title: "Black & white on/off", group: "Develop Tools", defaults: [Shortcut("v")]) { s in
                 guard s.module == .develop else { return false }
