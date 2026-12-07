@@ -1,0 +1,46 @@
+name: Build Frameline for Mac
+
+on:
+  push:
+    paths:
+      - 'mac/**'
+      - '.github/workflows/mac-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app
+        working-directory: mac
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log
+      - name: Launch test
+        if: success()
+        continue-on-error: true
+        working-directory: mac
+        run: ./smoke.sh 2>&1 | tee smoke.log
+      - name: Publish build (release "mac-latest")
+        if: always()
+        working-directory: mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=mac-latest
+          if [ -f "dist/Frameline-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
+          touch build.log
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Frameline for Mac – latest build" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
+          gh release upload "$TAG" build.log status.txt --clobber
+          if [ -f "dist/Frameline-mac.zip" ]; then gh release upload "$TAG" "dist/Frameline-mac.zip" --clobber; fi
+          for f in smoke.log smoke/*; do [ -f "$f" ] && gh release upload "$TAG" "$f" --clobber; done
+          true

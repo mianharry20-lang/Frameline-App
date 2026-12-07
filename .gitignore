@@ -1,0 +1,4 @@
+.DS_Store
+mac/dist/
+mac/.build/
+*.zip

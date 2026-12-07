@@ -1,0 +1,857 @@
+import SwiftUI
+import CoreImage
+import AppKit
+import UniformTypeIdentifiers
+import Combine
+
+enum Module: String { case library, develop }
+enum Tool: String { case none, crop, spot, mask, wb }
+
+struct LibraryFilter: Equatable {
+    var text = ""
+    var minRating = 0
+    var flag = 0            // 0 all, 1 picks, 2 unflagged, 3 hide rejected, 4 rejected
+    var label = ""
+    var source = "all"      // all, picks, edited, last, raw, vc, or collection UUID
+    var keyword = ""
+}
+
+struct LibraryCounts {
+    var all = 0, picks = 0, edited = 0, raw = 0, vc = 0
+    var culled = 0, keepers = 0, grouped = 0, blur = 0, eyes = 0, exposure = 0
+    var keywords: [String: Int] = [:]
+}
+
+enum SortOrder: String, CaseIterable { case captured = "Capture time", imported = "Import order", name = "File name", rating = "Rating", edited = "Edit time" }
+
+@MainActor
+final class AppState: ObservableObject {
+    // library
+    @Published var library: Library?
+    @Published var needsLibraryChoice = false
+    @Published var appearance: AppearanceMode = .current {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            NSApp.appearance = appearance.nsAppearance
+        }
+    }
+    @Published var module: Module = .library
+    @Published var filter = LibraryFilter()
+    @Published var sort: SortOrder = .captured
+    @Published var selection: Set<UUID> = []
+    @Published var activeID: UUID?
+    @Published var gridSize: Double = 190
+    // develop
+    @Published var settings = DevelopSettings() { didSet { if settings != oldValue { scheduleRender() } } }
+    @Published var history: [HistoryStep] = []
+    @Published var historyIndex = 0
+    @Published var tool: Tool = .none { didSet { toolChanged(oldValue) } }
+    @Published var zoom: Double? = nil            // nil = fit, 1 = 100 %
+    @Published var pan = CGPoint(x: 0.5, y: 0.5)  // centre of the view, output-normalised
+    @Published var before = false { didSet { scheduleRender() } }
+    @Published var split = false { didSet { scheduleRender() } }
+    @Published var clipping = false
+    @Published var showMaskOverlay = false { didSet { scheduleRender() } }
+    @Published var selectedMask: UUID? { didSet { scheduleRender() } }
+    @Published var selectedSpot: UUID?
+    @Published var maskCreate: MaskKind?
+    @Published var peoplePicker: [PersonInfo]?     // people found, while the People mask picker is open
+    @Published var brushSize: Double = 0.04
+    @Published var brushFlow: Double = 0.8
+    @Published var brushErase = false
+    @Published var spotSize: Double = 0.02
+    @Published var spotHeal = true
+    @Published var displayImage: CIImage?
+    @Published var beforeImage: CIImage?
+    @Published var histogram = Engine.Histogram()
+    @Published var previewSettings: DevelopSettings? = nil { didSet { scheduleRender() } }
+    @Published var loading = false
+    @Published var busyMessage: String?
+    @Published var toast: String?
+    @Published var showExport = false
+    @Published var showHelp = false
+    @Published var showSlideshow = false
+    @Published var groupDialog: GroupDialog?
+    @Published var hoverPixel: String = ""
+    @Published var showCull = false
+    @Published var showClaudeConnect = false
+    @Published var claudeConnected = ClaudeDesktopConfig.isConnected()
+    @Published var showShortcuts = false
+    @Published var recordingShortcut: String?               // action id waiting for a key press
+    @Published var recordedShortcut: (id: String, shortcut: Shortcut)?
+    struct VisibleKey: Equatable { var lib: ObjectIdentifier; var revision: Int; var filter: LibraryFilter; var sort: SortOrder }
+    private var visibleCache: (key: VisibleKey, list: [Photo])?
+    private var countsCache: (key: ObjectIdentifier, revision: Int, counts: LibraryCounts)?
+    @Published var surveyIDs: [UUID]?           // Survey view: photos shown side by side (nil = normal grid)
+    @Published var surveyGroup: Int?            // set when reviewing an AI Cull group
+    @Published var cullProgress: CullProgress?
+    var cullJob: CullJob?
+
+    enum GroupDialog: Identifiable { case copy, sync, newPreset; var id: Int { hashValue } }
+
+    var clipboard: [String: Any]?
+    var previousSettings: DevelopSettings?
+    var cropBackup: DevelopSettings?
+    private(set) var proxy: CIImage?            // ≈2560 px working image
+    private var full: CIImage?                  // full resolution (loaded for zoom)
+    private var renderQueued = false
+    private var histoTask: Task<Void, Never>?
+    private var libSink: AnyCancellable?
+    private var keyMonitor: Any?
+    private let engine = Engine.shared
+
+    init() {
+        gridSize = UserDefaults.standard.double(forKey: "gridSize").nonZero ?? 190
+        if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
+        if let path = UserDefaults.standard.string(forKey: "libraryPath") {
+            openLibrary(URL(fileURLWithPath: path, isDirectory: true))
+        } else { needsLibraryChoice = true }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
+        }
+        // local bridge for the Claude desktop app connector (127.0.0.1 only, secret in a private file)
+        if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains) {
+            ClaudeBridge.shared.start(state: self)
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "-SBHOpenPhoto"), i + 1 < CommandLine.arguments.count {
+            let name = CommandLine.arguments[i + 1]
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard let self, let p = self.photos.first(where: { $0.name == name }) else { return }
+                self.setActive(p.id); self.setModule(.develop)
+            }
+        }
+        if CommandLine.arguments.contains("-SBHDevelop") {
+            Task { @MainActor [weak self] in self?.setModule(.develop) }
+        }
+        if CommandLine.arguments.contains("-SBHSurvey") {          // build-machine screenshot of the Survey view
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard let self else { return }
+                let ids = self.visible.prefix(4).map(\.id)
+                self.selection = Set(ids)
+                self.startSurvey(Array(ids))
+            }
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "-SBHPerfTest"), i + 1 < CommandLine.arguments.count {
+            let path = CommandLine.arguments[i + 1]
+            Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 500_000_000); self?.runPerfSelfTest(path) }
+        }
+        if CommandLine.arguments.contains("-SBHKeyTest") {
+            Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); self?.runKeySelfTest() }
+        }
+        if CommandLine.arguments.contains("-SBHFullTest") {
+            Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); self?.runFullSelfTest() }
+        }
+        if CommandLine.arguments.contains("-SBHShortcuts") {
+            Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); self?.showShortcuts = true }
+        }
+        if CommandLine.arguments.contains("-SBHCullTest") {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                self?.runCullSelfTest()
+            }
+        }
+        if CommandLine.arguments.contains("-SBHPathSelfTest") {
+            Task { @MainActor [weak self] in self?.runPathSelfTest() }
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            return self.handleKey(e) ? nil : e
+        }
+    }
+
+    // MARK: library
+    func openLibrary(_ url: URL) {
+        do {
+            let lib = try Library(root: url)
+            library = lib
+            libSink = lib.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+            UserDefaults.standard.set(url.path, forKey: "libraryPath")
+            needsLibraryChoice = false
+            let last = UserDefaults.standard.string(forKey: "activeID").flatMap(UUID.init(uuidString:))
+            setActive(lib.photo(last)?.id ?? visible.first?.id)
+        } catch {
+            needsLibraryChoice = true
+            flash("Cannot open library: \(error.localizedDescription)")
+        }
+    }
+
+    var photos: [Photo] { library?.photos ?? [] }
+
+    /// The photos the grid shows. Filtering and sorting run once per change (not on every redraw), which keeps
+    /// libraries with tens of thousands of photos smooth.
+    var visible: [Photo] {
+        guard let lib = library else { return [] }
+        let key = VisibleKey(lib: ObjectIdentifier(lib), revision: lib.revision, filter: filter, sort: sort)
+        if let c = visibleCache, c.key == key { return c.list }
+        let list = computeVisible(lib)
+        visibleCache = (key, list)
+        return list
+    }
+
+    private func computeVisible(_ lib: Library) -> [Photo] {
+        let f = filter, t = f.text.lowercased()
+        let lastSet = f.source == "last" ? Set(lib.lastImport) : []
+        let collectionSet: Set<UUID>? = UUID(uuidString: f.source).flatMap { cid in lib.collections.first { $0.id == cid }.map { Set($0.photoIDs) } }
+        var list = lib.photos.filter { p in
+            switch f.source {
+            case "picks": if p.flag != 1 { return false }
+            case "edited": if !p.edited { return false }
+            case "last": if !lastSet.contains(p.id) { return false }
+            case "raw": if !p.isRaw { return false }
+            case "vc": if p.virtualCopy == nil { return false }
+            case "cull-best": if p.cull?.keeper != true { return false }
+            case "cull-blur": if p.cull?.issues.contains("blur") != true { return false }
+            case "cull-eyes": if p.cull?.issues.contains("eyes") != true { return false }
+            case "cull-exposure": if !(p.cull?.issues.contains("dark") == true || p.cull?.issues.contains("bright") == true) { return false }
+            case "cull-groups": if (p.cull?.group ?? 0) == 0 { return false }
+            case "all": break
+            default:
+                if let set = collectionSet, !set.contains(p.id) { return false }
+            }
+            switch f.flag {
+            case 1: if p.flag != 1 { return false }
+            case 2: if p.flag != 0 { return false }
+            case 3: if p.flag == -1 { return false }
+            case 4: if p.flag != -1 { return false }
+            default: break
+            }
+            if p.rating < f.minRating { return false }
+            if !f.label.isEmpty && p.label != f.label { return false }
+            if !f.keyword.isEmpty && !p.keywords.contains(f.keyword) { return false }
+            if !t.isEmpty {
+                let hay = ([p.name, p.caption, p.exif.camera, p.exif.lens] + p.keywords).joined(separator: " ").lowercased()
+                if !hay.contains(t) { return false }
+            }
+            return true
+        }
+        switch sort {
+        case .captured: list.sort { ($0.captured, $0.name) < ($1.captured, $1.name) }
+        case .imported: list.sort { $0.imported < $1.imported }
+        case .name: list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .rating: list.sort { $0.rating != $1.rating ? $0.rating > $1.rating : $0.captured < $1.captured }
+        case .edited: list.sort { $0.modified > $1.modified }
+        }
+        if f.source == "cull-groups" {
+            // review similar shots side by side: group by group, best first
+            list.sort { a, b in
+                let ga = a.cull?.group ?? 0, gb = b.cull?.group ?? 0
+                if ga != gb { return ga < gb }
+                return (a.cull?.score ?? 0) > (b.cull?.score ?? 0)
+            }
+        }
+        return list
+    }
+
+    var active: Photo? { library?.photo(activeID) }
+
+    /// Sidebar numbers, counted in one pass and only when the library changes.
+    var counts: LibraryCounts {
+        guard let lib = library else { return LibraryCounts() }
+        if let c = countsCache, c.key == ObjectIdentifier(lib), c.revision == lib.revision { return c.counts }
+        var n = LibraryCounts()
+        var kw: [String: Int] = [:]
+        for p in lib.photos {
+            n.all += 1
+            if p.flag == 1 { n.picks += 1 }
+            if p.edited { n.edited += 1 }
+            if p.isRaw { n.raw += 1 }
+            if p.virtualCopy != nil { n.vc += 1 }
+            for k in p.keywords { kw[k, default: 0] += 1 }
+            if let c = p.cull {
+                n.culled += 1
+                if c.keeper { n.keepers += 1 }
+                if c.group > 0 { n.grouped += 1 }
+                if c.issues.contains("blur") { n.blur += 1 }
+                if c.issues.contains("eyes") { n.eyes += 1 }
+                if c.issues.contains("dark") || c.issues.contains("bright") { n.exposure += 1 }
+            }
+        }
+        n.keywords = kw
+        countsCache = (ObjectIdentifier(lib), lib.revision, n)
+        return n
+    }
+
+    func setActive(_ id: UUID?, keepSelection: Bool = false) {
+        guard id != activeID || proxy == nil else { return }
+        if let cur = active, cur.edited { previousSettings = cur.settings }
+        if tool == .crop { tool = .none }
+        activeID = id
+        if !keepSelection { selection = id.map { [$0] } ?? [] }
+        if let id { UserDefaults.standard.set(id.uuidString, forKey: "activeID") }
+        zoom = nil; before = false; split = false; selectedMask = nil; selectedSpot = nil; maskCreate = nil; peoplePicker = nil
+        proxy = nil; full = nil; displayImage = nil; beforeImage = nil
+        guard let lib = library, let p = active else { settings = DevelopSettings(); history = []; return }
+        settings = p.settings
+        history = lib.history(for: p.id)
+        if history.isEmpty { history = [HistoryStep(label: "Import", settings: p.settings)] }
+        historyIndex = history.count - 1
+        if module == .develop { loadSource() }
+    }
+
+    func loadSource() {
+        guard let lib = library, let p = active, proxy == nil else { return }
+        let url = lib.url(for: p), s = settings, id = p.id
+        loading = true
+        Task.detached(priority: .userInitiated) {
+            let img = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: 2560, settings: s)
+            await MainActor.run {
+                guard self.activeID == id else { return }
+                self.loading = false
+                if img == nil { self.flash("Could not open \(p.name) – is the file still in the library folder?") }
+                self.proxy = img
+                self.render()
+            }
+        }
+    }
+    private func loadFull() {
+        guard let lib = library, let p = active, full == nil else { return }
+        let url = lib.url(for: p), s = settings, id = p.id
+        loading = true
+        Task.detached(priority: .userInitiated) {
+            let img = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: nil, settings: s)
+            await MainActor.run {
+                guard self.activeID == id else { return }
+                self.loading = false; self.full = img; self.render()
+            }
+        }
+    }
+
+    func step(_ d: Int) {
+        if module == .library, let ids = surveyIDs, !ids.isEmpty {
+            let i = ids.firstIndex { $0 == activeID } ?? 0
+            setActive(ids[(i + d + ids.count) % ids.count], keepSelection: true)
+            return
+        }
+        let v = visible
+        guard !v.isEmpty else { return }
+        let i = v.firstIndex { $0.id == activeID } ?? 0
+        setActive(v[max(0, min(v.count - 1, i + d))].id)
+    }
+
+    func setModule(_ m: Module) {
+        if m == .develop && active == nil { if let f = visible.first { setActive(f.id) } else { flash("Import a photo first"); return } }
+        if module == .develop && m == .library { tool = .none }
+        module = m
+        if m == .develop { loadSource(); render() }
+    }
+
+    // MARK: rendering
+    var fullScaleOfProxy: Double {
+        guard let p = active, let px = proxy else { return 1 }
+        return Double(max(px.extent.width, px.extent.height)) / Double(max(p.width, p.height, 1))
+    }
+    var workingImage: CIImage? { (zoom ?? 0) >= 0.5 ? (full ?? proxy) : proxy }
+    var outputSize: CGSize {
+        guard let src = workingImage else { return CGSize(width: 3, height: 2) }
+        return Geometry(settings, width: Double(src.extent.width), height: Double(src.extent.height), cropMode: tool == .crop).outSize
+    }
+    var geometry: Geometry? {
+        guard let src = proxy else { return nil }
+        return Geometry(settings, width: Double(src.extent.width), height: Double(src.extent.height), cropMode: tool == .crop)
+    }
+
+    func scheduleRender() {
+        guard !renderQueued else { return }
+        renderQueued = true
+        Task { @MainActor [weak self] in self?.renderQueued = false; self?.render() }
+    }
+    func render() {
+        guard module == .develop, let lib = library, let p = active else { return }
+        if (zoom ?? 0) >= 0.5 && full == nil { loadFull() }
+        guard let src = workingImage else { if proxy == nil { loadSource() }; return }
+        var o = Engine.Options()
+        o.cropMode = tool == .crop
+        o.maskDir = lib.masksDir
+        o.fullScale = Double(max(src.extent.width, src.extent.height)) / Double(max(p.width, p.height, 1))
+        o.showMask = (tool == .mask && showMaskOverlay) ? selectedMask : nil
+        let s = previewSettings ?? settings
+        let out = engine.output(src, s, o)
+        displayImage = out
+        if before || split {
+            var b = o; b.before = true; b.showMask = nil
+            beforeImage = engine.output(src, s, b)
+        } else { beforeImage = nil }
+        scheduleHistogram(out)
+    }
+    private func scheduleHistogram(_ img: CIImage) {
+        histoTask?.cancel()
+        histoTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 70_000_000)
+            if Task.isCancelled { return }
+            let h = await Task.detached(priority: .utility) { Engine.shared.histogram(img) }.value
+            if Task.isCancelled { return }
+            self?.histogram = h
+        }
+    }
+
+    // MARK: edits & history
+    func commit(_ label: String) {
+        guard let lib = library, let id = activeID else { return }
+        if history.isEmpty { history = [HistoryStep(label: "Import", settings: DevelopSettings())] }
+        if historyIndex < history.count - 1 { history.removeSubrange((historyIndex + 1)...) }
+        if history.last?.settings == settings && label != "Snapshot" { return }
+        history.append(HistoryStep(label: label, settings: settings))
+        historyIndex = history.count - 1
+        let s = settings
+        lib.update(id) { $0.settings = s }
+        lib.saveHistory(history, for: id)
+    }
+    func gotoHistory(_ i: Int) {
+        guard i >= 0, i < history.count, let lib = library, let id = activeID else { return }
+        historyIndex = i
+        settings = history[i].settings
+        let s = settings
+        lib.update(id) { $0.settings = s }
+    }
+    func undo() { if historyIndex > 0 { gotoHistory(historyIndex - 1); flash("Undo: \(history[historyIndex + 1].label)") } }
+    func redo() { if historyIndex < history.count - 1 { gotoHistory(historyIndex + 1); flash("Redo: \(history[historyIndex].label)") } }
+
+    /// Applies a change to several photos (library selection) or the active photo.
+    func apply(to ids: [UUID], label: String, _ change: (inout DevelopSettings) -> Void) {
+        guard let lib = library else { return }
+        for id in ids {
+            if id == activeID {
+                var s = settings; change(&s); settings = s; commit(label)
+            } else {
+                lib.update(id) { change(&$0.settings) }
+                var h = lib.history(for: id)
+                if let p = lib.photo(id) { h.append(HistoryStep(label: label, settings: p.settings)); lib.saveHistory(h, for: id) }
+            }
+        }
+    }
+    var targets: [UUID] {
+        if module == .library && surveyIDs != nil { return activeID.map { [$0] } ?? [] }   // Survey: keys act on the photo in focus
+        return module == .develop ? (activeID.map { [$0] } ?? []) : (selection.isEmpty ? (activeID.map { [$0] } ?? []) : Array(selection)) }
+
+    func applyPreset(_ dict: [String: Any], name: String, look: Bool, ids: [UUID]? = nil) {
+        apply(to: ids ?? targets, label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(dict, to: s) : SettingsDict.apply(dict, to: s) }
+    }
+    func resetSettings(_ ids: [UUID]? = nil) {
+        apply(to: ids ?? targets, label: "Reset") { s in let keepLens = s.lensProfile; s = DevelopSettings(); s.lensProfile = keepLens }
+    }
+    func applyPrevious() {
+        guard let prev = previousSettings else { flash("Edit another photo first – Previous copies its settings"); return }
+        let dict = SettingsDict.pick(prev, groups: SettingGroups.defaultSelection)
+        apply(to: targets, label: "Previous settings") { s in s = SettingsDict.apply(dict, to: s) }
+    }
+    func copySettings(_ groups: Set<String>) {
+        clipboard = SettingsDict.pick(settings, groups: groups)
+        flash("Copied \(groups.count) setting groups")
+    }
+    func pasteSettings() {
+        guard let c = clipboard else { flash("Nothing copied yet (⌘⇧C)"); return }
+        let ids = targets
+        apply(to: ids, label: "Paste Settings") { s in s = SettingsDict.apply(c, to: s) }
+        flash("Pasted onto \(ids.count) photo\(ids.count == 1 ? "" : "s")")
+    }
+    func syncSettings(_ groups: Set<String>) {
+        guard let src = active else { return }
+        let dict = SettingsDict.pick(settings, groups: groups)
+        let others = selection.filter { $0 != src.id }
+        apply(to: Array(others), label: "Sync Settings") { s in s = SettingsDict.apply(dict, to: s) }
+        flash("Synced \(others.count) photos")
+    }
+    func savePreset(name: String, folder: String, groups: Set<String>) {
+        guard let lib = library else { return }
+        let dict = SettingsDict.pick(settings, groups: groups)
+        guard let data = try? JSONSerialization.data(withJSONObject: dict), let json = String(data: data, encoding: .utf8) else { return }
+        lib.presets.append(UserPreset(name: name, folder: folder, json: json))
+        lib.saveNow()
+        flash("Preset “\(name)” saved")
+    }
+
+    func autoTone() {
+        guard let src = proxy else {
+            // library: run on each target
+            for id in targets { autoTone(id) }
+            return
+        }
+        settings = engine.autoTone(src, base: settings)
+        commit("Auto Tone")
+    }
+    private func autoTone(_ id: UUID) {
+        guard let lib = library, let p = lib.photo(id) else { return }
+        let url = lib.url(for: p)
+        Task.detached {
+            guard let src = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: 800, settings: p.settings) else { return }
+            let s = Engine.shared.autoTone(src, base: p.settings)
+            await MainActor.run { self.apply(to: [id], label: "Auto Tone") { $0 = s } }
+        }
+    }
+
+    // MARK: metadata
+    func setRating(_ r: Int) {
+        guard let lib = library else { return }
+        for id in targets { lib.update(id) { $0.rating = r } }
+        flash(r == 0 ? "Rating removed" : String(repeating: "★", count: r))
+    }
+    func setFlag(_ f: Int) {
+        guard let lib = library else { return }
+        for id in targets { lib.update(id) { $0.flag = f } }
+        flash(f == 1 ? "Flagged as pick" : f == -1 ? "Flagged as rejected" : "Unflagged")
+    }
+    func setLabel(_ l: String) {
+        guard let lib = library else { return }
+        let new = active?.label == l ? "" : l
+        for id in targets { lib.update(id) { $0.label = new } }
+    }
+    func addKeywords(_ words: [String]) {
+        guard let lib = library else { return }
+        for id in targets { lib.update(id) { p in p.keywords = Array(Set(p.keywords + words)).sorted() } }
+    }
+    func removeKeyword(_ w: String) {
+        guard let lib = library else { return }
+        for id in targets { lib.update(id) { $0.keywords.removeAll { $0 == w } } }
+    }
+
+    // MARK: import / remove / copies / snapshots
+    func importPanel() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
+        p.allowedContentTypes = Library.imageTypes
+        p.message = "Choose photos or folders to import (they are copied into your Frameline library)"
+        p.prompt = "Import"
+        if p.runModal() == .OK { importURLs(p.urls) }
+    }
+    func importURLs(_ urls: [URL]) {
+        guard let lib = library else { needsLibraryChoice = true; return }
+        lib.importFiles(urls) { [weak self] added, skipped, failed in
+            guard let self else { return }
+            var msg = "Imported \(added.count) photo\(added.count == 1 ? "" : "s")"
+            if skipped > 0 { msg += " · \(skipped) duplicates skipped" }
+            if failed > 0 { msg += " · \(failed) could not be read" }
+            self.flash(msg)
+            if self.active == nil, let f = added.first { self.setActive(f) }
+            self.objectWillChange.send()
+        }
+    }
+    func removeSelected() {
+        guard let lib = library else { return }
+        let ids = Set(targets)
+        guard !ids.isEmpty else { return }
+        let a = NSAlert()
+        a.messageText = "Remove \(ids.count) photo\(ids.count == 1 ? "" : "s")?"
+        a.informativeText = "“Remove” takes them out of the catalog and keeps the files. “Delete” also moves the original files to the Trash."
+        a.addButton(withTitle: "Remove"); a.addButton(withTitle: "Delete Files"); a.addButton(withTitle: "Cancel")
+        let r = a.runModal()
+        guard r != .alertThirdButtonReturn else { return }
+        let v = visible
+        let idx = v.firstIndex { $0.id == activeID } ?? 0
+        lib.remove(ids, deleteFiles: r == .alertSecondButtonReturn)
+        let rest = visible
+        activeID = nil; proxy = nil
+        setActive(rest.isEmpty ? nil : rest[min(idx, rest.count - 1)].id)
+    }
+    func virtualCopy() {
+        guard let lib = library, let id = activeID, let n = lib.virtualCopy(of: id) else { return }
+        setActive(n); flash("Virtual copy created")
+    }
+    func newSnapshot(_ name: String) {
+        guard let lib = library, let id = activeID else { return }
+        let s = settings
+        lib.update(id) { $0.snapshots.append(Snapshot(name: name, settings: s)) }
+        objectWillChange.send()
+    }
+
+    // MARK: tools
+    private func toolChanged(_ old: Tool) {
+        if old == .crop && tool != .crop {
+            if let b = cropBackup, b.crop != settings.crop || b.angle != settings.angle || b.aspect != settings.aspect || b.flipH != settings.flipH { commit("Crop & Straighten") }
+            cropBackup = nil
+        }
+        if tool == .crop { cropBackup = settings; zoom = nil }
+        if tool != .mask { maskCreate = nil; peoplePicker = nil }
+        if tool == .wb { flash("Click a neutral grey or white area") }
+        scheduleRender()
+    }
+    func cancelCrop() {
+        if let b = cropBackup { settings.crop = b.crop; settings.angle = b.angle; settings.aspect = b.aspect; settings.flipH = b.flipH }
+        cropBackup = nil
+        tool = .none
+    }
+    func pickWhiteBalance(atSource p: CGPoint) {
+        guard let src = proxy else { return }
+        var neutral = DevelopSettings(); neutral.crop = .full
+        let img = engine.developed(src, neutral, Engine.Options())
+        let pt = CGPoint(x: p.x * src.extent.width, y: (1 - p.y) * src.extent.height)
+        let c = engine.sample(img, at: pt, radius: max(2, Double(src.extent.width) * 0.003))
+        guard let (t, m) = engine.whiteBalance(pick: c) else { flash("That spot is clipped – pick a grey that isn't pure white"); return }
+        settings.temp = t; settings.tint = m
+        commit("White Balance (picker)")
+        tool = .none
+    }
+    func createAIMask(_ kind: MaskKind) {
+        guard let lib = library, let src = proxy else { return }
+        let file = "\(UUID().uuidString).png"
+        let url = lib.masksDir.appendingPathComponent(file)
+        busyMessage = "Finding \(kind.title.lowercased()) with on-device AI…"
+        Task.detached(priority: .userInitiated) {
+            do {
+                try Engine.shared.makeAIMask(kind: kind, from: src, saveTo: url)
+                await MainActor.run {
+                    self.busyMessage = nil
+                    var m = Mask(); m.kind = kind; m.aiFile = file; m.feather = 15
+                    m.name = "\(kind.title) \(self.settings.masks.filter { $0.kind == kind }.count + 1)"
+                    self.settings.masks.append(m); self.selectedMask = m.id
+                    self.showMaskOverlay = true
+                    self.commit("Add \(m.name)")
+                }
+            } catch {
+                await MainActor.run { self.busyMessage = nil; self.flash(error.localizedDescription) }
+            }
+        }
+    }
+    // MARK: People masks (each person, and parts of a person)
+    func scanPeople() {
+        guard let src = proxy, let p = active else { return }
+        let key = "\(p.id)-\(Int(src.extent.width))x\(Int(src.extent.height))"
+        busyMessage = "Finding people with on-device AI…"
+        Task.detached(priority: .userInitiated) {
+            do {
+                let found = try Engine.shared.scanPeople(src, key: key)
+                await MainActor.run { self.busyMessage = nil; self.peoplePicker = found }
+            } catch {
+                await MainActor.run { self.busyMessage = nil; self.flash(error.localizedDescription) }
+            }
+        }
+    }
+    func createPeopleMask(people: [Int], parts: Set<PersonPart>) {
+        guard let lib = library, let src = proxy, let p = active else { return }
+        let key = "\(p.id)-\(Int(src.extent.width))x\(Int(src.extent.height))"
+        let file = "\(UUID().uuidString).png"
+        let url = lib.masksDir.appendingPathComponent(file)
+        busyMessage = "Making the mask…"
+        Task.detached(priority: .userInitiated) {
+            do {
+                try Engine.shared.makePeopleMask(from: src, key: key, people: people, parts: parts, saveTo: url)
+                await MainActor.run {
+                    self.busyMessage = nil
+                    var m = Mask(); m.kind = .people; m.aiFile = file; m.feather = 10
+                    m.people = people.sorted()
+                    m.parts = PersonPart.allCases.filter { parts.contains($0) }.map(\.rawValue)
+                    let who = people.isEmpty ? "All People" : people.sorted().map { "Person \($0)" }.joined(separator: ", ")
+                    let what = parts.isEmpty || parts.contains(.entire) ? "" : " · " + PersonPart.allCases.filter { parts.contains($0) }.map(\.title).joined(separator: ", ")
+                    m.name = who + what
+                    self.settings.masks.append(m); self.selectedMask = m.id
+                    self.showMaskOverlay = true
+                    self.peoplePicker = nil
+                    self.commit("Add \(m.name)")
+                }
+            } catch {
+                await MainActor.run { self.busyMessage = nil; self.flash(error.localizedDescription) }
+            }
+        }
+    }
+
+    func addRangeMask(_ kind: MaskKind) {
+        var m = Mask(); m.kind = kind
+        m.name = "\(kind.title) \(settings.masks.filter { $0.kind == kind }.count + 1)"
+        showMaskOverlay = true
+        if kind == .luminance { m.range.mode = 1; m.range.lo = 60; m.range.hi = 100 }
+        if kind == .color { m.range.mode = 2 }
+        settings.masks.append(m); selectedMask = m.id
+        commit("Add \(m.name)")
+    }
+
+    func deleteMask(_ id: UUID) {
+        guard let m = settings.masks.first(where: { $0.id == id }) else { return }
+        settings.masks.removeAll { $0.id == id }
+        if selectedMask == id { selectedMask = settings.masks.last?.id }
+        commit("Delete \(m.name)")
+    }
+    func addShapeMask(_ kind: MaskKind) {
+        var m = Mask(); m.kind = kind
+        m.name = "\(kind.title) \(settings.masks.filter { $0.kind == kind }.count + 1)"
+        if kind == .brush { m.feather = 30 }
+        showMaskOverlay = true
+        settings.masks.append(m); selectedMask = m.id
+        commit("Add \(m.name)")
+    }
+    func updateMask(_ id: UUID?, _ change: (inout Mask) -> Void) {
+        guard let id, let i = settings.masks.firstIndex(where: { $0.id == id }) else { return }
+        change(&settings.masks[i])
+    }
+
+    // MARK: zoom
+    func toggleZoom(at point: CGPoint? = nil) {
+        guard tool != .crop else { return }
+        if zoom == nil { if let pt = point { pan = pt }; zoom = 1 } else { zoom = nil }
+        render()
+    }
+
+    // Set by the canvas as it lays out (plain values, so they don't redraw anything).
+    var canvasSize = CGSize.zero
+    var canvasHover: CGPoint?
+    var fitZoom: Double = 0.25            // the zoom at which the photo just fits
+    static let maxZoom = 8.0
+
+    /// Output size measured in original-photo pixels (zoom 1 = one of these per screen point).
+    var outputOriginalSize: CGSize {
+        guard let p = active, let src = workingImage else { return outputSize }
+        let k = Double(max(src.extent.width, src.extent.height)) / Double(max(p.width, p.height, 1))
+        return CGSize(width: outputSize.width / k, height: outputSize.height / k)
+    }
+    /// Keeps the photo's edges at the view's edges when it is bigger than the view.
+    func clampPan(_ p: CGPoint, zoom z: Double) -> CGPoint {
+        let o = outputOriginalSize, w = o.width * z, h = o.height * z, v = canvasSize
+        func c(_ x: Double, _ img: Double, _ view: Double) -> Double {
+            guard img > view, img > 0 else { return 0.5 }
+            let m = view / 2 / img
+            return min(max(x, m), 1 - m)
+        }
+        return CGPoint(x: c(p.x, w, v.width), y: c(p.y, h, v.height))
+    }
+    /// Zooms to `z` (nil or at most "fit" = fit) keeping the point under `anchor` (view points) still.
+    func setZoom(_ z: Double?, anchor: CGPoint? = nil) {
+        guard tool != .crop else { return }
+        let o = outputOriginalSize, v = canvasSize
+        guard var nz = z, nz > fitZoom * 1.001, o.width > 0, v.width > 0 else {
+            if zoom != nil { zoom = nil; render() }
+            return
+        }
+        nz = min(nz, AppState.maxZoom)
+        let a = anchor ?? CGPoint(x: v.width / 2, y: v.height / 2)
+        // where the anchor is on the photo now (0…1)
+        let cur = zoom ?? fitZoom
+        let cw = o.width * cur, ch = o.height * cur
+        let cp = zoom == nil ? CGPoint(x: 0.5, y: 0.5) : clampPan(pan, zoom: cur)
+        let x0 = cw <= v.width ? (v.width - cw) / 2 : v.width / 2 - cp.x * cw
+        let y0 = ch <= v.height ? (v.height - ch) / 2 : v.height / 2 - cp.y * ch
+        let n = CGPoint(x: min(1, max(0, (a.x - x0) / max(cw, 1))), y: min(1, max(0, (a.y - y0) / max(ch, 1))))
+        // put that point back under the anchor at the new zoom
+        let nw = o.width * nz, nh = o.height * nz
+        pan = clampPan(CGPoint(x: (v.width / 2 - (a.x - n.x * nw)) / nw, y: (v.height / 2 - (a.y - n.y * nh)) / nh), zoom: nz)
+        zoom = nz
+        render()
+    }
+    func zoomBy(_ factor: Double, anchor: CGPoint? = nil) { setZoom((zoom ?? fitZoom) * factor, anchor: anchor) }
+    func zoomIn() { zoomBy(1.25, anchor: canvasHover) }
+    func zoomOut() { zoomBy(1 / 1.25, anchor: canvasHover) }
+    func panBy(dx: Double, dy: Double) {
+        guard let z = zoom else { return }
+        let o = outputOriginalSize
+        pan = clampPan(CGPoint(x: pan.x - dx / max(o.width * z, 1), y: pan.y - dy / max(o.height * z, 1)), zoom: z)
+    }
+
+    // MARK: feedback
+    private var toastTask: Task<Void, Never>?
+    func flash(_ msg: String) {
+        toast = msg
+        toastTask?.cancel()
+        toastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            if Task.isCancelled { return }
+            self?.toast = nil
+        }
+    }
+
+    // MARK: keyboard (single keys like Lightroom; ignored while typing in a text field)
+    private func handleKey(_ e: NSEvent) -> Bool {
+        // recording a new shortcut in the Keyboard Shortcuts window
+        if let id = recordingShortcut {
+            if e.keyCode == 53 && e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty { recordingShortcut = nil; return true }
+            if let sc = Shortcut(event: e) { recordedShortcut = (id, sc) }
+            recordingShortcut = nil
+            return true
+        }
+        if let r = NSApp.keyWindow?.firstResponder, r is NSTextView { return false }
+        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showShortcuts || showCull || showClaudeConnect { return false }
+        guard let sc = Shortcut(event: e) else { return false }
+        return KeyMap.handle(sc, self)
+    }
+
+    var gridColumns = 5
+
+    /// Size of the straightened frame (= source image size) in working pixels.
+    var frameSize: CGSize { proxy.map { $0.extent.size } ?? CGSize(width: 3, height: 2) }
+
+    static let aspects: [(String, String)] = [("original", "Original"), ("free", "Free"), ("1:1", "1 × 1"), ("4:5", "4 × 5 / 8 × 10"),
+        ("5:7", "5 × 7"), ("2:3", "2 × 3 / 4 × 6"), ("3:4", "3 × 4"), ("9:16", "9 × 16"), ("16:9", "16 × 9"), ("3:2", "3 × 2"), ("4:3", "4 × 3")]
+
+    /// Width ÷ height of the crop in pixels, nil when free.
+    var cropRatio: Double? {
+        let a = settings.aspect
+        if a == "free" { return nil }
+        if a == "original" { return Double(frameSize.width / max(frameSize.height, 1)) }
+        let parts = a.split(separator: ":").compactMap { Double($0) }
+        guard parts.count == 2, parts[1] > 0 else { return nil }
+        // portrait/landscape follows the current crop orientation
+        let r = parts[0] / parts[1]
+        let curLandscape = settings.crop.w * Double(frameSize.width) >= settings.crop.h * Double(frameSize.height)
+        if parts[0] == parts[1] { return 1 }
+        return (curLandscape == (r >= 1)) ? r : 1 / r
+    }
+
+    func setAspect(_ a: String) {
+        settings.aspect = a
+        guard let ratio = cropRatio else { return }
+        let W = Double(frameSize.width), H = Double(frameSize.height)
+        var c = settings.crop
+        let cx = c.x + c.w / 2, cy = c.y + c.h / 2
+        let areaW = c.w * W, areaH = c.h * H
+        var w = areaW, h = areaW / ratio
+        if h > areaH { h = areaH; w = areaH * ratio }
+        var nw = w / W, nh = h / H
+        let k = min(1, 1 / nw, 1 / nh); nw *= k; nh *= k
+        c.w = nw; c.h = nh
+        c.x = min(max(0, cx - nw / 2), 1 - nw); c.y = min(max(0, cy - nh / 2), 1 - nh)
+        settings.crop = c
+    }
+
+    func swapCropOrientation() {
+        guard let src = proxy else { return }
+        let W = Double(src.extent.width), H = Double(src.extent.height)
+        var c = settings.crop
+        let pw = c.w * W, ph = c.h * H, cx = (c.x + c.w / 2) * W, cy = (c.y + c.h / 2) * H
+        var nw = ph, nh = pw
+        let k = min(1, W / nw, H / nh); nw *= k; nh *= k
+        c.x = max(0, min(W - nw, cx - nw / 2)) / W; c.y = max(0, min(H - nh, cy - nh / 2)) / H
+        c.w = nw / W; c.h = nh / H
+        settings.crop = c
+    }
+}
+
+extension Notification.Name { static let togglePanels = Notification.Name("SBHTogglePanels") }
+extension Double { var nonZero: Double? { self == 0 ? nil : self } }
+
+
+// MARK: - Build-machine self-test (launch argument -SBHPathSelfTest): proves the library can never touch files outside itself.
+extension AppState {
+    func runPathSelfTest() {
+        var lines: [String] = []
+        var ok = true
+        func check(_ name: String, _ cond: Bool) { lines.append("\(cond ? "PASS" : "FAIL") \(name)"); if !cond { ok = false } }
+        check("plain path accepted", Library.isSafeRelativePath("2026/12-07/a.jpg"))
+        for bad in ["../decoy.txt", "2026/../../decoy.txt", "/etc/hosts", "~/x", "a//b", "./a", "a/..", "", "a\\b"] {
+            check("rejects \(bad.debugDescription)", !Library.isSafeRelativePath(bad))
+        }
+        check("mask file name accepted", Library.isSafeFileName("ABC.png"))
+        check("mask path rejected", !Library.isSafeFileName("../../x.png"))
+        if let lib = library {
+            check("library loaded its real photos", !lib.photos.isEmpty)
+            check("tampered catalog entries ignored", !lib.photos.contains { !Library.isSafeRelativePath($0.file) })
+            let esc = lib.url(for: Photo(file: "../decoy.txt", name: "x"))
+            check("escaping path is redirected to a placeholder that does not exist", esc.lastPathComponent == ".sbh-invalid-path" && !FileManager.default.fileExists(atPath: esc.path))
+            check("decoy outside the library is detected as outside", !Library.isInside(lib.root.deletingLastPathComponent().appendingPathComponent("decoy.txt"), lib.originals))
+            check("normal url is inside Originals", Library.isInside(lib.originals.appendingPathComponent("2026/a.jpg"), lib.originals))
+            lib.remove(Set(lib.photos.map(\.id)), deleteFiles: true)
+            let decoy = lib.root.deletingLastPathComponent().appendingPathComponent("decoy.txt")
+            check("file outside the library still exists after delete-all", FileManager.default.fileExists(atPath: decoy.path))
+        } else { check("library opened", false) }
+        lines.append(ok ? "RESULT PASS" : "RESULT FAIL")
+        try? lines.joined(separator: "\n").write(toFile: NSTemporaryDirectory() + "sbh-selftest.txt", atomically: true, encoding: .utf8)
+        NSLog("SBH self-test:\n%@", lines.joined(separator: "\n"))
+        exit(ok ? 0 : 1)
+    }
+}
+
+
+/// Light / Dark / Match System (View ▸ Appearance). Default: follow the Mac.
+enum AppearanceMode: String, CaseIterable {
+    case system = "Match System", light = "Light", dark = "Dark"
+    static var current: AppearanceMode { AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system }
+    var scheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
+    var nsAppearance: NSAppearance? { self == .light ? NSAppearance(named: .aqua) : self == .dark ? NSAppearance(named: .darkAqua) : nil }
+}

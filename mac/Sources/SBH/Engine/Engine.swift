@@ -1,0 +1,779 @@
+import Foundation
+import CoreImage
+import ImageIO
+import UniformTypeIdentifiers
+import Vision
+import AppKit
+import Metal
+import CryptoKit
+
+/// GPU develop engine built on Core Image (Metal). Non-destructive: originals are only read.
+final class Engine {
+    static let shared = Engine()
+
+    let device: MTLDevice?
+    let context: CIContext
+    let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    let p3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    let linearSRGB = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+
+    private let lock = NSLock()
+    private var sources: [String: CIImage] = [:]
+    private var sourceOrder: [String] = []
+    private var cubes: [Int: Data] = [:]
+    private var brushCache: [Int: CIImage] = [:]
+    private var aiCache: [String: CIImage] = [:]
+    private var averageCache: [Int: (Double, Double, Double)] = [:]
+
+    private init() {
+        device = MTLCreateSystemDefaultDevice()
+        let opts: [CIContextOption: Any] = [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: true, .name: "SBH"]
+        if let d = device { context = CIContext(mtlDevice: d, options: opts) } else { context = CIContext(options: opts) }
+    }
+
+    // MARK: - Sources
+
+    /// Decoded, oriented source. `maxPixels` nil = full resolution.
+    func source(url: URL, isRaw: Bool, maxPixels: Int?, settings s: DevelopSettings) -> CIImage? {
+        let key = "\(url.path)|\(maxPixels ?? 0)|\(isRaw ? "\(s.lensProfile)|\(Int(s.nrLuminance))|\(Int(s.nrColor))" : "")"
+        lock.lock()
+        if let c = sources[key] { lock.unlock(); return c }
+        lock.unlock()
+        var img: CIImage?
+        if isRaw, let raw = CIRAWFilter(imageURL: url) {
+            let native = raw.nativeSize
+            if let mp = maxPixels, max(native.width, native.height) > CGFloat(mp) {
+                raw.scaleFactor = Float(CGFloat(mp) / max(native.width, native.height))
+            }
+            if raw.isLensCorrectionSupported { raw.isLensCorrectionEnabled = s.lensProfile }
+            if raw.isLuminanceNoiseReductionSupported { raw.luminanceNoiseReductionAmount = Float(s.nrLuminance / 100) }
+            if raw.isColorNoiseReductionSupported { raw.colorNoiseReductionAmount = Float(s.nrColor / 100) }
+            img = raw.outputImage
+        }
+        if img == nil {
+            if let mp = maxPixels, let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: mp,
+                                          kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true]
+                if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary) { img = CIImage(cgImage: cg) }
+            } else {
+                img = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
+            }
+        }
+        guard var out = img else { return nil }
+        out = out.transformed(by: CGAffineTransform(translationX: -out.extent.minX, y: -out.extent.minY)).insertingIntermediate(cache: true)
+        lock.lock()
+        sources[key] = out; sourceOrder.append(key)
+        while sourceOrder.count > 6 { sources.removeValue(forKey: sourceOrder.removeFirst()) }
+        lock.unlock()
+        return out
+    }
+
+    func forget(url: URL) {
+        lock.lock()
+        for k in sources.keys where k.hasPrefix(url.path + "|") { sources.removeValue(forKey: k) }
+        sourceOrder.removeAll { $0.hasPrefix(url.path + "|") }
+        lock.unlock()
+    }
+
+    // MARK: - Pipeline
+
+    struct Options {
+        var before = false
+        var cropMode = false
+        var showMask: UUID? = nil
+        var fullScale: Double = 1      // this image's long edge ÷ the original's long edge
+        var maskDir: URL? = nil
+    }
+
+    /// Everything before geometry (in source space).
+    func developed(_ src: CIImage, _ s0: DevelopSettings, _ o: Options) -> CIImage {
+        let s = o.before ? s0.beforeVersion : s0.effective
+        let ext = src.extent
+        let W = Double(ext.width), H = Double(ext.height), L = max(W, H)
+        var img = src
+
+        // spot removal / healing
+        for sp in s.spots { img = applySpot(img, sp, W: W, H: H) }
+
+        // white balance (linear light)
+        if s.temp != 0 || s.tint != 0 { img = whiteBalance(img, temp: s.temp, tint: s.tint) }
+        // dehaze
+        if s.dehaze != 0 { img = dehaze(img, s.dehaze) }
+        // exposure
+        if s.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": s.exposure]) }
+        // highlights & shadows (local)
+        if s.highlights < 0 || s.shadows != 0 {
+            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
+                "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, s.highlights) / 100, "inputShadowAmount": s.shadows / 100,
+            ])
+        }
+        // clarity & texture (local contrast at two scales)
+        if s.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": s.clarity / 100 * 0.7]) }
+        if s.texture != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": max(1, L * 0.0013), "inputIntensity": s.texture / 100 * 1.4]) }
+        // noise reduction for non-RAW sources (RAW uses Apple's RAW engine)
+        if s.nrLuminance > 0 { img = img.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": s.nrLuminance / 100 * 0.05, "inputSharpness": 0.4]) }
+        // global colour & tone table
+        img = img.applyingFilter("CIColorCubeWithColorSpace", parameters: [
+            "inputCubeDimension": ColorLUT.dim, "inputCubeData": cube(for: s), "inputColorSpace": srgb,
+        ])
+        img = img.cropped(to: ext)
+
+        // local adjustments
+        let base = img
+        for m in s.masks where !m.hidden && !m.adj.isZero {
+            guard let mk = mask(m, base: base, W: W, H: H, dir: o.maskDir) else { continue }
+            let adj = localAdjusted(base: img, m.adj, L: L)
+            img = adj.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: mk]).cropped(to: ext)
+        }
+        if let sel = o.showMask, let m = s0.masks.first(where: { $0.id == sel }), let mk = mask(m, base: base, W: W, H: H, dir: o.maskDir) {
+            let red = CIImage(color: CIColor(red: 1, green: 0.15, blue: 0.2, alpha: 0.55)).cropped(to: ext)
+            let tinted = red.applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: img])
+            img = tinted.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: mk]).cropped(to: ext)
+        }
+
+        // sharpening (radius is in original-resolution pixels)
+        if s.sharpenAmount > 0 {
+            let r = max(0.3, s.sharpenRadius * o.fullScale)
+            let amt = s.sharpenAmount / 100 * (0.9 + s.sharpenDetail / 100 * 0.8)
+            let sharp = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": r, "inputIntensity": amt])
+            if s.sharpenMasking > 0 {
+                let edges = img.applyingFilter("CIEdges", parameters: ["inputIntensity": 2 + (100 - s.sharpenMasking) / 100 * 10])
+                    .applyingFilter("CIColorControls", parameters: ["inputSaturation": 0, "inputContrast": 1 + s.sharpenMasking / 25])
+                    .applyingGaussianBlur(sigma: 1).cropped(to: ext)
+                img = sharp.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: edges]).cropped(to: ext)
+            } else { img = sharp.cropped(to: ext) }
+        }
+        // lens: vignetting correction, distortion, chromatic aberration
+        if s.lensVignetting != 0 {
+            img = img.applyingFilter("CIVignetteEffect", parameters: [
+                "inputCenter": CIVector(x: W / 2, y: H / 2), "inputRadius": hypot(W, H) / 2 * 0.95,
+                "inputIntensity": -s.lensVignetting / 100 * 0.8, "inputFalloff": 0.6,
+            ]).cropped(to: ext)
+        }
+        if s.lensDistortion != 0 {
+            img = img.clampedToExtent().applyingFilter("CIBumpDistortion", parameters: [
+                "inputCenter": CIVector(x: W / 2, y: H / 2), "inputRadius": hypot(W, H) / 2 * 1.05, "inputScale": -s.lensDistortion / 100 * 0.35,
+            ]).cropped(to: ext)
+        }
+        if s.caRemoval != 0 { img = chromatic(img, s.caRemoval, W: W, H: H) }
+        return img
+    }
+
+    /// Full render: developed + geometry + post-crop effects.
+    func output(_ src: CIImage, _ s0: DevelopSettings, _ o: Options) -> CIImage {
+        let s = o.before ? s0.beforeVersion : s0.effective
+        var img = developed(src, s0, o)
+        let W = Double(src.extent.width), H = Double(src.extent.height)
+        let g = Geometry(s0, width: W, height: H, cropMode: o.cropMode)
+        if g.usePerspective {
+            let q = g.quad
+            img = img.applyingFilter("CIPerspectiveTransform", parameters: [
+                "inputBottomLeft": CIVector(cgPoint: q[0]), "inputBottomRight": CIVector(cgPoint: q[1]),
+                "inputTopRight": CIVector(cgPoint: q[2]), "inputTopLeft": CIVector(cgPoint: q[3]),
+            ])
+        }
+        img = img.clampedToExtent().transformed(by: g.affine).cropped(to: g.cropRect)
+        img = img.transformed(by: CGAffineTransform(translationX: -g.cropRect.minX, y: -g.cropRect.minY))
+        let ext = img.extent
+        // post-crop vignette
+        if s.vignetteAmount != 0 && !o.cropMode {
+            let r = hypot(ext.width, ext.height) / 2 * (0.35 + 0.85 * s.vignetteMidpoint / 100)
+            img = img.applyingFilter("CIVignetteEffect", parameters: [
+                "inputCenter": CIVector(x: ext.midX, y: ext.midY), "inputRadius": r,
+                "inputIntensity": -s.vignetteAmount / 100, "inputFalloff": 0.15 + s.vignetteFeather / 100 * 0.85,
+            ]).cropped(to: ext)
+        }
+        // light effects: glow (bloom) and starburst (rays from bright points)
+        if s.glowAmount > 0 && !o.cropMode { img = glow(img, s) }
+        if s.starAmount > 0 && !o.cropMode { img = starburst(img, s) }
+        // film grain
+        if s.grainAmount > 0 && !o.cropMode { img = grain(img, s, fullScale: o.fullScale) }
+        return img
+    }
+
+    /// Bright parts above a threshold, rescaled to 0…1 (everything darker becomes black).
+    private func brightParts(_ img: CIImage, threshold t: Double, power: Double = 1) -> CIImage {
+        let k = 1 / max(0.02, 1 - t)
+        var hi = img.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputBiasVector": CIVector(x: -t * k, y: -t * k, z: -t * k, w: 0),
+        ]).applyingFilter("CIColorClamp")
+        if power != 1 { hi = hi.applyingFilter("CIGammaAdjust", parameters: ["inputPower": power]) }
+        return hi
+    }
+
+    /// Works on a small copy (≈900 px) so big blurs stay fast at any resolution, then scales back up.
+    private func atWorkingSize(_ img: CIImage, _ body: (CIImage, Double) -> CIImage) -> CIImage {
+        let ext = img.extent
+        let L = Double(max(ext.width, ext.height))
+        let f = min(1, 900 / max(L, 1))
+        let small = img.transformed(by: CGAffineTransform(scaleX: f, y: f))
+        let out = body(small, L * f)
+        return out.transformed(by: CGAffineTransform(scaleX: 1 / f, y: 1 / f)).cropped(to: ext)
+    }
+
+    private func glow(_ img: CIImage, _ s: DevelopSettings) -> CIImage {
+        let ext = img.extent
+        let t = 0.35 + s.glowThreshold / 100 * 0.6
+        let radius: Double = 0.006 + s.glowSize / 100 * 0.06
+        let bloom = atWorkingSize(brightParts(img, threshold: t)) { (small: CIImage, L: Double) -> CIImage in
+            let r: Double = L * radius
+            return small.clampedToExtent()
+                .applyingFilter("CIGaussianBlur", parameters: ["inputRadius": r])
+                .cropped(to: small.extent)
+        }
+        let a: Double = s.glowAmount / 100 * 1.4
+        let w: Double = s.glowWarmth / 100 * 0.3
+        let tinted = bloom.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: a * (1 + w), y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: a, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: a * (1 - w), w: 0),
+        ])
+        return tinted.applyingFilter("CIScreenBlendMode", parameters: ["inputBackgroundImage": img]).cropped(to: ext)
+    }
+
+    private func starburst(_ img: CIImage, _ s: DevelopSettings) -> CIImage {
+        let ext = img.extent
+        let t = 0.6 + s.starThreshold / 100 * 0.38
+        let points = max(2, Int(s.starPoints.rounded()))
+        let lengthShare: Double = 0.015 + s.starLength / 100 * 0.16
+        let startAngle: Double = s.starAngle
+        let lines = max(1, points / 2)                            // each motion blur draws a line through the point: 2 rays
+        let rays = atWorkingSize(brightParts(img, threshold: t, power: 1.6)) { (small: CIImage, L: Double) -> CIImage in
+            let len: Double = L * lengthShare
+            let src: CIImage = small.clampedToExtent()
+            var sum: CIImage? = nil
+            for i in 0..<lines {
+                let deg: Double = startAngle + Double(i) * 180 / Double(lines)
+                let ang: Double = deg * Double.pi / 180
+                let streak: CIImage = src.applyingFilter("CIMotionBlur", parameters: ["inputRadius": len, "inputAngle": ang])
+                if let prev = sum {
+                    sum = streak.applyingFilter("CIAdditionCompositing", parameters: ["inputBackgroundImage": prev])
+                } else {
+                    sum = streak
+                }
+            }
+            return (sum ?? small).cropped(to: small.extent)
+        }
+        // motion blur spreads a point's light along the ray: give it back so the rays are visible
+        let g: Double = s.starAmount / 100 * (2 + s.starLength / 100 * 10)
+        let boosted = rays.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: g, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: g, w: 0),
+        ]).applyingFilter("CIColorClamp")
+        return boosted.applyingFilter("CIScreenBlendMode", parameters: ["inputBackgroundImage": img]).cropped(to: ext)
+    }
+
+    // MARK: - building blocks
+
+    private func whiteBalance(_ img: CIImage, temp: Double, tint: Double) -> CIImage {
+        var r = exp(0.30 * temp / 100), g = exp(-0.25 * tint / 100), b = exp(-0.30 * temp / 100)
+        let n = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        r /= n; g /= n; b /= n
+        return img.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0),
+        ])
+    }
+    private func dehaze(_ img: CIImage, _ d: Double) -> CIImage {
+        let k = abs(d) / 100 * 0.35, A = 0.85
+        if d > 0 {
+            let sc = 1 / (1 - k), bias = -k * A / (1 - k)
+            return img.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: sc, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: sc, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: sc, w: 0), "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0),
+            ]).applyingFilter("CIColorControls", parameters: ["inputSaturation": 1 + d / 100 * 0.35])
+        }
+        let sc = 1 - k, bias = k * A * 0.6
+        return img.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: sc, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: sc, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: sc, w: 0), "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0),
+        ]).applyingFilter("CIColorControls", parameters: ["inputSaturation": 1 + d / 100 * 0.3])
+    }
+    private func localAdjusted(base: CIImage, _ a: LocalAdjust, L: Double) -> CIImage {
+        var img = base
+        if a.temp != 0 || a.tint != 0 { img = whiteBalance(img, temp: a.temp, tint: a.tint) }
+        if a.dehaze != 0 { img = dehaze(img, a.dehaze) }
+        if a.exposure != 0 { img = img.applyingFilter("CIExposureAdjust", parameters: ["inputEV": a.exposure]) }
+        if a.highlights < 0 || a.shadows != 0 {
+            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
+                "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, a.highlights) / 100, "inputShadowAmount": a.shadows / 100,
+            ])
+        }
+        if a.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": a.clarity / 100 * 0.7]) }
+        if a.contrast != 0 || a.whites != 0 || a.blacks != 0 || a.saturation != 0 || a.highlights > 0 {
+            img = img.applyingFilter("CIColorCubeWithColorSpace", parameters: [
+                "inputCubeDimension": ColorLUT.dim, "inputCubeData": localCube(a), "inputColorSpace": srgb,
+            ])
+        }
+        if a.sharpness != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": max(1, L * 0.0008), "inputIntensity": a.sharpness / 100 * 1.5]) }
+        return img.cropped(to: base.extent)
+    }
+
+    private func cube(for s: DevelopSettings) -> Data {
+        var k = s
+        // only colour/tone fields matter for the table
+        k.temp = 0; k.tint = 0; k.exposure = 0; k.highlights = max(0, s.highlights); k.shadows = 0
+        k.texture = 0; k.clarity = 0; k.dehaze = 0; k.sharpenAmount = 0; k.sharpenRadius = 1; k.sharpenDetail = 0; k.sharpenMasking = 0
+        k.nrLuminance = 0; k.nrColor = 0; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
+        k.tVertical = 0; k.tHorizontal = 0; k.tScale = 100; k.tOffsetX = 0; k.tOffsetY = 0
+        k.vignetteAmount = 0; k.vignetteMidpoint = 50; k.vignetteFeather = 50; k.grainAmount = 0; k.grainSize = 25; k.grainRoughness = 50
+        k.glowAmount = 0; k.glowSize = 40; k.glowThreshold = 60; k.glowWarmth = 0
+        k.starAmount = 0; k.starLength = 40; k.starPoints = 6; k.starAngle = 15; k.starThreshold = 80
+        k.crop = .full; k.angle = 0; k.aspect = ""; k.flipH = false; k.masks = []; k.spots = []; k.off = [:]
+        let h = k.hashValue
+        lock.lock(); defer { lock.unlock() }
+        if let c = cubes[h] { return c }
+        let d = ColorLUT.cube(for: k)
+        if cubes.count > 24 { cubes.removeAll() }
+        cubes[h] = d
+        return d
+    }
+    private func localCube(_ a: LocalAdjust) -> Data {
+        let h = Hasher.key(["local", a.contrast, a.whites, a.blacks, a.saturation, max(0, a.highlights)])
+        lock.lock(); defer { lock.unlock() }
+        if let c = cubes[h] { return c }
+        let d = ColorLUT.localCube(a); cubes[h] = d; return d
+    }
+
+    // MARK: masks
+    func mask(_ m: Mask, base: CIImage, W: Double, H: Double, dir: URL?) -> CIImage? {
+        let ext = CGRect(x: 0, y: 0, width: W, height: H)
+        let white = CIColor(red: 1, green: 1, blue: 1), black = CIColor(red: 0, green: 0, blue: 0)
+        var shape: CIImage?
+        switch m.kind {
+        case .radial:
+            let fe = min(0.98, m.feather / 100)
+            let g = CIFilter(name: "CIRadialGradient", parameters: [
+                "inputCenter": CIVector(x: 0, y: 0), "inputRadius0": 1 - fe, "inputRadius1": 1.0,
+                "inputColor0": white, "inputColor1": black,
+            ])?.outputImage
+            let t = CGAffineTransform(scaleX: max(1, m.rx * W), y: max(1, m.ry * W))
+                .concatenating(CGAffineTransform(rotationAngle: m.angle * .pi / 180))
+                .concatenating(CGAffineTransform(translationX: m.cx * W, y: (1 - m.cy) * H))
+            shape = g?.transformed(by: t)
+        case .linear:
+            shape = CIFilter(name: "CILinearGradient", parameters: [
+                "inputPoint0": CIVector(x: m.x0 * W, y: (1 - m.y0) * H), "inputPoint1": CIVector(x: m.x1 * W, y: (1 - m.y1) * H),
+                "inputColor0": white, "inputColor1": black,
+            ])?.outputImage
+        case .brush:
+            shape = brushMask(m.dabs, W: W, H: H)
+            if let s = shape, m.feather > 0 { shape = s.clampedToExtent().applyingGaussianBlur(sigma: m.feather / 100 * max(W, H) * 0.006) }
+        case .subject, .people, .sky:
+            guard let f = m.aiFile, let dir, Library.isSafeFileName(f) else { return nil }
+            shape = aiMask(dir.appendingPathComponent(f), W: W, H: H)
+            if let s = shape, m.feather > 0 { shape = s.clampedToExtent().applyingGaussianBlur(sigma: m.feather / 100 * max(W, H) * 0.004) }
+        case .luminance, .color:
+            shape = CIImage(color: white)
+        }
+        guard var out = shape?.cropped(to: ext) else { return nil }
+        var rr = m.range
+        if m.kind == .luminance { rr.mode = 1 } else if m.kind == .color { rr.mode = 2 }
+        if rr.mode != 0 {
+            let h = rr.hashValue
+            lock.lock()
+            let data = cubes[h] ?? ColorLUT.rangeCube(rr)
+            cubes[h] = data
+            lock.unlock()
+            let rm = base.applyingFilter("CIColorCubeWithColorSpace", parameters: ["inputCubeDimension": 32, "inputCubeData": data, "inputColorSpace": srgb])
+                .applyingGaussianBlur(sigma: 1.5).cropped(to: ext)
+            out = rm.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: ext)
+        }
+        if m.invert { out = out.applyingFilter("CIColorInvert").cropped(to: ext) }
+        return out
+    }
+
+    private func brushMask(_ dabs: [BrushDab], W: Double, H: Double) -> CIImage? {
+        var hs = Hasher(); hs.combine(dabs); hs.combine(W); hs.combine(H)
+        let key = hs.finalize()
+        lock.lock()
+        if let c = brushCache[key] { lock.unlock(); return c }
+        lock.unlock()
+        let mw = W >= H ? 1024 : max(16, Int(1024 * W / H)), mh = W >= H ? max(16, Int(1024 * H / W)) : 1024
+        let gray = CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(data: nil, width: mw, height: mh, bitsPerComponent: 8, bytesPerRow: 0, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.setFillColor(gray: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: mw, height: mh))
+        for d in dabs {
+            let c = CGPoint(x: d.x * Double(mw), y: (1 - d.y) * Double(mh)), r = max(1, d.r * Double(mw))
+            if d.erase {
+                ctx.setBlendMode(.multiply)
+                if let g = CGGradient(colorSpace: gray, colorComponents: [CGFloat(1 - d.flow), 1, 1, 1], locations: [0, 1], count: 2) {
+                    ctx.drawRadialGradient(g, startCenter: c, startRadius: 0, endCenter: c, endRadius: r, options: [])
+                }
+            } else {
+                ctx.setBlendMode(.lighten)
+                if let g = CGGradient(colorSpace: gray, colorComponents: [CGFloat(d.flow), 1, 0, 1], locations: [0, 1], count: 2) {
+                    ctx.drawRadialGradient(g, startCenter: c, startRadius: 0, endCenter: c, endRadius: r, options: [])
+                }
+            }
+        }
+        guard let cg = ctx.makeImage() else { return nil }
+        let img = CIImage(cgImage: cg).transformed(by: CGAffineTransform(scaleX: W / Double(mw), y: H / Double(mh)))
+        lock.lock(); if brushCache.count > 16 { brushCache.removeAll() }; brushCache[key] = img; lock.unlock()
+        return img
+    }
+
+    private func aiMask(_ url: URL, W: Double, H: Double) -> CIImage? {
+        lock.lock()
+        let cached = aiCache[url.path]
+        lock.unlock()
+        let img: CIImage
+        if let c = cached { img = c } else {
+            guard let i = CIImage(contentsOf: url) else { return nil }
+            img = i.insertingIntermediate(cache: true)
+            lock.lock(); aiCache[url.path] = img; lock.unlock()
+        }
+        return img.transformed(by: CGAffineTransform(scaleX: W / img.extent.width, y: H / img.extent.height))
+    }
+
+    /// Drops a cached AI mask so a file written again is read again.
+    func forgetAIMask(_ url: URL) { lock.lock(); aiCache.removeValue(forKey: url.path); lock.unlock() }
+
+    /// Creates a subject / people / sky mask with on-device AI (Vision) and saves it as PNG.
+    func makeAIMask(kind: MaskKind, from src: CIImage, saveTo url: URL) throws {
+        let long = max(src.extent.width, src.extent.height)
+        let k = min(1, 1536 / long)
+        let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
+        guard let cg = context.createCGImage(small, from: small.extent, format: .RGBA8, colorSpace: srgb) else { throw SBHError("Could not read the photo") }
+        var maskCI: CIImage?
+        switch kind {
+        case .subject:
+            let req = VNGenerateForegroundInstanceMaskRequest()
+            let handler = VNImageRequestHandler(cgImage: cg)
+            try handler.perform([req])
+            guard let obs = req.results?.first else { throw SBHError("No subject found in this photo") }
+            let pb = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: handler)
+            maskCI = CIImage(cvPixelBuffer: pb)
+        case .people:
+            let req = VNGeneratePersonSegmentationRequest()
+            req.qualityLevel = .accurate
+            req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+            try VNImageRequestHandler(cgImage: cg).perform([req])
+            guard let pb = req.results?.first?.pixelBuffer else { throw SBHError("No people found in this photo") }
+            maskCI = CIImage(cvPixelBuffer: pb)
+        case .sky:
+            maskCI = skyMask(cg)
+        default: break
+        }
+        guard var m = maskCI else { throw SBHError("The mask could not be created") }
+        m = m.transformed(by: CGAffineTransform(scaleX: CGFloat(cg.width) / m.extent.width, y: CGFloat(cg.height) / m.extent.height))
+        guard let out = context.createCGImage(m, from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height), format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw SBHError("Could not save the mask") }
+        CGImageDestinationAddImage(dest, out, nil)
+        guard CGImageDestinationFinalize(dest) else { throw SBHError("Could not save the mask") }
+        lock.lock(); aiCache.removeValue(forKey: url.path); lock.unlock()
+    }
+
+    /// Sky: bright / blue pixels connected to the top edge (flood fill), then softened.
+    private func skyMask(_ cg: CGImage) -> CIImage? {
+        let w = 384, h = max(8, Int(384 * Double(cg.height) / Double(cg.width)))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: srgb,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = ctx.data else { return nil }
+        let px = Array(UnsafeBufferPointer(start: raw.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
+        // row 0 of the buffer is the TOP of the image
+        func cand(_ i: Int) -> Bool {
+            let r = Double(px[i * 4]) / 255, g = Double(px[i * 4 + 1]) / 255, b = Double(px[i * 4 + 2]) / 255
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            let mx = max(r, g, b), mn = min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0
+            let blue = b > r * 1.05 && b >= g * 0.92 && y > 0.25
+            let bright = y > 0.72 && sat < 0.22
+            let warmSky = y > 0.55 && r > b && sat < 0.45 && g > b   // sunset / overcast
+            return blue || bright || warmSky
+        }
+        var mask = [UInt8](repeating: 0, count: w * h)
+        var stack: [Int] = []
+        for x in 0..<w where cand(x) { stack.append(x); mask[x] = 255 }
+        while let i = stack.popLast() {
+            let x = i % w, y = i / w
+            for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] where nx >= 0 && ny >= 0 && nx < w && ny < h {
+                let j = ny * w + nx
+                if mask[j] == 0 && cand(j) { mask[j] = 255; stack.append(j) }
+            }
+        }
+        let gray = CGColorSpaceCreateDeviceGray()
+        guard let provider = CGDataProvider(data: Data(mask) as CFData),
+              let mcg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: gray,
+                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil,
+                                shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return CIImage(cgImage: mcg).clampedToExtent().applyingGaussianBlur(sigma: 2).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+    }
+
+    // MARK: healing
+    private func applySpot(_ img: CIImage, _ sp: Spot, W: Double, H: Double) -> CIImage {
+        let ext = img.extent
+        let d = CGPoint(x: sp.x * W, y: (1 - sp.y) * H), s = CGPoint(x: sp.sx * W, y: (1 - sp.sy) * H)
+        let r = max(2, sp.r * W)
+        var patch = img.clampedToExtent().transformed(by: CGAffineTransform(translationX: d.x - s.x, y: d.y - s.y))
+        if sp.heal {
+            let a = average(img, CGRect(x: d.x - r * 1.4, y: d.y - r * 1.4, width: r * 2.8, height: r * 2.8), key: Hasher.key(["d", sp.x, sp.y, sp.r, W]))
+            let b = average(img, CGRect(x: s.x - r * 1.4, y: s.y - r * 1.4, width: r * 2.8, height: r * 2.8), key: Hasher.key(["s", sp.sx, sp.sy, sp.r, W]))
+            func ratio(_ x: Double, _ y: Double) -> Double { min(2, max(0.5, (x + 0.002) / (y + 0.002))) }
+            patch = patch.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: ratio(a.0, b.0), y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: ratio(a.1, b.1), z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: ratio(a.2, b.2), w: 0),
+            ])
+        }
+        let fe = min(0.95, sp.feather / 100)
+        guard let m = CIFilter(name: "CIRadialGradient", parameters: [
+            "inputCenter": CIVector(cgPoint: d), "inputRadius0": r * (1 - fe), "inputRadius1": r,
+            "inputColor0": CIColor(red: 1, green: 1, blue: 1), "inputColor1": CIColor(red: 0, green: 0, blue: 0),
+        ])?.outputImage else { return img }
+        return patch.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: m]).cropped(to: ext)
+    }
+
+    private func average(_ img: CIImage, _ rect: CGRect, key: Int) -> (Double, Double, Double) {
+        lock.lock()
+        if let c = averageCache[key] { lock.unlock(); return c }
+        lock.unlock()
+        let r = rect.intersection(img.extent)
+        guard !r.isNull, r.width > 0 else { return (1, 1, 1) }
+        let avg = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: r)])
+        var px = [Float](repeating: 0, count: 4)
+        context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
+        let v = (Double(px[0]), Double(px[1]), Double(px[2]))
+        lock.lock(); if averageCache.count > 500 { averageCache.removeAll() }; averageCache[key] = v; lock.unlock()
+        return v
+    }
+
+    private func chromatic(_ img: CIImage, _ amount: Double, W: Double, H: Double) -> CIImage {
+        let ext = img.extent, k = amount / 100 * 0.0025
+        func channel(_ v: (Double, Double, Double), alpha: Double) -> CIImage {
+            img.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: v.0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: v.1, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: v.2, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha),
+            ])
+        }
+        func scaled(_ i: CIImage, _ s: Double) -> CIImage {
+            i.clampedToExtent().transformed(by: CGAffineTransform(translationX: -W / 2, y: -H / 2)
+                .concatenating(CGAffineTransform(scaleX: 1 + s, y: 1 + s))
+                .concatenating(CGAffineTransform(translationX: W / 2, y: H / 2))).cropped(to: ext)
+        }
+        let r = scaled(channel((1, 0, 0), alpha: 0), -k), g = channel((0, 1, 0), alpha: 1), b = scaled(channel((0, 0, 1), alpha: 0), k)
+        return r.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: g])
+            .applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: b]).cropped(to: ext)
+    }
+
+    private func grain(_ img: CIImage, _ s: DevelopSettings, fullScale: Double) -> CIImage {
+        let ext = img.extent
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return img }
+        let size = max(0.5, (1 + s.grainSize / 100 * 3) * fullScale)
+        let amt = s.grainAmount / 100 * 0.16
+        func layer(_ scale: Double, _ a: Double) -> CIImage {
+            noise.transformed(by: CGAffineTransform(scaleX: scale, y: scale)).cropped(to: ext)
+                .applyingFilter("CIColorMatrix", parameters: [
+                    "inputRVector": CIVector(x: a, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: a, y: 0, z: 0, w: 0),
+                    "inputBVector": CIVector(x: a, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                    "inputBiasVector": CIVector(x: -a / 2, y: -a / 2, z: -a / 2, w: 0),
+                ])
+        }
+        let rough = s.grainRoughness / 100
+        var g = layer(size, amt * (1 - rough * 0.5))
+        if rough > 0 { g = layer(size * 0.5, amt * rough * 0.6).applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: g]) }
+        return g.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: ext)
+    }
+
+    // MARK: - Analysis
+
+    struct Histogram { var r = [Float](repeating: 0, count: 256), g = [Float](repeating: 0, count: 256), b = [Float](repeating: 0, count: 256), l = [Float](repeating: 0, count: 256)
+        var clipHigh: Float = 0, clipLow: Float = 0 }
+
+    func histogram(_ image: CIImage) -> Histogram {
+        let long = max(image.extent.width, image.extent.height)
+        let k = min(1, 400 / long)
+        let small = image.transformed(by: CGAffineTransform(scaleX: k, y: k)).applyingFilter("CILinearToSRGBToneCurve")
+        func hist(_ i: CIImage) -> [Float] {
+            let h = i.applyingFilter("CIAreaHistogram", parameters: [kCIInputExtentKey: CIVector(cgRect: i.extent), "inputCount": 256, "inputScale": 1])
+            var px = [Float](repeating: 0, count: 256 * 4)
+            context.render(h, toBitmap: &px, rowBytes: 256 * 16, bounds: CGRect(x: 0, y: 0, width: 256, height: 1), format: .RGBAf, colorSpace: nil)
+            return px
+        }
+        let rgb = hist(small)
+        let lum = hist(small.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0), "inputGVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
+            "inputBVector": CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0),
+        ]))
+        var out = Histogram()
+        for i in 0..<256 { out.r[i] = rgb[i * 4]; out.g[i] = rgb[i * 4 + 1]; out.b[i] = rgb[i * 4 + 2]; out.l[i] = lum[i * 4] }
+        out.clipHigh = max(out.r[255], out.g[255], out.b[255])
+        out.clipLow = out.l[0]
+        return out
+    }
+
+    /// Auto tone from the luminance histogram of the undeveloped image.
+    func autoTone(_ src: CIImage, base: DevelopSettings) -> DevelopSettings {
+        var neutral = DevelopSettings(); neutral.temp = base.temp; neutral.tint = base.tint
+        let h = histogram(output(src, neutral, Options()))
+        let total = max(1e-6, h.l.reduce(0, +))
+        func pct(_ q: Float) -> Double { var acc: Float = 0; for i in 0..<256 { acc += h.l[i]; if acc >= q * total { return Double(i) / 255 } }; return 1 }
+        let p01 = pct(0.005), p50 = pct(0.5), p99 = pct(0.995)
+        let hiFrac = Double(h.l[240...].reduce(0, +) / total), loFrac = Double(h.l[..<16].reduce(0, +) / total)
+        let ev = min(2, max(-2, log2(pow(0.46 / max(p50, 0.02), 2.2)) * 0.6))
+        let k = pow(2, ev / 2.2)
+        var s = base
+        s.exposure = (ev * 100).rounded() / 100
+        s.contrast = min(30, max(-20, ((0.55 - (p99 - p01)) * 60).rounded()))
+        s.highlights = -min(70, max(0, (hiFrac * 600 + (p99 * k > 0.96 ? 25 : 0)).rounded()))
+        s.shadows = min(60, max(0, (loFrac * 500 + (p50 < 0.3 ? 15 : 0)).rounded()))
+        s.whites = min(40, max(-30, ((0.97 - min(1, p99 * k)) * 120).rounded()))
+        s.blacks = min(15, max(-40, ((0.03 - p01 * k) * 300).rounded()))
+        s.vibrance = 12
+        return s
+    }
+
+    /// Neutral-grey picker: returns temp/tint that make the sampled (undeveloped) colour neutral.
+    func whiteBalance(pick rgbLinear: (Double, Double, Double)) -> (Double, Double)? {
+        let (R, G, B) = (max(rgbLinear.0, 1e-4), max(rgbLinear.1, 1e-4), max(rgbLinear.2, 1e-4))
+        if max(R, G, B) > 0.97 { return nil }
+        let t = log(B / R) / 0.6, m = (log(G) - 0.5 * (log(R) + log(B))) / 0.25
+        return (min(100, max(-100, (t * 100).rounded())), min(100, max(-100, (m * 100).rounded())))
+    }
+    func sample(_ image: CIImage, at p: CGPoint, radius: Double = 3) -> (Double, Double, Double) {
+        let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2).intersection(image.extent)
+        guard !r.isNull, r.width > 0 else { return (0, 0, 0) }
+        let avg = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: r)])
+        var px = [Float](repeating: 0, count: 4)
+        context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
+        return (Double(px[0]), Double(px[1]), Double(px[2]))
+    }
+
+    // MARK: - Thumbnails
+
+    /// Hash that stays the same between launches (Swift's hashValue is seeded per process).
+    static func stableHash(_ s: DevelopSettings) -> String {
+        guard let d = try? JSONEncoder.sbh.encode(s) else { return "0" }
+        return SHA256.hash(data: d).prefix(10).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private let thumbDir: URL = {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SBH/thumbs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    /// Thumbnails already decoded this session (≈ the last few thousand), so scrolling back is instant.
+    private let memoryThumbs: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.totalCostLimit = 400 << 20
+        return c
+    }()
+
+    static func thumbKey(_ p: Photo, size: Int) -> String { "\(p.id.uuidString)-\(Engine.stableHash(p.settings))-\(size).jpg" }
+
+    /// Memory-only lookup: no disk, no decoding. Safe to call while drawing.
+    func cachedThumbnail(key: String) -> NSImage? { memoryThumbs.object(forKey: key as NSString) }
+
+    func thumbnail(for p: Photo, url: URL, maskDir: URL, size: Int = 480) -> NSImage? {
+        let key = Engine.thumbKey(p, size: size)
+        if let m = memoryThumbs.object(forKey: key as NSString) { return m }
+        let cacheURL = thumbDir.appendingPathComponent(key)
+        if let img = NSImage(contentsOf: cacheURL) {
+            remember(img, key)
+            return img
+        }
+        guard let src = source(url: url, isRaw: p.isRaw, maxPixels: size * 2, settings: p.settings) else { return nil }
+        let long = Double(max(src.extent.width, src.extent.height))
+        var o = Options(); o.maskDir = maskDir; o.fullScale = long / Double(max(p.width, p.height, 1))
+        var out = p.edited ? output(src, p.settings, o) : output(src, p.settings.beforeVersion, o)
+        let k = Double(size) / Double(max(out.extent.width, out.extent.height))
+        if k < 1 { out = out.transformed(by: CGAffineTransform(scaleX: k, y: k)) }
+        guard let cg = context.createCGImage(out, from: out.extent.integral, format: .RGBA8, colorSpace: srgb) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? data.write(to: cacheURL) }
+        let ns = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        remember(ns, key)
+        return ns
+    }
+
+    private func remember(_ img: NSImage, _ key: String) {
+        let px = img.representations.first.map { $0.pixelsWide * $0.pixelsHigh } ?? Int(img.size.width * img.size.height)
+        memoryThumbs.setObject(img, forKey: key as NSString, cost: max(1, px * 4))
+    }
+
+    // MARK: - Export
+
+    struct ExportOptions: Codable, Equatable {
+        enum Format: String, Codable, CaseIterable { case jpeg = "JPEG", heic = "HEIC", tiff = "TIFF (16-bit)", png = "PNG" }
+        enum Space: String, Codable, CaseIterable { case srgb = "sRGB", p3 = "Display P3" }
+        var format: Format = .jpeg
+        var quality: Double = 90
+        var resize = false
+        var longEdge: Double = 2048
+        var space: Space = .srgb
+        var naming = 0                  // 0 original, 1 name-edit, 2 custom+seq
+        var custom = "Shot-by-Haris"
+        var watermark = false
+        var watermarkText = "© Shot by Haris"
+        var watermarkSize: Double = 3   // % of long edge
+        var watermarkOpacity: Double = 70
+        var copyright = "Shot by Haris"
+        var keepMetadata = true
+        var outputSharpen = 0           // 0 none, 1 screen, 2 print
+    }
+
+    func export(_ p: Photo, sourceURL: URL, maskDir: URL, to dest: URL, options x: ExportOptions) throws {
+        guard let src = source(url: sourceURL, isRaw: p.isRaw, maxPixels: nil, settings: p.settings) else { throw SBHError("Could not open \(p.name)") }
+        var o = Options(); o.maskDir = maskDir; o.fullScale = 1
+        var img = output(src, p.settings, o)
+        if x.resize {
+            let k = x.longEdge / Double(max(img.extent.width, img.extent.height))
+            if k < 1 { img = img.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k, "inputAspectRatio": 1.0]) }
+        }
+        if x.outputSharpen > 0 {
+            img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": x.outputSharpen == 1 ? 0.8 : 1.6, "inputIntensity": 0.35])
+        }
+        img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+        let ext = img.extent.integral
+        img = img.cropped(to: ext)
+        if x.watermark, !x.watermarkText.isEmpty {
+            let fs = max(10, Double(max(ext.width, ext.height)) * x.watermarkSize / 100)
+            if let t = CIFilter(name: "CITextImageGenerator", parameters: ["inputText": x.watermarkText, "inputFontName": "HelveticaNeue-Medium", "inputFontSize": fs, "inputScaleFactor": 1.0])?.outputImage {
+                let a = x.watermarkOpacity / 100
+                let white = t.applyingFilter("CIColorMatrix", parameters: [
+                    "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                    "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: a),
+                    "inputBiasVector": CIVector(x: a, y: a, z: a, w: 0),
+                ])
+                let m = fs * 0.8
+                let placed = white.transformed(by: CGAffineTransform(translationX: ext.width - t.extent.width - m - t.extent.minX, y: m - t.extent.minY))
+                img = placed.applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: ext)
+            }
+        }
+        let space = x.space == .p3 ? p3 : srgb
+        let fmt: CIFormat = x.format == .tiff ? .RGBA16 : .RGBA8
+        guard let cg = context.createCGImage(img, from: ext, format: fmt, colorSpace: space) else { throw SBHError("Rendering failed for \(p.name)") }
+        let type: UTType
+        switch x.format {
+        case .jpeg: type = .jpeg
+        case .heic: type = .heic
+        case .tiff: type = .tiff
+        case .png: type = .png
+        }
+        guard let d = CGImageDestinationCreateWithURL(dest as CFURL, type.identifier as CFString, 1, nil) else { throw SBHError("Cannot write \(dest.lastPathComponent)") }
+        var props: [CFString: Any] = [:]
+        if x.keepMetadata, let s = CGImageSourceCreateWithURL(sourceURL as CFURL, nil), let meta = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any] {
+            for k in [kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary] { if let v = meta[k] { props[k] = v } }
+            var tiff = meta[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            if !x.copyright.isEmpty { tiff[kCGImagePropertyTIFFCopyright] = x.copyright }
+            props[kCGImagePropertyTIFFDictionary] = tiff
+        } else if !x.copyright.isEmpty {
+            props[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFCopyright: x.copyright]
+        }
+        props[kCGImagePropertyOrientation] = 1
+        if x.format == .jpeg || x.format == .heic { props[kCGImageDestinationLossyCompressionQuality] = x.quality / 100 }
+        CGImageDestinationAddImage(d, cg, props as CFDictionary)
+        guard CGImageDestinationFinalize(d) else { throw SBHError("Could not save \(dest.lastPathComponent)") }
+    }
+}
+
+struct SBHError: LocalizedError {
+    let message: String
+    init(_ m: String) { message = m }
+    var errorDescription: String? { message }
+}
+
+extension Hasher {
+    static func key(_ parts: [AnyHashable]) -> Int { var h = Hasher(); for p in parts { h.combine(p) }; return h.finalize() }
+}

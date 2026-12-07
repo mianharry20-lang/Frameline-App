@@ -1,0 +1,440 @@
+import Foundation
+import AppKit
+import CoreImage
+import ImageIO
+
+/// Build-machine end-to-end test (launch argument -SBHFullTest YES). Drives every feature the way a click
+/// would, through AppState, checks that each one did what it says, and times how fast the app answers.
+/// Writes sbh-fulltest.txt to the temporary folder, then quits.
+@MainActor
+final class FullTestLog {
+    var lines: [String] = []
+    var fails = 0, slow = 0
+    func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+        if !ok { fails += 1 }
+        lines.append("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : "  (\(detail))")")
+    }
+    func info(_ s: String) { lines.append("INFO \(s)") }
+    /// Runs `work`, records how long it took against a limit in milliseconds.
+    @discardableResult func time<T>(_ name: String, _ limit: Double, _ work: () throws -> T) rethrows -> T {
+        let t = CFAbsoluteTimeGetCurrent()
+        let r = try work()
+        let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+        if ms > limit { slow += 1 }
+        lines.append(String(format: "%@ %@: %.1f ms (limit %.0f)", ms > limit ? "SLOW" : "TIME", name, ms, limit))
+        return r
+    }
+    func record(_ name: String, ms: Double, limit: Double) {
+        if ms > limit { slow += 1 }
+        lines.append(String(format: "%@ %@: %.1f ms (limit %.0f)", ms > limit ? "SLOW" : "TIME", name, ms, limit))
+    }
+}
+
+extension AppState {
+    /// Waits on the main actor until `done` is true or the time runs out. Returns whether it finished.
+    private func waitFor(_ seconds: Double, _ done: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() {
+            if Date() > end { return false }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return true
+    }
+
+    /// Draws the current develop image into pixels, as the screen would, and returns a small fingerprint.
+    private func drawNow(_ ctx: CIContext, width: Double = 1600) -> [UInt8] {
+        guard let img = displayImage, img.extent.width > 0 else { return [] }
+        let k = width / Double(img.extent.width)
+        let scaled = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
+        let r = scaled.extent.integral
+        guard let cg = ctx.createCGImage(scaled, from: r) else { return [] }
+        // fingerprint: a 16 × 16 overview plus a 48 × 48 patch from the middle at full detail
+        // (so sharpening, noise reduction and grain, which barely move the average, still show)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)
+        let all = CIImage(cgImage: cg)
+        let small = all.transformed(by: CGAffineTransform(scaleX: 16 / Double(cg.width), y: 16 / Double(cg.height)))
+        var px = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        ctx.render(small, toBitmap: &px, rowBytes: 64, bounds: CGRect(x: 0, y: 0, width: 16, height: 16), format: .RGBA8, colorSpace: cs)
+        var patch = [UInt8](repeating: 0, count: 48 * 48 * 4)
+        let mid = CGRect(x: Double(cg.width / 2 - 24), y: Double(cg.height / 2 - 24), width: 48, height: 48)
+        ctx.render(all, toBitmap: &patch, rowBytes: 48 * 4, bounds: mid, format: .RGBA8, colorSpace: cs)
+        return px + patch
+    }
+
+    func runFullSelfTest() {
+        Task { @MainActor in
+            let log = FullTestLog()
+            await fullTestBody(log)
+            log.lines.insert("RESULT \(log.fails == 0 ? "PASS" : "FAIL") — \(log.fails) failed, \(log.slow) slow", at: 0)
+            try? log.lines.joined(separator: "\n").write(toFile: NSTemporaryDirectory() + "sbh-fulltest.txt", atomically: true, encoding: .utf8)
+            library?.saveNow()
+            exit(0)
+        }
+    }
+
+    private func fullTestBody(_ log: FullTestLog) async {
+        guard let lib = library else { log.check("library is open", false); return }
+        let ctx = CIContext(options: [.cacheIntermediates: false])
+        let originalCount = lib.photos.count
+        log.check("library has photos", originalCount >= 3, "\(originalCount) photos")
+        let real = lib.photos.filter { FileManager.default.fileExists(atPath: lib.url(for: $0).path) }
+        guard real.count >= 3 else { log.check("photo files exist", false); return }
+        let a = real[0], b = real[1], c = real[2]
+
+        // ───────── Library: rating, flags, labels, keywords
+        module = .library
+        setActive(a.id)
+        log.time("rate a photo", 30) { setRating(4) }
+        log.check("rating", lib.photo(a.id)?.rating == 4)
+        setRating(0); log.check("remove rating", lib.photo(a.id)?.rating == 0)
+        log.time("flag a photo", 30) { setFlag(1) }
+        log.check("pick flag", lib.photo(a.id)?.flag == 1)
+        setFlag(-1); log.check("reject flag", lib.photo(a.id)?.flag == -1)
+        setFlag(0); log.check("unflag", lib.photo(a.id)?.flag == 0)
+        setLabel("red"); log.check("colour label", lib.photo(a.id)?.label == "red")
+        setLabel("red"); log.check("same label again removes it", lib.photo(a.id)?.label == "")
+        addKeywords(["wedding", "bride"]); log.check("add keywords", lib.photo(a.id)?.keywords == ["bride", "wedding"])
+        removeKeyword("bride"); log.check("remove keyword", lib.photo(a.id)?.keywords == ["wedding"])
+
+        // several selected photos at once
+        selection = [a.id, b.id, c.id]
+        setRating(3)
+        log.check("rating applies to the whole selection", [a, b, c].allSatisfy { lib.photo($0.id)?.rating == 3 })
+        setFlag(1)
+        log.check("flag applies to the whole selection", [a, b, c].allSatisfy { lib.photo($0.id)?.flag == 1 })
+
+        // ───────── Collections, filters, search, sort
+        let col = PhotoCollection(name: "Test Album", photoIDs: [a.id, b.id])
+        lib.collections.append(col)
+        filter = LibraryFilter(); filter.source = col.id.uuidString
+        log.check("collection shows its photos", Set(visible.map(\.id)) == [a.id, b.id], "\(visible.count) shown")
+        filter = LibraryFilter(); filter.source = "picks"
+        log.check("filter: picks", visible.count >= 3 && visible.allSatisfy { $0.flag == 1 })
+        filter = LibraryFilter(); filter.minRating = 3
+        log.check("filter: 3 stars and up", visible.count >= 3 && visible.allSatisfy { $0.rating >= 3 })
+        filter = LibraryFilter(); filter.text = String(a.name.prefix(5))
+        log.check("search by file name", visible.contains { $0.id == a.id })
+        filter = LibraryFilter(); filter.keyword = "wedding"
+        log.check("filter by keyword", visible.map(\.id) == [a.id])
+        filter = LibraryFilter(); filter.flag = 4
+        log.check("filter: rejected only", visible.allSatisfy { $0.flag == -1 })
+        filter = LibraryFilter()
+        for s in SortOrder.allCases {
+            sort = s
+            log.check("sort: \(s.rawValue)", visible.count == lib.photos.count)
+        }
+        sort = .name
+        let names = visible.map(\.name)
+        log.check("sort by name is in order", names == names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        sort = .captured
+        let n = counts
+        log.check("sidebar counts", n.all == lib.photos.count && n.picks >= 3, "all \(n.all), picks \(n.picks)")
+
+        // ───────── Develop: open a photo and time how fast it appears
+        setActive(a.id)
+        var t0 = CFAbsoluteTimeGetCurrent()
+        setModule(.develop)
+        let opened = await waitFor(20) { displayImage != nil }
+        log.record("open a photo in Develop (decode + first render)", ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000, limit: 2500)
+        log.check("photo opens in Develop", opened)
+        guard opened else { return }
+        settings = DevelopSettings(); render()
+        _ = drawNow(ctx)                                  // warm up the GPU pipeline
+        let base = log.time("draw the photo (1600 px)", 400) { drawNow(ctx) }
+
+        // every slider group: change it, draw, the picture must change, and it must be quick
+        typealias Edit = (name: String, change: (inout DevelopSettings) -> Void)
+        var edits: [Edit] = []
+        edits.append(("Exposure", { $0.exposure = 0.8 }))
+        edits.append(("Contrast", { $0.contrast = 50 }))
+        edits.append(("Highlights", { $0.highlights = -80 }))
+        edits.append(("Shadows", { $0.shadows = 70 }))
+        edits.append(("Whites", { $0.whites = 40 }))
+        edits.append(("Blacks", { $0.blacks = -40 }))
+        edits.append(("Temperature", { $0.temp = 40 }))
+        edits.append(("Tint", { $0.tint = 30 }))
+        edits.append(("Vibrance", { $0.vibrance = 60 }))
+        edits.append(("Saturation", { $0.saturation = -60 }))
+        edits.append(("Texture", { $0.texture = 60 }))
+        edits.append(("Clarity", { $0.clarity = 60 }))
+        edits.append(("Dehaze", { $0.dehaze = 50 }))
+        edits.append(("Tone curve", { $0.curveRGB = [CurvePoint(0, 0.2), CurvePoint(0.5, 0.7), CurvePoint(1, 1)] }))
+        edits.append(("HSL", { $0.hsl.sat = [80, 80, 80, 80, 80, 80, 80, 80]; $0.hsl.hue[3] = 60 }))
+        edits.append(("Colour grading", { $0.grading.shadows.hue = 200; $0.grading.shadows.sat = 60; $0.grading.highlights.hue = 40; $0.grading.highlights.sat = 60 }))
+        edits.append(("Black & white", { $0.bw = true }))
+        edits.append(("Sharpening", { $0.sharpenAmount = 120 }))
+        edits.append(("Noise reduction", { $0.nrLuminance = 60; $0.nrColor = 60 }))
+        edits.append(("Vignette", { $0.vignetteAmount = -60 }))
+        edits.append(("Grain", { $0.grainAmount = 60 }))
+        edits.append(("Glow", { $0.glowAmount = 80; $0.glowThreshold = 30 }))
+        edits.append(("Starburst", { $0.starAmount = 90; $0.starThreshold = 40 }))
+        edits.append(("Lens vignetting", { $0.lensVignetting = 80 }))
+        edits.append(("Distortion", { $0.lensDistortion = 40 }))
+        edits.append(("Transform", { $0.tVertical = 30 }))
+        edits.append(("Rotate", { $0.angle = 8 }))
+        edits.append(("Calibration", { $0.calibration.redHue = 60; $0.calibration.blueSat = 80 }))
+        var worst = 0.0, total = 0.0
+        for e in edits {
+            let name = e.name
+            var s = DevelopSettings(); e.change(&s)
+            settings = s
+            let t = CFAbsoluteTimeGetCurrent()
+            render()
+            let fp = drawNow(ctx)
+            let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+            worst = max(worst, ms); total += ms
+            log.check("slider: \(name) changes the picture", !fp.isEmpty && fp != base, String(format: "%.0f ms", ms))
+        }
+        log.record("slider response, average", ms: total / Double(edits.count), limit: 250)
+        log.record("slider response, slowest", ms: worst, limit: 800)
+
+        // everything at once (the heaviest realistic edit)
+        var heavy = DevelopSettings()
+        for e in edits { e.change(&heavy) }
+        settings = heavy
+        log.time("all effects at once, render + draw", 1200) { render(); _ = drawNow(ctx) }
+        settings = DevelopSettings(); render()
+
+        // ───────── History: commit, undo, redo
+        settings.exposure = 0.5; commit("Exposure")
+        settings.contrast = 20; commit("Contrast")
+        let steps = history.count
+        undo(); log.check("undo", settings.exposure == 0.5 && settings.contrast == 0)
+        redo(); log.check("redo", settings.contrast == 20)
+        gotoHistory(0); log.check("click an old history step", settings == history[0].settings)
+        gotoHistory(steps - 1)
+        log.check("edits are saved to the photo", lib.photo(a.id)?.settings.contrast == 20)
+
+        // ───────── Crop & straighten
+        tool = .crop
+        setAspect("1:1")
+        let fs = frameSize
+        let ratio = settings.crop.w * Double(fs.width) / max(settings.crop.h * Double(fs.height), 1)
+        log.check("crop to 1:1", abs(ratio - 1) < 0.02, String(format: "ratio %.3f", ratio))
+        setAspect("4:5"); swapCropOrientation()
+        settings.angle = 4
+        tool = .none
+        log.check("crop is committed to history", history.last?.label == "Crop & Straighten")
+        tool = .crop; settings.angle = 12; cancelCrop()
+        log.check("cancel crop puts it back", settings.angle == 4)
+        resetSettings()
+        log.check("reset", settings.crop == DevelopSettings().crop && settings.contrast == 0)
+
+        // ───────── Masks
+        addShapeMask(.radial); addShapeMask(.linear); addShapeMask(.brush)
+        addRangeMask(.luminance); addRangeMask(.color)
+        log.check("radial, linear, brush, luminance and colour masks", settings.masks.count == 5)
+        log.check("new masks start with no adjustment", settings.masks.allSatisfy { $0.adj == LocalAdjust() })
+        updateMask(settings.masks.first?.id) { $0.adj.exposure = 1.5 }
+        log.time("render with 5 masks", 600) { render(); _ = drawNow(ctx) }
+        showMaskOverlay = true; tool = .mask; selectedMask = settings.masks.first?.id
+        render(); log.check("mask overlay draws", !drawNow(ctx).isEmpty)
+        showMaskOverlay = false; tool = .none
+        for kind in [MaskKind.subject, .sky, .people] {
+            let before = settings.masks.count
+            t0 = CFAbsoluteTimeGetCurrent()
+            createAIMask(kind)
+            _ = await waitFor(30) { busyMessage == nil }
+            let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+            if settings.masks.count > before { log.check("AI mask: \(kind.title)", true, String(format: "%.0f ms", ms)) }
+            else { log.info("AI mask: \(kind.title) found nothing in this test photo (\(toast ?? "no message"))") }
+        }
+        // People masks: each person and parts of a person
+        if let src = proxy, let p = active {
+            let key = "\(p.id)-\(Int(src.extent.width))x\(Int(src.extent.height))"
+            t0 = CFAbsoluteTimeGetCurrent()
+            if let found = try? Engine.shared.scanPeople(src, key: key) {
+                log.check("People: \(found.count) found, \(found.filter(\.hasFace).count) with a face", !found.isEmpty,
+                          String(format: "%.0f ms", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
+                for parts: Set<PersonPart> in [[.entire], [.faceSkin], [.hair], [.eyes, .lips], [.clothes], [.bodySkin]] {
+                    let before = settings.masks.count
+                    createPeopleMask(people: [1], parts: parts)
+                    _ = await waitFor(30) { busyMessage == nil }
+                    let names = parts.map(\.title).sorted().joined(separator: ", ")
+                    if settings.masks.count > before { log.check("People mask: Person 1 · \(names)", true) }
+                    else { log.info("People mask: Person 1 · \(names): \(toast ?? "nothing found")") }
+                }
+            } else { log.info("People: none in this test photo") }
+        }
+        if let id = settings.masks.first?.id { let k = settings.masks.count; deleteMask(id); log.check("delete mask", settings.masks.count == k - 1) }
+
+        // ───────── Spot removal
+        settings.spots.append(Spot(x: 0.3, y: 0.3, sx: 0.6, sy: 0.6, r: 0.04))
+        settings.spots.append(Spot(x: 0.7, y: 0.4, sx: 0.2, sy: 0.7, r: 0.03, heal: false))
+        commit("Spots")
+        log.time("render with heal + clone spots", 600) { render(); _ = drawNow(ctx) }
+        log.check("spots saved", lib.photo(a.id)?.settings.spots.count == 2)
+        resetSettings()
+
+        // ───────── Auto tone, white balance, before/after, zoom
+        autoTone()
+        log.check("auto tone changes settings", settings != DevelopSettings())
+        resetSettings()
+        tool = .wb; pickWhiteBalance(atSource: CGPoint(x: 0.5, y: 0.5))
+        log.info("white balance picker: temp \(settings.temp), tint \(settings.tint)")
+        tool = .none
+        settings.exposure = 1
+        before = true; render(); log.check("before view", beforeImage != nil)
+        before = false; split = true; render(); log.check("split before/after", beforeImage != nil)
+        split = false
+        t0 = CFAbsoluteTimeGetCurrent()
+        toggleZoom(at: CGPoint(x: 0.5, y: 0.5))
+        let fullOK = await waitFor(20) { !loading } && zoom == 1
+        log.record("zoom to 100 % (full resolution)", ms: (CFAbsoluteTimeGetCurrent() - t0) * 1000, limit: 3000)
+        log.check("zoom to 100 %", fullOK)
+        toggleZoom(); log.check("zoom back to fit", zoom == nil)
+        if canvasSize.width < 10 { canvasSize = CGSize(width: 1200, height: 800) }
+        zoomBy(1.25, anchor: CGPoint(x: 100, y: 100)); log.check("zoom in a step (keeps the point under the cursor)", (zoom ?? 0) > fitZoom)
+        let z1 = zoom ?? 0
+        panBy(dx: -40, dy: -30); log.check("pan while zoomed", pan.x >= 0 && pan.x <= 1 && pan.y >= 0 && pan.y <= 1)
+        zoomBy(1 / 1.25); log.check("zoom out a step", (zoom ?? 0) < z1)
+        setZoom(nil); log.check("zoom to fit", zoom == nil)
+
+        // ───────── Presets
+        var changed = 0
+        for p in Presets.builtin {
+            resetSettings()
+            applyPreset(p.dict, name: p.name, look: true)
+            render()
+            if drawNow(ctx) != base { changed += 1 } else { log.check("preset \(p.id) changes the picture", false) }
+        }
+        log.check("all \(Presets.builtin.count) built-in presets change the picture", changed == Presets.builtin.count)
+        let presetsBefore = lib.presets.count
+        savePreset(name: "Test Look", folder: "Test", groups: Set(SettingGroups.all.map(\.name)))
+        log.check("save your own preset", lib.presets.count == presetsBefore + 1)
+
+        // ───────── Copy / paste / sync / previous / snapshots / virtual copy
+        resetSettings(); settings.exposure = 0.7; settings.temp = 15; commit("Look")
+        copySettings(Set(SettingGroups.all.map(\.name)))
+        setActive(b.id)
+        _ = await waitFor(20) { displayImage != nil }
+        pasteSettings()
+        log.check("copy & paste settings", lib.photo(b.id)?.settings.exposure == 0.7 && lib.photo(b.id)?.settings.temp == 15)
+        resetSettings()
+        applyPrevious()
+        log.check("previous settings", settings.exposure == 0.7)
+        module = .library
+        setActive(a.id); selection = [a.id, b.id, c.id]
+        syncSettings(Set(SettingGroups.all.map(\.name)))
+        log.check("sync to selected photos", [b, c].allSatisfy { lib.photo($0.id)?.settings.exposure == 0.7 })
+        setModule(.develop)
+        newSnapshot("Before colour")
+        log.check("snapshot", lib.photo(a.id)?.snapshots.last?.name == "Before colour")
+        let countBeforeVC = lib.photos.count
+        virtualCopy()
+        log.check("virtual copy", lib.photos.count == countBeforeVC + 1 && active?.virtualCopy != nil)
+        let vc = activeID
+
+        // ───────── Export: every format, resize and watermark
+        let outDir = FileManager.default.temporaryDirectory.appendingPathComponent("sbh-fulltest-export", isDirectory: true)
+        try? FileManager.default.removeItem(at: outDir)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        if let p = lib.photo(a.id) {
+            for f in Engine.ExportOptions.Format.allCases {
+                var o = Engine.ExportOptions(); o.format = f
+                o.resize = f == .jpeg; o.longEdge = 1200
+                o.watermark = f == .jpeg
+                o.space = f == .heic ? .p3 : .srgb
+                let ext = ["JPEG": "jpg", "HEIC": "heic", "PNG": "png"][f.rawValue] ?? "tif"
+                let dest = outDir.appendingPathComponent("export.\(ext)")
+                do {
+                    try log.time("export \(f.rawValue)", 6000) { try Engine.shared.export(p, sourceURL: lib.url(for: p), maskDir: lib.masksDir, to: dest, options: o) }
+                    let src = CGImageSourceCreateWithURL(dest as CFURL, nil)
+                    let props = src.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+                    let w = props?[kCGImagePropertyPixelWidth] as? Int ?? 0, h = props?[kCGImagePropertyPixelHeight] as? Int ?? 0
+                    let srcProps = CGImageSourceCreateWithURL(lib.url(for: p) as CFURL, nil).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+                    let sw = srcProps?[kCGImagePropertyPixelWidth] as? Int ?? 0, sh = srcProps?[kCGImagePropertyPixelHeight] as? Int ?? 0
+                    let ok = w > 0 && h > 0 && (f == .jpeg ? max(w, h) == 1200 : (w == sw && h == sh))
+                    log.check("export \(f.rawValue) makes a readable file at the right size", ok, "\(w)×\(h), original \(sw)×\(sh)")
+                } catch { log.check("export \(f.rawValue)", false, error.localizedDescription) }
+            }
+        }
+
+        // ───────── Thumbnails
+        if let p = lib.photo(c.id) {
+            Engine.shared.forget(url: lib.url(for: p))
+            let th = log.time("make a grid thumbnail", 800) { Engine.shared.thumbnail(for: p, url: lib.url(for: p), maskDir: lib.masksDir, size: 480) }
+            log.check("thumbnail", th != nil)
+            let key = Engine.thumbKey(p, size: 480)
+            log.time("thumbnail again (from memory)", 5) { _ = Engine.shared.cachedThumbnail(key: key) }
+        }
+
+        // ───────── Survey and AI Cull
+        module = .library
+        selection = [a.id, b.id, c.id]
+        startSurvey([a.id, b.id, c.id])
+        log.check("survey opens", surveyIDs?.count == 3)
+        setActive(a.id, keepSelection: true); step(1)
+        log.check("survey: next photo", activeID == b.id)
+        setRating(5); log.check("survey: rating acts on the photo in focus", lib.photo(b.id)?.rating == 5 && lib.photo(a.id)?.rating != 5)
+        surveyRemove(c.id); log.check("survey: take one out", surveyIDs?.count == 2)
+        endSurvey(); log.check("survey closes", surveyIDs == nil)
+
+        var cullDone = false
+        var o = CullOptions(); o.keepManual = false
+        t0 = CFAbsoluteTimeGetCurrent()
+        runCull(ids: lib.photos.map(\.id), options: o) { _ in cullDone = true }
+        let culled = await waitFor(120) { cullDone }
+        let perPhoto = (CFAbsoluteTimeGetCurrent() - t0) * 1000 / Double(max(lib.photos.count, 1))
+        log.check("AI Cull finishes", culled)
+        log.record("AI Cull, time per photo", ms: perPhoto, limit: 1500)
+        log.check("AI Cull scores every photo", lib.photos.filter { FileManager.default.fileExists(atPath: lib.url(for: $0).path) }.allSatisfy { $0.cull != nil })
+        filter = LibraryFilter(); filter.source = "cull-best"
+        log.check("AI Cull: best shots filter", !visible.isEmpty, "\(visible.count) keepers")
+        filter = LibraryFilter()
+        clearCull(lib.photos.map(\.id))
+        log.check("AI Cull: clear results", lib.photos.allSatisfy { $0.cull == nil })
+
+        // ───────── Claude connector tools (same calls the Claude app makes)
+        let aid = a.id.uuidString, bid = b.id.uuidString
+        var calls: [(String, [String: Any])] = []
+        calls.append(("sbh_status", [:]))
+        calls.append(("list_photos", ["scope": "all"]))
+        calls.append(("get_photo", ["id": aid]))
+        calls.append(("view_photo", ["id": aid, "size": 512]))
+        calls.append(("list_presets", [:]))
+        calls.append(("edit_photo", ["ids": [aid], "settings": ["exposure": 0.2], "label": "test"]))
+        calls.append(("apply_preset", ["ids": [aid], "name": "Moody Matte"]))
+        calls.append(("undo", [:]))
+        calls.append(("set_metadata", ["ids": [aid], "rating": 2]))
+        calls.append(("show_photo", ["id": aid]))
+        calls.append(("select_photos", ["ids": [aid, bid]]))
+        calls.append(("reset_edits", ["ids": [aid]]))
+        for (tool, args) in calls {
+            let t = CFAbsoluteTimeGetCurrent()
+            let r = await claudeTool(tool, args)
+            let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+            let text = (r.content.first?["text"] as? String).map { String($0.prefix(80)).replacingOccurrences(of: "\n", with: " ") } ?? (r.content.first?["type"] as? String ?? "")
+            log.check("Claude tool \(tool)", !r.isError, String(format: "%.0f ms%@", ms, r.isError ? " — " + text : ""))
+        }
+
+        // ───────── Keyboard
+        module = .library; setActive(c.id)
+        _ = KeyMap.handle(Shortcut("5"), self)
+        log.check("key 5 gives five stars", lib.photo(c.id)?.rating == 5)
+        _ = KeyMap.handle(Shortcut("x"), self)
+        log.check("key X rejects", lib.photo(c.id)?.flag == -1)
+        _ = KeyMap.handle(Shortcut("u"), self)
+        log.check("key U unflags", lib.photo(c.id)?.flag == 0)
+
+        // ───────── Light / dark look
+        for m in AppearanceMode.allCases { appearance = m }
+        log.check("light / dark / system appearance switch", appearance == AppearanceMode.allCases.last)
+
+        // ───────── Remove the virtual copy (catalog only, never the original file)
+        if let vc {
+            let file = lib.url(for: a)
+            lib.remove([vc], deleteFiles: false)
+            log.check("remove a virtual copy", lib.photos.count == originalCount && FileManager.default.fileExists(atPath: file.path))
+        }
+        // put the library back the way it was for later screenshots
+        for p in lib.photos { lib.update(p.id) { $0.rating = 0; $0.flag = 0; $0.keywords = []; $0.settings = p.name == "lights.jpg" ? $0.settings : DevelopSettings() } }
+        lib.collections.removeAll { $0.id == col.id }
+        lib.presets.removeAll { $0.name == "Test Look" }
+
+        // ───────── Catalog survives a save and a reopen
+        lib.saveNow()
+        let reopened = try? Library(root: lib.root)
+        log.check("catalog saves and reopens", reopened?.photos.count == lib.photos.count)
+    }
+}

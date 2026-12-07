@@ -1,0 +1,6 @@
+.build/
+dist/
+build.log
+status.txt
+*.xcodeproj/
+.swiftpm/
