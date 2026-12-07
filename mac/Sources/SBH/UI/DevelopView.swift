@@ -58,6 +58,7 @@ struct CanvasToolbar: View {
 
 struct DevelopLeft: View {
     @EnvironmentObject var state: AppState
+    @State private var presetSearch = ""
     @State private var openFolders: Set<String> = ["Wedding"]
 
     var body: some View {
@@ -70,33 +71,52 @@ struct DevelopLeft: View {
                     }
                 }
                 Panel("Presets") {
-                    let folders = Array(Set(Presets.builtin.map(\.folder))).sorted()
-                    ForEach(folders, id: \.self) { f in
-                        folderRow(f)
-                        if openFolders.contains(f) {
-                            ForEach(Presets.builtin.filter { $0.folder == f }) { p in presetRow(p.name, p.dict) }
+                    HStack(spacing: 4) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                        TextField("Search presets", text: $presetSearch).textFieldStyle(.plain).font(.system(size: 11.5))
+                        if !presetSearch.isEmpty {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 10)).foregroundStyle(Theme.dim)
+                                .onTapGesture { presetSearch = "" }
                         }
                     }
-                    if let lib = state.library, !lib.presets.isEmpty {
-                        let uf = Array(Set(lib.presets.map(\.folder))).sorted()
-                        ForEach(uf, id: \.self) { f in
-                            folderRow(f)
-                            if openFolders.contains(f) {
-                                ForEach(lib.presets.filter { $0.folder == f }) { p in
-                                    presetRow(p.name, p.dict)
-                                        .contextMenu {
-                                            Button("Update with Current Settings") {
-                                                if let i = lib.presets.firstIndex(where: { $0.id == p.id }),
-                                                   let d = try? JSONSerialization.data(withJSONObject: SettingsDict.pick(state.settings, groups: SettingGroups.defaultSelection)),
-                                                   let j = String(data: d, encoding: .utf8) { lib.presets[i].json = j; lib.saveNow() }
-                                            }
-                                            Button("Delete Preset") { lib.presets.removeAll { $0.id == p.id }; lib.saveNow() }
-                                        }
+                    .padding(.horizontal, 6).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+                    .padding(.bottom, 4)
+
+                    let items = presetItems
+                    let q = presetSearch.trimmingCharacters(in: .whitespaces).lowercased()
+                    if !q.isEmpty {
+                        let hits = items.filter { $0.name.lowercased().contains(q) || $0.folder.lowercased().contains(q) }
+                        if hits.isEmpty { Text("No presets match").font(.system(size: 11)).foregroundStyle(Theme.dim) }
+                        ForEach(hits) { it in
+                            VStack(alignment: .leading, spacing: 0) {
+                                itemRow(it, indent: 4)
+                                Text(it.folder).font(.system(size: 9.5)).foregroundStyle(Theme.dim).padding(.leading, 4)
+                            }
+                        }
+                    } else {
+                        let tops = Presets.sortTops(Presets.sortedUnique(items.map { Presets.split($0.folder).top }))
+                        ForEach(tops, id: \.self) { top in
+                            folderRow(top, key: top, indent: 0, count: items.filter { Presets.split($0.folder).top == top }.count, bold: true)
+                            if openFolders.contains(top) {
+                                let inTop = items.filter { Presets.split($0.folder).top == top }
+                                ForEach(inTop.filter { Presets.split($0.folder).sub == nil }) { it in itemRow(it, indent: 16) }
+                                let subs = Presets.sortedUnique(inTop.compactMap { Presets.split($0.folder).sub })
+                                ForEach(subs, id: \.self) { sub in
+                                    let key = "\(top) / \(sub)"
+                                    folderRow(sub, key: key, indent: 12, count: inTop.filter { $0.folder == key }.count, bold: false)
+                                    if openFolders.contains(key) {
+                                        ForEach(inTop.filter { $0.folder == key }) { it in itemRow(it, indent: 28) }
+                                    }
                                 }
                             }
                         }
                     }
-                    SmallButton("+ New Preset from Current…") { state.groupDialog = .newPreset }
+                    HStack(spacing: 6) {
+                        SmallButton("+ New Preset…") { state.groupDialog = .newPreset }
+                        SmallButton("Install…") { state.importPresetsPanel() }
+                            .help("Install Lightroom presets (.xmp, .lrtemplate, DNG presets, a folder or a .zip pack)")
+                    }
                 }
                 Panel("Snapshots") {
                     if let p = state.active {
@@ -134,21 +154,57 @@ struct DevelopLeft: View {
         .onDisappear { state.previewSettings = nil }
     }
 
-    func folderRow(_ f: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: openFolders.contains(f) ? "folder.fill" : "folder").font(.system(size: 10))
-            Text(f).font(.system(size: 11.5, weight: .medium))
-            Spacer()
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { if openFolders.contains(f) { openFolders.remove(f) } else { openFolders.insert(f) } }
+    struct PresetItem: Identifiable {
+        let id: String
+        let name: String
+        let folder: String
+        let dict: [String: Any]
+        let userID: UUID?        // nil = built-in
     }
-    func presetRow(_ name: String, _ dict: [String: Any]) -> some View {
-        Text(name).font(.system(size: 11.5)).padding(.leading, 16)
+    var presetItems: [PresetItem] {
+        var out = Presets.builtin.map { PresetItem(id: "b:" + $0.id, name: $0.name, folder: $0.folder, dict: $0.dict, userID: nil) }
+        for p in state.library?.presets ?? [] {
+            out.append(PresetItem(id: "u:" + p.id.uuidString, name: p.name, folder: p.folder, dict: p.dict, userID: p.id))
+        }
+        return out
+    }
+
+    func folderRow(_ title: String, key: String, indent: CGFloat, count: Int, bold: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: openFolders.contains(key) ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.dim)
+            Image(systemName: openFolders.contains(key) ? "folder.fill" : "folder").font(.system(size: 10))
+            Text(title).font(.system(size: 11.5, weight: bold ? .semibold : .medium)).lineLimit(1)
+            Spacer()
+            Text("\(count)").font(.system(size: 9.5)).foregroundStyle(Theme.dim)
+        }
+        .padding(.leading, indent).padding(.vertical, 1.5)
+        .contentShape(Rectangle())
+        .onTapGesture { if openFolders.contains(key) { openFolders.remove(key) } else { openFolders.insert(key) } }
+    }
+
+    @ViewBuilder
+    func itemRow(_ it: PresetItem, indent: CGFloat) -> some View {
+        let row = Text(it.name).font(.system(size: 11.5)).lineLimit(1).padding(.leading, indent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture { state.previewSettings = nil; state.applyPreset(dict, name: name, look: true) }
-            .onHover { h in state.previewSettings = h ? SettingsDict.applyLook(dict, to: state.settings) : nil }
+            // built-in looks replace the look; installed / own presets only change the sliders they contain
+            .onTapGesture { state.previewSettings = nil; state.applyPreset(it.dict, name: it.name, look: it.userID == nil) }
+            .onHover { h in
+                state.previewSettings = h ? (it.userID == nil ? SettingsDict.applyLook(it.dict, to: state.settings) : SettingsDict.apply(it.dict, to: state.settings)) : nil
+            }
+        if let uid = it.userID, let lib = state.library {
+            row.contextMenu {
+                Button("Update with Current Settings") {
+                    if let i = lib.presets.firstIndex(where: { $0.id == uid }),
+                       let d = try? JSONSerialization.data(withJSONObject: SettingsDict.pick(state.settings, groups: SettingGroups.defaultSelection)),
+                       let j = String(data: d, encoding: .utf8) { lib.presets[i].json = j; lib.saveNow() }
+                }
+                Button("Delete Preset") { lib.presets.removeAll { $0.id == uid }; lib.saveNow() }
+                Button("Delete Whole Folder “\(it.folder)”") { lib.presets.removeAll { $0.folder == it.folder }; lib.saveNow() }
+            }
+        } else {
+            row
+        }
     }
 }
 

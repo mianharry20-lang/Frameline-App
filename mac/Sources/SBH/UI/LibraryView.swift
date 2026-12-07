@@ -503,9 +503,16 @@ struct PresetMenu: View {
     let apply: ([String: Any], String) -> Void
     var body: some View {
         Menu {
-            let folders = Array(Set(Presets.builtin.map(\.folder))).sorted()
-            ForEach(folders, id: \.self) { f in
-                Menu(f) { ForEach(Presets.builtin.filter { $0.folder == f }) { p in Button(p.name) { apply(p.dict, p.name) } } }
+            let tops = Presets.sortTops(Presets.sortedUnique(Presets.builtin.map { Presets.split($0.folder).top }))
+            ForEach(tops, id: \.self) { top in
+                Menu(top) {
+                    let subs = Presets.sortedUnique(Presets.builtin.filter { Presets.split($0.folder).top == top }.map(\.folder))
+                    ForEach(subs, id: \.self) { f in
+                        Menu(Presets.split(f).sub ?? f) {
+                            ForEach(Presets.builtin.filter { $0.folder == f }) { p in Button(p.name) { apply(p.dict, p.name) } }
+                        }
+                    }
+                }
             }
             if let lib = state.library, !lib.presets.isEmpty {
                 Divider()
@@ -514,6 +521,8 @@ struct PresetMenu: View {
                     Menu(f) { ForEach(lib.presets.filter { $0.folder == f }) { p in Button(p.name) { apply(p.dict, p.name) } } }
                 }
             }
+            Divider()
+            Button("Install Presets…") { state.importPresetsPanel() }
         } label: { Label("Apply Preset", systemImage: "wand.and.stars") }
         .controlSize(.small)
     }

@@ -26,6 +26,7 @@ struct SBHApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Import Photos…") { state.importPanel() }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Install Presets (Lightroom .xmp / .lrtemplate / .zip)…") { state.importPresetsPanel() }
                 Button("Export…") { state.showExport = true }.keyboardShortcut("e", modifiers: [.command, .shift])
                 Divider()
                 Button("Change Library Location…") { state.needsLibraryChoice = true }

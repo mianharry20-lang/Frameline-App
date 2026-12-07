@@ -307,6 +307,41 @@ extension AppState {
         savePreset(name: "Test Look", folder: "Test", groups: Set(SettingGroups.all.map(\.name)))
         log.check("save your own preset", lib.presets.count == presetsBefore + 1)
 
+        // installing Lightroom presets (.xmp and .lrtemplate)
+        let pdir = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-test-presets-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: pdir, withIntermediateDirectories: true)
+        let xmp = """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+         <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.50" crs:Contrast2012="-12"
+          crs:HueAdjustmentOrange="-8" crs:SaturationAdjustmentBlue="-20" crs:SplitToningShadowHue="210" crs:SplitToningShadowSaturation="15" crs:ConvertToGrayscale="False">
+          <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Test XMP Look</rdf:li></rdf:Alt></crs:Name>
+          <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Test Pack</rdf:li></rdf:Alt></crs:Group>
+          <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 20</rdf:li><rdf:li>128, 128</rdf:li><rdf:li>255, 240</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+         </rdf:Description></rdf:RDF></x:xmpmeta>
+        """
+        let lua = """
+        s = { id = "X", internalName = "Lua Look", title = "Lua Look", type = "Develop",
+          value = { settings = { Clarity2012 = 15, IncrementalTemperature = 12, Vibrance = 20,
+            ToneCurvePV2012 = { 0, 0, 128, 140, 255, 255, }, }, uuid = "X", }, version = 0, }
+        """
+        try? xmp.write(to: pdir.appendingPathComponent("look.xmp"), atomically: true, encoding: .utf8)
+        try? lua.write(to: pdir.appendingPathComponent("look.lrtemplate"), atomically: true, encoding: .utf8)
+        let installed = importPresets([pdir])
+        let xp = lib.presets.first { $0.name == "Test XMP Look" }
+        let lp = lib.presets.first { $0.name == "Lua Look" }
+        log.check("install Lightroom presets (.xmp + .lrtemplate)", installed == 2 && xp != nil && lp != nil, "\(installed) installed")
+        if let xp {
+            let t = SettingsDict.apply(xp.dict, to: DevelopSettings())
+            log.check("XMP preset values read correctly", xp.folder == "Imported / Test Pack" && t.exposure == 0.5 && t.contrast == -12
+                      && t.hsl.hue[1] == -8 && t.hsl.sat[5] == -20 && t.grading.shadows.hue == 210 && t.curveRGB.count == 3 && !t.bw)
+        }
+        if let lp {
+            let t = SettingsDict.apply(lp.dict, to: DevelopSettings())
+            log.check("lrtemplate preset values read correctly", t.clarity == 15 && t.temp == 12 && t.vibrance == 20 && t.curveRGB.count == 3)
+        }
+        lib.presets.removeAll { $0.name == "Test XMP Look" || $0.name == "Lua Look" }
+        try? FileManager.default.removeItem(at: pdir)
+
         // ───────── Copy / paste / sync / previous / snapshots / virtual copy
         resetSettings(); settings.exposure = 0.7; settings.temp = 15; commit("Look")
         copySettings(Set(SettingGroups.all.map(\.name)))

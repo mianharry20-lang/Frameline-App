@@ -525,6 +525,35 @@ final class AppState: ObservableObject {
         p.prompt = "Import"
         if p.runModal() == .OK { importURLs(p.urls) }
     }
+    /// Install Lightroom / Camera Raw presets (.xmp, .lrtemplate, DNG presets, folders or .zip packs).
+    func importPresetsPanel() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
+        p.allowedContentTypes = PresetImport.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        p.message = "Choose presets to install: Lightroom .xmp / .lrtemplate, DNG presets, a folder or a .zip pack"
+        p.prompt = "Install"
+        if p.runModal() == .OK { importPresets(p.urls) }
+    }
+    @discardableResult
+    func importPresets(_ urls: [URL]) -> Int {
+        guard let lib = library else { needsLibraryChoice = true; return 0 }
+        let found = PresetImport.load(urls)
+        for f in found.presets {
+            let folder = "Imported / " + (f.group?.isEmpty == false ? f.group! : "Presets")
+            guard let d = try? JSONSerialization.data(withJSONObject: f.dict), let j = String(data: d, encoding: .utf8) else { continue }
+            if let i = lib.presets.firstIndex(where: { $0.folder == folder && $0.name == f.name }) {
+                lib.presets[i].json = j
+            } else {
+                lib.presets.append(UserPreset(name: f.name, folder: folder, json: j))
+            }
+        }
+        lib.saveNow()
+        var msg = "Installed \(found.presets.count) preset\(found.presets.count == 1 ? "" : "s")"
+        if !found.skipped.isEmpty { msg += " · \(found.skipped.count) file\(found.skipped.count == 1 ? "" : "s") had no usable settings" }
+        flash(found.presets.isEmpty && found.skipped.isEmpty ? "No presets found there" : msg)
+        objectWillChange.send()
+        return found.presets.count
+    }
     func importURLs(_ urls: [URL]) {
         guard let lib = library else { needsLibraryChoice = true; return }
         lib.importFiles(urls) { [weak self] added, skipped, failed in
