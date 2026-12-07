@@ -281,7 +281,7 @@ final class AppState: ObservableObject {
         if !keepSelection { selection = id.map { [$0] } ?? [] }
         if let id { UserDefaults.standard.set(id.uuidString, forKey: "activeID") }
         zoom = nil; before = false; split = false; selectedMask = nil; selectedSpot = nil; maskCreate = nil; peoplePicker = nil
-        proxy = nil; full = nil; displayImage = nil; beforeImage = nil
+        proxy = nil; full = nil; displayImage = nil; beforeImage = nil; asShotKelvin = nil
         guard let lib = library, let p = active else { settings = DevelopSettings(); history = []; return }
         settings = p.settings
         history = lib.history(for: p.id)
@@ -296,9 +296,11 @@ final class AppState: ObservableObject {
         loading = true
         Task.detached(priority: .userInitiated) {
             let img = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: 2560, settings: s)
+            let kelvin = p.isRaw ? Engine.shared.asShotKelvin(url: url) : nil
             await MainActor.run {
                 guard self.activeID == id else { return }
                 self.loading = false
+                self.asShotKelvin = kelvin
                 if img == nil { self.flash("Could not open \(p.name) – is the file still in the library folder?") }
                 self.proxy = img
                 self.render()
@@ -572,6 +574,32 @@ final class AppState: ObservableObject {
         cropBackup = nil
         tool = .none
     }
+    // MARK: white balance presets
+    /// The camera's as-shot temperature for RAW photos (nil for JPEG/HEIC, where Temp is relative).
+    @Published var asShotKelvin: Double?
+    var whiteBalanceName: String {
+        if settings.temp == 0 && settings.tint == 0 { return "As Shot" }
+        if let a = lastAutoWB, a.id == activeID, a.temp == settings.temp, a.tint == settings.tint { return "Auto" }
+        let base = asShotKelvin ?? 5500
+        for p in WBPreset.all where WBPreset.temp(forKelvin: p.kelvin, asShot: base) == settings.temp && p.tint == settings.tint { return p.name }
+        return "Custom"
+    }
+    private var lastAutoWB: (id: UUID?, temp: Double, tint: Double)?
+    func setWhiteBalance(_ name: String) {
+        switch name {
+        case "As Shot": settings.temp = 0; settings.tint = 0
+        case "Auto":
+            guard let src = proxy, let wb = engine.autoWhiteBalance(src) else { flash("Auto white balance could not read this photo"); return }
+            settings.temp = wb.0; settings.tint = wb.1
+            lastAutoWB = (activeID, wb.0, wb.1)
+        default:
+            guard let p = WBPreset.all.first(where: { $0.name == name }) else { return }
+            settings.temp = WBPreset.temp(forKelvin: p.kelvin, asShot: asShotKelvin ?? 5500)
+            settings.tint = p.tint
+        }
+        commit("White Balance: \(name)")
+    }
+
     func pickWhiteBalance(atSource p: CGPoint) {
         guard let src = proxy else { return }
         var neutral = DevelopSettings(); neutral.crop = .full

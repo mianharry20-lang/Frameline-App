@@ -272,6 +272,10 @@ extension AppState {
         resetSettings()
         tool = .wb; pickWhiteBalance(atSource: CGPoint(x: 0.5, y: 0.5))
         log.info("white balance picker: temp \(settings.temp), tint \(settings.tint)")
+        setWhiteBalance("Tungsten"); log.check("WB preset Tungsten makes it cooler", settings.temp < 0, "temp \(settings.temp)")
+        setWhiteBalance("Shade"); log.check("WB preset Shade makes it warmer", settings.temp > 0, "temp \(settings.temp)")
+        setWhiteBalance("Auto"); log.info("auto white balance: temp \(settings.temp), tint \(settings.tint) (\(whiteBalanceName))")
+        setWhiteBalance("As Shot"); log.check("WB As Shot", settings.temp == 0 && settings.tint == 0 && whiteBalanceName == "As Shot")
         tool = .none
         settings.exposure = 1
         before = true; render(); log.check("before view", beforeImage != nil)

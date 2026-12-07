@@ -478,8 +478,24 @@ struct BasicPanel: View {
             }
             HStack {
                 SectionLabel("White balance")
-                Button { state.tool = .wb } label: { Image(systemName: "eyedropper") }.buttonStyle(.plain).help("Pick a neutral point (W)")
-                Button("As shot") { state.settings.temp = 0; state.settings.tint = 0; state.commit("White Balance: As Shot") }.controlSize(.mini)
+                Spacer()
+                Button { state.tool = .wb } label: { Image(systemName: "eyedropper") }.buttonStyle(.plain).help("Pick a neutral grey or white point (W)")
+            }
+            HStack(spacing: 6) {
+                Text("WB").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                Picker("", selection: Binding(get: { state.whiteBalanceName }, set: { state.setWhiteBalance($0) })) {
+                    Text("As Shot").tag("As Shot")
+                    Text("Auto").tag("Auto")
+                    Divider()
+                    ForEach(WBPreset.all) { p in Text(p.name).tag(p.name) }
+                    if state.whiteBalanceName == "Custom" { Divider(); Text("Custom").tag("Custom") }
+                }
+                .labelsHidden().controlSize(.small)
+                if let k = state.asShotKelvin {
+                    Text("\(Int((WBPreset.kelvin(forTemp: state.settings.temp, asShot: k) / 50).rounded() * 50)) K")
+                        .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Theme.dim)
+                        .help("Colour temperature (as shot: \(Int(k)) K)")
+                }
             }
             SBHSlider(label: "Temp", value: $state.settings.temp, gradient: [Color(red: 0.3, green: 0.5, blue: 1), Color(red: 1, green: 0.85, blue: 0.3)], onCommit: c)
             SBHSlider(label: "Tint", value: $state.settings.tint, gradient: [Color(red: 0.3, green: 0.85, blue: 0.3), Color(red: 0.9, green: 0.35, blue: 0.9)], onCommit: c)
