@@ -67,15 +67,15 @@ enum KeyMap {
             .init(id: "prev", title: "Previous photo", group: "Navigation", defaults: [Shortcut("left")]) { $0.step(-1); return true },
             .init(id: "next", title: "Next photo", group: "Navigation", defaults: [Shortcut("right")]) { $0.step(1); return true },
             .init(id: "up", title: "Photo above (grid)", group: "Navigation", defaults: [Shortcut("up")]) { s in
-                guard s.module == .library else { return false }
+                guard s.module != .develop else { return false }
                 if s.surveyIDs == nil { s.step(-s.gridColumns) }; return true
             },
             .init(id: "down", title: "Photo below (grid)", group: "Navigation", defaults: [Shortcut("down")]) { s in
-                guard s.module == .library else { return false }
+                guard s.module != .develop else { return false }
                 if s.surveyIDs == nil { s.step(s.gridColumns) }; return true
             },
             .init(id: "survey", title: "Survey (compare selected)", group: "Navigation", defaults: [Shortcut("n")]) { s in
-                guard s.module == .library else { return false }
+                guard s.module != .develop else { return false }
                 if s.surveyIDs != nil { s.endSurvey() } else { s.startSurvey() }; return true
             },
             .init(id: "groups", title: "Review similar groups", group: "Navigation", defaults: []) { $0.startGroupSurvey(); return true },
@@ -141,10 +141,10 @@ enum KeyMap {
                 NotificationCenter.default.post(name: .togglePanels, object: true); return true
             },
             .init(id: "bigthumbs", title: "Bigger thumbnails", group: "View", defaults: [Shortcut("="), Shortcut("+")]) { s in
-                guard s.module == .library else { return false }; s.gridSize = min(380, s.gridSize + 30); return true
+                guard s.module != .develop else { return false }; s.gridSize = min(380, s.gridSize + 30); return true
             },
             .init(id: "smallthumbs", title: "Smaller thumbnails", group: "View", defaults: [Shortcut("-")]) { s in
-                guard s.module == .library else { return false }; s.gridSize = max(110, s.gridSize - 30); return true
+                guard s.module != .develop else { return false }; s.gridSize = max(110, s.gridSize - 30); return true
             },
             .init(id: "help", title: "Show shortcuts", group: "View", defaults: [Shortcut("?"), Shortcut("/")]) { $0.showHelp = true; return true },
             // Edit

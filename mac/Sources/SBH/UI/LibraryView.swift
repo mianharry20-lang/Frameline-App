@@ -37,22 +37,6 @@ struct LibrarySidebar: View {
                     source("RAW Files", "camera", "raw", n.raw)
                     source("Virtual Copies", "square.on.square", "vc", n.vc)
                 }
-                Panel("AI") {
-                    SmallButton("Cull Photos…", prominent: true) { state.showCull = true }
-                        .disabled(state.cullProgress != nil)
-                    SmallButton("Edit with Claude…") { state.showClaudeConnect = true }
-                    if n.culled == 0 {
-                        Text("Finds blurry shots, closed eyes and the best of each burst, right on this Mac.")
-                            .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        source("Best Shots", "crown", "cull-best", n.keepers)
-                        source("Similar Groups", "square.stack.3d.up", "cull-groups", n.grouped)
-                        if n.grouped > 0 { SmallButton("Review Groups in Survey") { state.startGroupSurvey() } }
-                        source("Blurry", "camera.metering.unknown", "cull-blur", n.blur)
-                        source("Closed Eyes", "eye.slash", "cull-eyes", n.eyes)
-                        source("Exposure Problems", "sun.max", "cull-exposure", n.exposure)
-                    }
-                }
                 Panel("Collections") {
                     if let lib = state.library {
                         ForEach(lib.collections) { c in

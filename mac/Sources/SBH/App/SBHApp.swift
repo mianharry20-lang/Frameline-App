@@ -39,10 +39,10 @@ struct SBHApp: App {
             CommandMenu("Photo") {
                 Button("Library") { state.setModule(.library) }.keyboardShortcut("1", modifiers: [.command, .option])
                 Button("Develop") { state.setModule(.develop) }.keyboardShortcut("2", modifiers: [.command, .option])
+                Button("AI Culling") { state.setModule(.cull) }.keyboardShortcut("3", modifiers: [.command, .option])
                 Divider()
                 Button("Survey (Compare Selected)") { state.startSurvey() }
                 Button("Review Similar Groups") { state.startGroupSurvey() }
-                Button("AI Cull…") { state.showCull = true }.keyboardShortcut("k", modifiers: [.command, .shift])
                 Divider()
                 Button("Create Virtual Copy") { state.virtualCopy() }.keyboardShortcut("'", modifiers: .command)
                 Button("Remove Photo…") { state.removeSelected() }
@@ -50,6 +50,16 @@ struct SBHApp: App {
                 Button("Deselect") { state.selection = state.activeID.map { [$0] } ?? [] }.keyboardShortcut("d", modifiers: .command)
                 Divider()
                 Button("Slideshow") { state.showSlideshow = true }.keyboardShortcut(.return, modifiers: .command)
+            }
+            CommandMenu("AI Culling") {
+                Button("Open AI Culling") { state.setModule(.cull) }
+                Button("Cull Photos…") { state.setModule(.cull); state.showCull = true }.keyboardShortcut("k", modifiers: [.command, .shift])
+                Divider()
+                Button("Show Best Shots") { state.setModule(.cull); state.filter.source = "cull-best" }
+                Button("Show Rejected") { state.setModule(.cull); state.filter.source = "rejects" }
+                Button("Review Similar Groups") { state.startGroupSurvey() }
+                Divider()
+                Button("Clear AI Results of Selected") { state.clearCull(state.targets) }
             }
             CommandMenu("Settings") {
                 Button("Keyboard Shortcuts…") { state.showShortcuts = true }.keyboardShortcut("k", modifiers: [.command, .option])

@@ -22,6 +22,8 @@ struct RootView: View {
                     Theme.bg
                 } else if state.module == .library {
                     LibraryView(hideLeft: hideLeft, hideRight: hideRight)
+                } else if state.module == .cull {
+                    CullView(hideLeft: hideLeft, hideRight: hideRight)
                 } else {
                     DevelopView(hideLeft: hideLeft, hideRight: hideRight)
                 }
@@ -105,6 +107,7 @@ struct TopBar: View {
             // Crystal segmented switch
             HStack(spacing: 2) {
                 moduleTab("Library", .library, "square.grid.2x2")
+                moduleTab("AI Culling", .cull, "sparkles.rectangle.stack")
                 moduleTab("Develop", .develop, "slider.horizontal.3")
             }
             .padding(3)

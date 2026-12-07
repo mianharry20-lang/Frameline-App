@@ -4,7 +4,7 @@ import AppKit
 import UniformTypeIdentifiers
 import Combine
 
-enum Module: String { case library, develop }
+enum Module: String { case library, cull, develop }
 enum Tool: String { case none, crop, spot, mask, wb }
 
 struct LibraryFilter: Equatable {
@@ -19,6 +19,7 @@ struct LibraryFilter: Equatable {
 struct LibraryCounts {
     var all = 0, picks = 0, edited = 0, raw = 0, vc = 0
     var culled = 0, keepers = 0, grouped = 0, blur = 0, eyes = 0, exposure = 0
+    var rejects = 0, shake = 0
     var keywords: [String: Int] = [:]
 }
 
@@ -206,6 +207,9 @@ final class AppState: ObservableObject {
             case "cull-eyes": if p.cull?.issues.contains("eyes") != true { return false }
             case "cull-exposure": if !(p.cull?.issues.contains("dark") == true || p.cull?.issues.contains("bright") == true) { return false }
             case "cull-groups": if (p.cull?.group ?? 0) == 0 { return false }
+            case "cull-shake": if p.cull?.issues.contains("shake") != true { return false }
+            case "cull-none": if p.cull != nil { return false }
+            case "rejects": if p.flag != -1 { return false }
             case "all": break
             default:
                 if let set = collectionSet, !set.contains(p.id) { return false }
@@ -255,6 +259,7 @@ final class AppState: ObservableObject {
         for p in lib.photos {
             n.all += 1
             if p.flag == 1 { n.picks += 1 }
+            if p.flag == -1 { n.rejects += 1 }
             if p.edited { n.edited += 1 }
             if p.isRaw { n.raw += 1 }
             if p.virtualCopy != nil { n.vc += 1 }
@@ -265,6 +270,7 @@ final class AppState: ObservableObject {
                 if c.group > 0 { n.grouped += 1 }
                 if c.issues.contains("blur") { n.blur += 1 }
                 if c.issues.contains("eyes") { n.eyes += 1 }
+                if c.issues.contains("shake") { n.shake += 1 }
                 if c.issues.contains("dark") || c.issues.contains("bright") { n.exposure += 1 }
             }
         }
@@ -334,7 +340,8 @@ final class AppState: ObservableObject {
 
     func setModule(_ m: Module) {
         if m == .develop && active == nil { if let f = visible.first { setActive(f.id) } else { flash("Import a photo first"); return } }
-        if module == .develop && m == .library { tool = .none }
+        if module == .develop && m != .develop { tool = .none }
+        if m == .cull && module != .cull && surveyIDs != nil { endSurvey() }
         module = m
         if m == .develop { loadSource(); render() }
     }
