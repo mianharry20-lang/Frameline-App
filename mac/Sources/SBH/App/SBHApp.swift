@@ -6,6 +6,11 @@ enum SBHMain {
     static func main() {
         // Started by the Claude desktop app as a connector: no window, just the tool bridge on stdin/stdout.
         if CommandLine.arguments.contains("--mcp") { MCPServer.run() }
+        // Build machine: test the picture engine without opening a window
+        if let i = CommandLine.arguments.firstIndex(of: "--enginetest") {
+            let photo = i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : nil
+            MainActor.assumeIsolated { EngineTest.run(photo: photo) }
+        }
         SBHApp.main()
     }
 }

@@ -1,0 +1,160 @@
+import Foundation
+import CoreImage
+
+/// `Frameline --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
+/// GPU cannot draw the Develop screen, but Core Image works). Prints PASS / FAIL lines, then exits.
+@MainActor
+enum EngineTest {
+    static func run(photo: String?) -> Never {
+        let log = FullTestLog()
+        let e = Engine.shared
+        let lin = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+        func colour(_ r: Double, _ g: Double, _ b: Double) -> CIColor { CIColor(red: r, green: g, blue: b, alpha: 1, colorSpace: lin)! }
+        func lum(_ c: (Double, Double, Double)) -> Double { 0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2 }
+        func satOf(_ c: (Double, Double, Double)) -> Double { let mx = max(c.0, c.1, c.2), mn = min(c.0, c.1, c.2); return mx > 0 ? (mx - mn) / mx : 0 }
+        func pixels(_ img: CIImage) -> [UInt8] {
+            let k = 96 / max(img.extent.width, img.extent.height)
+            let s = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
+            var px = [UInt8](repeating: 0, count: 96 * 96 * 4)
+            e.context.render(s, toBitmap: &px, rowBytes: 96 * 4, bounds: CGRect(x: s.extent.minX, y: s.extent.minY, width: 96, height: 96), format: .RGBA8, colorSpace: e.srgb)
+            return px
+        }
+
+        // test picture: the photo from the sample library, or a made-up scene with skin, sky, a dark suit and lights
+        var src: CIImage
+        if let photo, let img = e.source(url: URL(fileURLWithPath: photo), isRaw: false, maxPixels: 1600, settings: DevelopSettings()) {
+            src = img; log.info("test photo: \((photo as NSString).lastPathComponent)")
+        } else {
+            let ramp = CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: 1600, y: 0),
+                                                                       "inputColor0": colour(0.01, 0.01, 0.012), "inputColor1": colour(0.95, 0.9, 0.85)])!
+                .outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 1600, height: 1000))
+            let skin = CIImage(color: colour(0.45, 0.28, 0.2)).cropped(to: CGRect(x: 300, y: 300, width: 300, height: 300))
+            let suit = CIImage(color: colour(0.01, 0.013, 0.07)).cropped(to: CGRect(x: 700, y: 100, width: 300, height: 600))
+            let sky = CIImage(color: colour(0.2, 0.35, 0.7)).cropped(to: CGRect(x: 1100, y: 600, width: 400, height: 300))
+            src = sky.composited(over: suit.composited(over: skin.composited(over: ramp)))
+            log.info("test photo: made-up scene")
+        }
+        let base = pixels(e.output(src, DevelopSettings(), Engine.Options()))
+
+        // ── every built-in preset changes the picture, quickly
+        var changed = 0, slowest = ("", 0.0)
+        for p in Presets.builtin {
+            let st = SettingsDict.applyLook(p.dict, to: DevelopSettings())
+            let t = CFAbsoluteTimeGetCurrent()
+            let px = pixels(e.output(src, st, Engine.Options()))
+            let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+            if ms > slowest.1 { slowest = (p.name, ms) }
+            if px != base { changed += 1 } else { log.check("preset \(p.id) changes the picture", false) }
+        }
+        log.check("all \(Presets.builtin.count) built-in presets change the picture", changed == Presets.builtin.count)
+        log.record("slowest preset render (\(slowest.0))", ms: slowest.1, limit: 1500)
+        let folders = Set(Presets.builtin.map { Presets.split($0.folder).top })
+        log.check("preset categories: Wedding, Event, Photo Shoot, Video Shoot, Essentials", ["Wedding", "Event", "Photo Shoot", "Video Shoot", "Essentials"].allSatisfy(folders.contains), folders.sorted().joined(separator: ", "))
+
+        // ── navy suit stays navy under every preset (in gamut, and RAW-style out of gamut)
+        do {
+            var worst = ("", 0.0)
+            for (ni, n) in [(0.010, 0.013, 0.070), (-0.006, 0.010, 0.085)].enumerated() {
+                let navy = CIImage(color: colour(n.0, n.1, n.2)).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+                let s0 = satOf(e.sample(e.developed(navy, DevelopSettings(), Engine.Options()), at: CGPoint(x: 32, y: 32), radius: 8))
+                for p in Presets.builtin where !p.folder.contains("Effects") {
+                    let out = e.sample(e.developed(navy, SettingsDict.applyLook(p.dict, to: DevelopSettings()), Engine.Options()), at: CGPoint(x: 32, y: 32), radius: 8)
+                    let grow = satOf(out) - s0
+                    if grow > worst.1 { worst = ("\(p.name) (navy \(ni + 1))", grow) }
+                    if min(out.0, out.1, out.2) < -0.001 { log.check("no negative colour after \(p.name)", false) }
+                }
+            }
+            log.check("navy suit stays navy under every preset", worst.1 < 0.12, worst.1 > 0 ? String(format: "most: %@ +%.2f", worst.0, worst.1) : "")
+        }
+
+        // ── shadows / highlights: no halo at an edge
+        do {
+            let dark = CIImage(color: colour(0.02, 0.02, 0.02)).cropped(to: CGRect(x: 0, y: 0, width: 1000, height: 600))
+            let bright = CIImage(color: colour(0.5, 0.5, 0.5)).cropped(to: CGRect(x: 500, y: 0, width: 500, height: 600))
+            var st = DevelopSettings(); st.shadows = 100; st.highlights = -60
+            let out = e.developed(bright.composited(over: dark), st, Engine.Options())
+            func y(_ x: Double) -> Double { lum(e.sample(out, at: CGPoint(x: x, y: 300), radius: 4)) }
+            let dn = y(490), df = y(100), bn = y(510), bf = y(900)
+            log.check("shadows lift the dark side", df > 0.03, String(format: "%.3f", df))
+            log.check("shadows / highlights leave no halo at edges", abs(dn - df) < 0.25 * df && abs(bn - bf) < 0.08 * bf,
+                      String(format: "dark %.3f/%.3f bright %.3f/%.3f", dn, df, bn, bf))
+            var plain = DevelopSettings(); plain.shadows = 40
+            let lifted = lum(e.sample(e.developed(dark, plain, Engine.Options()), at: CGPoint(x: 300, y: 300), radius: 4))
+            log.check("shadows +40 lifts gently (no grey wash)", lifted > 0.02 && lifted < 0.12, String(format: "0.020 → %.3f", lifted))
+        }
+
+        // ── Balance Tone
+        do {
+            let ramp = CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: 1200, y: 0),
+                                                                       "inputColor0": colour(0, 0, 0), "inputColor1": colour(1.8, 1.7, 1.6)])!
+                .outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 800))
+            var st = DevelopSettings(); st.exposure = 0.5
+            let before = e.toneStats(ramp, st, faces: [])
+            let rep = log.time("Balance Tone, one photo", 1500) { e.balanceTone(ramp, st, faces: []) }
+            let after = e.toneStats(ramp, rep.settings, faces: [])
+            log.check("Balance Tone recovers blown highlights", after.clipHigh < before.clipHigh * 0.6,
+                      String(format: "clipped %.1f%% → %.1f%% (%@)", before.clipHigh * 100, after.clipHigh * 100, rep.notes.joined(separator: ", ")))
+            var dark = DevelopSettings(); dark.exposure = -2.5
+            let d0 = e.toneStats(ramp, dark, faces: [])
+            let drep = e.balanceTone(ramp, dark, faces: [])
+            let d1 = e.toneStats(ramp, drep.settings, faces: [])
+            log.check("Balance Tone opens crushed shadows", d1.crushed < d0.crushed && drep.settings.shadows > 0,
+                      String(format: "black %.1f%% → %.1f%% (%@)", d0.crushed * 100, d1.crushed * 100, drep.notes.joined(separator: ", ")))
+            let again = e.balanceTone(ramp, rep.settings, faces: [])
+            log.check("Balance Tone is stable", abs(again.settings.highlights - rep.settings.highlights) <= 20 && abs(again.settings.shadows - rep.settings.shadows) <= 20)
+            let real = log.time("Balance Tone on the test photo (with face search)", 2500) { e.balanceTone(src, DevelopSettings()) }
+            log.info("Balance Tone on the test photo: " + (real.notes.isEmpty ? "already clean" : real.notes.joined(separator: ", ")))
+            let auto = log.time("Auto Tone", 3000) { e.autoTone(src, base: DevelopSettings()) }
+            let ast = e.toneStats(src, auto, faces: [])
+            log.check("Auto Tone result is clean (little clipping)", ast.clipHigh < 0.02 && ast.crushed < 0.05,
+                      String(format: "clipped %.1f%%, black %.1f%%", ast.clipHigh * 100, ast.crushed * 100))
+        }
+
+        // ── Lightroom preset import
+        do {
+            let xmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+             <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.50" crs:Contrast2012="-12"
+              crs:HueAdjustmentOrange="-8" crs:SaturationAdjustmentBlue="-20" crs:SplitToningShadowHue="210" crs:SplitToningShadowSaturation="15" crs:ConvertToGrayscale="False">
+              <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Test XMP Look</rdf:li></rdf:Alt></crs:Name>
+              <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Test Pack</rdf:li></rdf:Alt></crs:Group>
+              <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 20</rdf:li><rdf:li>128, 128</rdf:li><rdf:li>255, 240</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+             </rdf:Description></rdf:RDF></x:xmpmeta>
+            """
+            let x = PresetImport.parse(xmp, fallbackName: "x", lua: false)
+            let xs = x.map { SettingsDict.apply($0.dict, to: DevelopSettings()) }
+            log.check("Lightroom .xmp preset is read", x?.name == "Test XMP Look" && x?.group == "Test Pack" && xs?.exposure == 0.5 && xs?.contrast == -12
+                      && xs?.hsl.hue[1] == -8 && xs?.hsl.sat[5] == -20 && xs?.grading.shadows.hue == 210 && xs?.curveRGB.count == 3)
+            let lua = """
+            s = { id = "X", internalName = "Lua Look", title = "Lua Look", type = "Develop",
+              value = { settings = { Clarity2012 = 15, IncrementalTemperature = 12, Vibrance = 20,
+                ToneCurvePV2012 = { 0, 0, 128, 140, 255, 255, }, }, uuid = "X", }, version = 0, }
+            """
+            let l = PresetImport.parse(lua, fallbackName: "y", lua: true)
+            let ls = l.map { SettingsDict.apply($0.dict, to: DevelopSettings()) }
+            log.check("Lightroom .lrtemplate preset is read", l?.name == "Lua Look" && ls?.clarity == 15 && ls?.temp == 12 && ls?.vibrance == 20 && ls?.curveRGB.count == 3)
+        }
+
+        // ── Match look (what Claude's match_look uses)
+        do {
+            var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30
+            let ref = e.lookProfile(e.output(src, warm, Engine.Options()))
+            let d = log.time("match a reference look", 1500) { e.matchLook(reference: ref, target: src, base: DevelopSettings()) }
+            let m = SettingsDict.applyLook(d, to: DevelopSettings())
+            log.check("match look copies warmth, faded blacks and lower saturation", m.temp > 10 && (m.curveRGB.first?.y ?? 0) > 0.05 && m.saturation < 0,
+                      String(format: "temp %.0f, black lift %.2f, sat %.0f", m.temp, m.curveRGB.first?.y ?? 0, m.saturation))
+            // the matched photo should now look like the reference
+            let got = e.lookProfile(e.output(src, m, Engine.Options()))
+            log.check("matched photo is close to the reference", abs(got.p50 - ref.p50) < 0.08 && abs(got.p01 - ref.p01) < 0.06,
+                      String(format: "mid %.2f vs %.2f, black %.2f vs %.2f", got.p50, ref.p50, got.p01, ref.p01))
+        }
+
+        // ── white balance in kelvin (screenshot presets)
+        let t = WBPreset.temp(forKelvin: 6500, asShot: 5500)
+        log.check("kelvin → Temp: 6500 K on a 5500 K photo is warmer", t > 0 && abs(WBPreset.kelvin(forTemp: t, asShot: 5500) - 6500) < 150, "temp \(Int(t))")
+
+        log.lines.append(log.fails == 0 ? "RESULT PASS" : "RESULT FAIL (\(log.fails))")
+        print(log.lines.joined(separator: "\n"))
+        exit(log.fails == 0 ? 0 : 1)
+    }
+}

@@ -45,6 +45,13 @@ print("first id", photos[0]["id"] if photos else None)
 PY
 defaults write com.shotbyharis.sbh libraryPath "$LIB"
 status=0
+# picture engine, no window: presets, navy suit, halos, Balance Tone, preset import, match look
+for pic in "" "$LIB/Originals/2026/12-07/sample1.jpg"; do
+  name=enginetest; [ -n "$pic" ] && name=enginetest-photo
+  if [ -n "$pic" ]; then "$APP/Contents/MacOS/Frameline" --enginetest "$pic" > "$OUT/$name.txt" 2>&1; else "$APP/Contents/MacOS/Frameline" --enginetest > "$OUT/$name.txt" 2>&1; fi
+  cat "$OUT/$name.txt"
+  grep -q "^RESULT PASS" "$OUT/$name.txt" || { echo "ENGINE TEST FAILED ($name)"; status=1; }
+done
 for mode in library develop library-light develop-light library-narrow develop-narrow; do
   args=()
   case $mode in develop*) args+=(-SBHDevelop YES);; esac
