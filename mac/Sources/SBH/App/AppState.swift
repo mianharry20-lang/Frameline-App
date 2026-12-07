@@ -436,11 +436,26 @@ final class AppState: ObservableObject {
         if module == .library && surveyIDs != nil { return activeID.map { [$0] } ?? [] }   // Survey: keys act on the photo in focus
         return module == .develop ? (activeID.map { [$0] } ?? []) : (selection.isEmpty ? (activeID.map { [$0] } ?? []) : Array(selection)) }
 
-    func applyPreset(_ dict: [String: Any], name: String, look: Bool, ids: [UUID]? = nil) {
+    func applyPreset(_ dict: [String: Any], name: String, look: Bool, ids: [UUID]? = nil, adapt: Bool? = nil) {
         let list = ids ?? targets
-        apply(to: list, label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(dict, to: s) : SettingsDict.apply(dict, to: s) }
+        if let k = (dict["kelvin"] as? NSNumber)?.doubleValue, k > 1500, let lib = library {
+            // a white balance in kelvin (from a Lightroom screenshot) is turned into each photo's own Temp
+            for id in list {
+                var d = dict
+                d.removeValue(forKey: "kelvin")
+                let asShot: Double = {
+                    if id == activeID, let a = asShotKelvin { return a }
+                    if let p = lib.photo(id), p.isRaw, let a = Engine.shared.asShotKelvin(url: lib.url(for: p)) { return a }
+                    return 5500
+                }()
+                d["temp"] = WBPreset.temp(forKelvin: k, asShot: asShot)
+                apply(to: [id], label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(d, to: s) : SettingsDict.apply(d, to: s) }
+            }
+        } else {
+            apply(to: list, label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(dict, to: s) : SettingsDict.apply(dict, to: s) }
+        }
         // fit the look to each photo: its own highlights, shadows and faces
-        if adaptPresets && !isTesting { balanceTone(list, quiet: list.count > 1) }
+        if (adapt ?? adaptPresets) && !isTesting { balanceTone(list, quiet: list.count > 1) }
     }
 
     var isTesting: Bool { CommandLine.arguments.contains("-SBHFullTest") }

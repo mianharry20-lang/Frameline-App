@@ -511,6 +511,40 @@ extension AppState {
             log.check("Claude tool \(tool)", !r.isError, String(format: "%.0f ms%@", ms, r.isError ? " — " + text : ""))
         }
 
+        // ───────── Claude: preset from a screenshot (values as Claude reads them off Lightroom)
+        do {
+            let r = await claudeTool("save_preset", ["name": "Test Screenshot Look", "ids": [aid],
+                "settings": ["Exposure": 0.35, "Contrast": -12, "kelvin": 5200, "tint": 6,
+                             "hsl": ["hue": [0, -8, -10], "sat": [0, -15, -20, -30, 0, -10, 0, 0], "lum": [0, 10]],
+                             "curveRGB": [["x": 0, "y": 20], ["x": 255, "y": 240]], "NotASetting": 3] as [String: Any]])
+            let p = lib.presets.first { $0.name == "Test Screenshot Look" }
+            let t = p.map { SettingsDict.apply($0.dict, to: DevelopSettings()) }
+            log.check("Claude save_preset (from screenshot values)", !r.isError && p?.folder == AppState.claudePresetFolder
+                      && t?.exposure == 0.35 && t?.contrast == -12 && t?.hsl.hue.count == 8 && (t?.curveRGB.first?.y ?? 0) > 0.07 && (t?.curveRGB.first?.y ?? 1) < 0.09)
+            let applied = lib.photo(a.id).map { a.id == activeID ? settings : $0.settings }
+            log.check("save_preset applies it, kelvin turned into Temp", applied?.exposure == 0.35 && applied?.temp != 0)
+
+            // match_look: a warm, faded reference picture on disk
+            let refURL = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-ref-\(UUID().uuidString).png")
+            _ = await waitFor(20) { proxy != nil }
+            if let src = proxy {
+                var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30
+                let refImg = Engine.shared.output(src, warm, Engine.Options())
+                try? Engine.shared.context.writePNGRepresentation(of: refImg, to: refURL, format: .RGBA8, colorSpace: Engine.shared.srgb)
+            }
+            let m = await claudeTool("match_look", ["reference_path": refURL.path, "ids": [aid], "name": "Test Matched"])
+            let ms = lib.photo(a.id).map { a.id == activeID ? settings : $0.settings }
+            log.check("Claude match_look copies a reference look", !m.isError && (ms?.temp ?? 0) > 10 && (ms?.curveRGB.first?.y ?? 0) > 0.05 && (ms?.saturation ?? 0) < 0,
+                      ms.map { String(format: "temp %.0f, black lift %.2f, sat %.0f", $0.temp, $0.curveRGB.first?.y ?? 0, $0.saturation) } ?? "")
+            let f = await claudeTool("find_screenshots", ["limit": 3])
+            log.check("Claude find_screenshots", !f.isError)
+            let v = await claudeTool("view_image_file", ["path": refURL.path, "size": 300])
+            log.check("Claude view_image_file", !v.isError && v.content.first?["type"] as? String == "image")
+            try? FileManager.default.removeItem(at: refURL)
+            lib.presets.removeAll { $0.name == "Test Screenshot Look" || $0.name == "Test Matched" }
+            resetSettings([a.id])
+        }
+
         // ───────── Keyboard
         module = .library; setActive(c.id)
         _ = KeyMap.handle(Shortcut("5"), self)

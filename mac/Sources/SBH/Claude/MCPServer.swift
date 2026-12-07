@@ -123,11 +123,28 @@ enum MCPServer {
     - Geometry: angle (−45…45 degrees), crop = {"x","y","w","h"} 0…1 from the top-left, flipH.
     - Lens: lensProfile (bool), lensDistortion, lensVignetting, caRemoval; lensID (a lens profile id, "" = none), lensFocal (mm), lensDistortionAmount / lensVignettingAmount 0…200.
     - Denoise: denoise 0…100 (strong noise removal for high-ISO photos).
+    - White balance in kelvin: "kelvin": 2000…50000 (e.g. Lightroom "Temp 5200" on a RAW photo). Frameline turns it into each photo's own Temp. For JPEGs, or when the screenshot shows Temp as a ±number, use temp instead.
+
+    MAKING A PRESET FROM A SCREENSHOT (the photographer pastes a screenshot of a preset / edit and asks for "the same on my photos"):
+    1. If it shows sliders (Lightroom Classic, Lightroom mobile, Camera Raw, Capture One, Frameline …): read EVERY visible value carefully, panel by panel, and keep the exact numbers and signs.
+       Lightroom names map 1:1 to Frameline keys with the same ranges: Exposure→exposure, Contrast→contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity, Dehaze, Vibrance, Saturation, Tint→tint;
+       Temp in K→kelvin, Temp as ±number→temp; HSL / Color Mixer → hsl (8 bands, red…magenta; a band not shown = 0); Color Grading wheels → grading (Shadows/Midtones/Highlights/Global hue 0…360, sat 0…100, lum, Blending, Balance);
+       Point curve → curveRGB/curveR/curveG/curveB with x,y in 0…1 (0…255 values are converted for you); Parametric curve → pcHighlights/pcLights/pcDarks/pcShadows;
+       Sharpening → sharpenAmount/Radius/Detail/Masking; Noise → nrLuminance/nrColor; Vignette → vignetteAmount/Midpoint/Feather; Grain → grainAmount/Size/Roughness; Calibration → calibration {shadowTint, redHue, redSat, greenHue, greenSat, blueHue, blueSat}.
+       Then call save_preset with a good name and ALL values in one go, applied to the photos the photographer means (scope "selected" by default, or "all" / "picks" / ids).
+       Several screenshots of one preset (Basic, then HSL, then Color Grading …): collect all values first, then call save_preset once.
+       If a panel is cut off or unreadable, say which values you could not read instead of guessing them.
+    2. If it shows an edited PHOTO (a look, no sliders): if the picture is a file on this Mac, find it with find_screenshots, check it with view_image_file and call match_look (crop = the photo area if the screenshot shows app chrome) – Frameline measures the look and applies it to each photo. Otherwise estimate the look from what you see and use save_preset.
+    3. Always check: view_photo on one or two of the photos, compare with the screenshot, and fine-tune with edit_photo (skin, HSL, curve) or save_preset again with the same name.
+    Presets are fitted to each photo afterwards (highlights, shadows, faces) unless fit_each_photo is false; mention that to the photographer.
+
     Ratings, flags (pick/reject), colour labels, keywords and captions are set with set_metadata. ai_cull runs Frameline's on-device culling.
     """
 
     static let ids: [String: Any] = ["type": "array", "items": ["type": "string"],
                                       "description": "Photo ids (or file names). Leave out to use the photos selected in Frameline."]
+    static let scope: [String: Any] = ["type": "string", "enum": ["selected", "view", "all", "picks", "edited", "unflagged", "active"],
+                                        "description": "Which photos when ids are not given: selected (default), view (the grid now), all, picks, edited, unflagged, active (the open photo)."]
     static let one: [String: Any] = ["type": "string", "description": "Photo id or file name. Leave out for the photo open in Frameline."]
 
     static func tool(_ name: String, _ title: String, _ desc: String, _ props: [String: Any] = [:], required: [String] = [], readOnly: Bool) -> [String: Any] {
@@ -154,7 +171,28 @@ enum MCPServer {
               "mode": ["type": "string", "enum": ["adjust", "replace"]],
               "label": ["type": "string", "description": "Short name for the history step, e.g. \"warmer skin\"."]],
              required: ["settings"], readOnly: false),
-        tool("apply_preset", "Apply preset", "Applies a built-in or saved preset by name.", ["name": ["type": "string"], "ids": ids], required: ["name"], readOnly: false),
+        tool("apply_preset", "Apply preset", "Applies a built-in or saved preset by name.", ["name": ["type": "string"], "ids": ids, "scope": scope], required: ["name"], readOnly: false),
+        tool("save_preset", "Make preset (from a screenshot)",
+             "Saves a preset from settings you read off a screenshot (Lightroom, Camera Raw, Frameline …) into Frameline's Presets panel (folder \"From Claude\") and applies it to the photos. Use the same keys as edit_photo; Lightroom panel values map 1:1, kelvin for a Temp in K. Calling it again with the same name updates the preset.",
+             ["name": ["type": "string", "description": "Preset name, e.g. \"Warm Wedding (from screenshot)\"."],
+              "folder": ["type": "string", "description": "Optional sub-folder inside \"From Claude\"."],
+              "settings": ["type": "object", "description": "All values read from the screenshot, e.g. {\"kelvin\": 5200, \"tint\": 8, \"exposure\": 0.35, \"contrast\": -12, \"hsl\": {\"hue\": [..8], \"sat\": [..8], \"lum\": [..8]}}."],
+              "ids": ids, "scope": scope,
+              "apply": ["type": "boolean", "description": "Apply it to the photos now (default true)."],
+              "mode": ["type": "string", "enum": ["replace", "adjust"], "description": "replace (default) = the preset is the whole look, other settings reset (crop, masks, spots kept); adjust = only the given sliders change."],
+              "fit_each_photo": ["type": "boolean", "description": "After applying, fit highlights, shadows and faces to each photo (default: the photographer's setting, normally on)."]],
+             required: ["name", "settings"], readOnly: false),
+        tool("find_screenshots", "Find screenshots", "Lists the newest pictures on the Desktop, in Downloads and in the screenshot folder of this Mac (path and date).",
+             ["limit": ["type": "integer", "description": "How many (default 12)."]], readOnly: true),
+        tool("view_image_file", "View image file", "Shows a picture file from this Mac (e.g. a screenshot of a reference look).",
+             ["path": ["type": "string"], "size": ["type": "integer", "description": "Long edge 256…1568 (default 1024)."]], required: ["path"], readOnly: true),
+        tool("match_look", "Match look", "Measures the look of a reference picture on this Mac (brightness, contrast, matte blacks, colour cast, colour in shadows and highlights, saturation, vignette) and gives the photos the same look – each photo measured on its own. Also saves it as a preset.",
+             ["reference_path": ["type": "string", "description": "Path of the reference picture (see find_screenshots)."],
+              "crop": ["type": "object", "description": "Only this part of the reference, {x,y,w,h} 0…1 from the top-left (e.g. the photo inside an app screenshot)."],
+              "name": ["type": "string", "description": "Name for the saved preset."],
+              "ids": ids, "scope": scope,
+              "per_photo": ["type": "boolean", "description": "Measure every photo on its own (default true); false = same settings on all."]],
+             required: ["reference_path"], readOnly: false),
         tool("list_presets", "List presets", "Names of the built-in and saved presets.", readOnly: true),
         tool("reset_edits", "Reset edits", "Resets photos to their unedited settings (the reset can be undone from history).", ["ids": ids], readOnly: false),
         tool("undo", "Undo", "Undoes the last edit on the photo open in Develop.", readOnly: false),

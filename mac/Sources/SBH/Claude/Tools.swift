@@ -76,7 +76,7 @@ extension AppState {
 
         case "apply_preset":
             guard let name = a["name"] as? String else { return fail("Pass the preset name (see list_presets).") }
-            let ids = resolveMany(a["ids"])
+            let ids = targetIDs(a)
             guard !ids.isEmpty else { return fail("No photo selected.") }
             if let u = lib.presets.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
                 applyPreset(u.dict, name: u.name, look: false, ids: ids)
@@ -144,6 +144,7 @@ extension AppState {
             return json(["summary": summary, "tip": "Use list_photos with scope picks/rejected, or get_photo to read each photo's cull scores."])
 
         default:
+            if let r = await lookTool(tool, a) { return r }
             return fail("Unknown tool \(tool).")
         }
     }

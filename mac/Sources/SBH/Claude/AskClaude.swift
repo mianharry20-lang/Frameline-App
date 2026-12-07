@@ -27,6 +27,7 @@ struct AskClaudePopover: View {
     @EnvironmentObject var state: AppState
     let close: () -> Void
     @State private var text = ""
+    static let screenshotIdea = "Make a preset from a screenshot I'll paste"
     static let ideas = [
         "Make it warmer and a little brighter",
         "Natural, clean portrait look with soft skin",
@@ -34,6 +35,7 @@ struct AskClaudePopover: View {
         "Fix the exposure and white balance",
         "Bright and airy wedding style",
         "Black and white with strong contrast",
+        Self.screenshotIdea,
     ]
 
     var body: some View {
@@ -77,7 +79,15 @@ struct AskClaudePopover: View {
     func send() {
         let ask = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = state.active?.name ?? "the open photo"
-        let prompt = "In Frameline, look at the photo that is open right now (\(name)) and edit it: \(ask). View it before and after, keep it natural unless I asked otherwise, and tell me what you changed."
+        let n = max(1, state.selection.count)
+        let prompt: String
+        if ask == Self.screenshotIdea || ask.lowercased().contains("screenshot") {
+            prompt = "I'm pasting a screenshot of a preset / edit below. In Frameline: read every slider value in it carefully (or, if it only shows an edited photo, match that look), "
+                + "make it a Frameline preset with save_preset and apply it to my \(n) selected photo\(n == 1 ? "" : "s"), fitted to each photo. "
+                + "Then view one photo and compare it with the screenshot, fine-tune if needed, and tell me which values you used and anything you couldn't read. \(ask == Self.screenshotIdea ? "" : ask)"
+        } else {
+            prompt = "In Frameline, look at the photo that is open right now (\(name)) and edit it: \(ask). View it before and after, keep it natural unless I asked otherwise, and tell me what you changed."
+        }
         ClaudeApp.open(with: prompt) { msg in state.flash(msg) }
         close()
     }
