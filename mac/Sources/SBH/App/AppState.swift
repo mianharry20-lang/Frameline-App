@@ -443,11 +443,9 @@ final class AppState: ObservableObject {
             for id in list {
                 var d = dict
                 d.removeValue(forKey: "kelvin")
-                let asShot: Double = {
-                    if id == activeID, let a = asShotKelvin { return a }
-                    if let p = lib.photo(id), p.isRaw, let a = Engine.shared.asShotKelvin(url: lib.url(for: p)) { return a }
-                    return 5500
-                }()
+                var asShot = 5500.0
+                if id == activeID, let a = asShotKelvin { asShot = a }
+                else if let p = lib.photo(id), p.isRaw, let a = Engine.shared.asShotKelvin(url: lib.url(for: p)) { asShot = a }
                 d["temp"] = WBPreset.temp(forKelvin: k, asShot: asShot)
                 apply(to: [id], label: "Preset: \(name)") { s in s = look ? SettingsDict.applyLook(d, to: s) : SettingsDict.apply(d, to: s) }
             }

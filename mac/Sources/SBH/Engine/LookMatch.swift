@@ -57,7 +57,9 @@ extension Engine {
         }
         var p = LookProfile()
         p.p01 = pct(0.01); p.p10 = pct(0.10); p.p50 = pct(0.5); p.p90 = pct(0.9); p.p99 = pct(0.99)
-        p.cast = sums.map { $0.3 > 1 ? ($0.0 / $0.3, $0.1 / $0.3, $0.2 / $0.3) : (0, 0, 0) }
+        p.cast = sums.map { (v: (Double, Double, Double, Double)) -> (Double, Double, Double) in
+            v.3 > 1 ? (v.0 / v.3, v.1 / v.3, v.2 / v.3) : (0.0, 0.0, 0.0)
+        }
         p.chroma = chroma / n
         p.edgeRatio = edgeN > 0 && centreN > 0 && centre > 0 ? (edge / edgeN) / (centre / centreN) : 1
         return p
