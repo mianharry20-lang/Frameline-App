@@ -490,6 +490,22 @@ struct BasicPanel: View {
             SBHSlider(label: "Shadows", value: $state.settings.shadows, onCommit: c)
             SBHSlider(label: "Whites", value: $state.settings.whites, onCommit: c)
             SBHSlider(label: "Blacks", value: $state.settings.blacks, onCommit: c)
+            SBHSlider(label: "Dynamic Range", value: $state.settings.dynamicRange, range: 0...100, onCommit: c)
+                .help("Brings back detail in bright and dark parts at the same time")
+            HStack {
+                SectionLabel("HDR")
+                Spacer()
+                Toggle("", isOn: Binding(get: { state.settings.hdr }, set: { state.settings.hdr = $0; state.commit($0 ? "HDR On" : "HDR Off") }))
+                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            }
+            if state.settings.hdr {
+                SBHSlider(label: "HDR Highlights", value: $state.settings.hdrAmount, range: 0...100, defaultValue: 50, onCommit: c)
+                    .help("How much brighter than white the brightest parts get (up to 2 stops)")
+                Text(AppState.screenHasHDR
+                     ? "Bright parts shine above white on this screen. Export as “HEIC (HDR)” to keep it."
+                     : "This screen can't show HDR, so you see the normal version. Export as “HEIC (HDR)” for HDR screens.")
+                    .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
             SectionLabel("Presence")
             SBHSlider(label: "Texture", value: $state.settings.texture, onCommit: c)
             SBHSlider(label: "Clarity", value: $state.settings.clarity, onCommit: c)

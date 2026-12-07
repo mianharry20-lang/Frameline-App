@@ -166,6 +166,11 @@ struct DevelopSettings: Codable, Hashable {
     var highlights: Double = 0, shadows: Double = 0, whites: Double = 0, blacks: Double = 0
     var texture: Double = 0, clarity: Double = 0, dehaze: Double = 0
     var vibrance: Double = 0, saturation: Double = 0
+    // Dynamic range: brings back detail in bright and dark parts at once (0…100)
+    var dynamicRange: Double = 0
+    // HDR: brighter-than-white highlights on HDR (XDR) screens and in HDR exports
+    var hdr = false
+    var hdrAmount: Double = 50          // 0…100 → up to 2 stops above SDR white
     // Tone curve
     var curveRGB = [CurvePoint(0, 0), CurvePoint(1, 1)]
     var curveR = [CurvePoint(0, 0), CurvePoint(1, 1)]
@@ -212,6 +217,7 @@ struct DevelopSettings: Codable, Hashable {
         if off["basic"] == true {
             s.temp = 0; s.tint = 0; s.exposure = 0; s.contrast = 0; s.highlights = 0; s.shadows = 0; s.whites = 0; s.blacks = 0
             s.texture = 0; s.clarity = 0; s.dehaze = 0; s.vibrance = 0; s.saturation = 0; s.bw = false
+            s.dynamicRange = 0; s.hdr = false
         }
         if off["curve"] == true { s.curveRGB = d.curveRGB; s.curveR = d.curveR; s.curveG = d.curveG; s.curveB = d.curveB; s.pcHighlights = 0; s.pcLights = 0; s.pcDarks = 0; s.pcShadows = 0 }
         if off["hsl"] == true { s.hsl = d.hsl }
@@ -245,6 +251,7 @@ extension DevelopSettings {
         whites = c.v(.whites, whites); blacks = c.v(.blacks, blacks)
         texture = c.v(.texture, texture); clarity = c.v(.clarity, clarity); dehaze = c.v(.dehaze, dehaze)
         vibrance = c.v(.vibrance, vibrance); saturation = c.v(.saturation, saturation)
+        dynamicRange = c.v(.dynamicRange, dynamicRange); hdr = c.v(.hdr, hdr); hdrAmount = c.v(.hdrAmount, hdrAmount)
         curveRGB = c.v(.curveRGB, curveRGB); curveR = c.v(.curveR, curveR); curveG = c.v(.curveG, curveG); curveB = c.v(.curveB, curveB)
         pcHighlights = c.v(.pcHighlights, pcHighlights); pcLights = c.v(.pcLights, pcLights)
         pcDarks = c.v(.pcDarks, pcDarks); pcShadows = c.v(.pcShadows, pcShadows)
@@ -298,6 +305,7 @@ enum SettingGroups {
         ("Exposure", ["exposure"]),
         ("Contrast", ["contrast"]),
         ("Highlights & Shadows", ["highlights", "shadows"]),
+        ("Dynamic Range & HDR", ["dynamicRange", "hdr", "hdrAmount"]),
         ("Whites & Blacks", ["whites", "blacks"]),
         ("Texture, Clarity, Dehaze", ["texture", "clarity", "dehaze"]),
         ("Vibrance & Saturation", ["vibrance", "saturation"]),

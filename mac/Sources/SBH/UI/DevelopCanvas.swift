@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import MetalKit
 import CoreImage
+import QuartzCore
 
 /// GPU image view: draws Core Image output straight into a Metal drawable.
 struct MetalImageView: NSViewRepresentable {
@@ -10,6 +11,7 @@ struct MetalImageView: NSViewRepresentable {
     var split: Bool
     var imageRect: CGRect      // in view points, top-left origin
     var clipping: Bool
+    var hdr = false            // draw brighter-than-white highlights (HDR screens)
     var splitX: CGFloat = 0    // split before/after: x of the divider in view points (fixed to the frame, not the photo)
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -30,6 +32,12 @@ struct MetalImageView: NSViewRepresentable {
 
     func updateNSView(_ v: MTKView, context: Context) {
         let c = context.coordinator
+        let fmt: MTLPixelFormat = hdr ? .rgba16Float : .bgra8Unorm
+        if v.colorPixelFormat != fmt {
+            v.colorPixelFormat = fmt
+            v.colorspace = CGColorSpace(name: hdr ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)
+            (v.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = hdr
+        }
         c.image = image; c.before = before; c.split = split; c.rect = imageRect; c.clipping = clipping; c.splitX = splitX
         v.setNeedsDisplay(v.bounds)
     }
@@ -122,6 +130,7 @@ struct DevelopCanvas: View {
             ZStack(alignment: .topLeading) {
                 MetalImageView(image: state.displayImage, before: (state.before || state.split) ? state.beforeImage : nil,
                                split: state.split, imageRect: rect, clipping: state.clipping,
+                               hdr: state.settings.effective.hdr && AppState.screenHasHDR,
                                splitX: geo.size.width * state.splitPos)
                 overlay(rect: rect)
                     .allowsHitTesting(false)

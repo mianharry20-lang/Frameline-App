@@ -335,7 +335,7 @@ extension AppState {
                 o.resize = f == .jpeg; o.longEdge = 1200
                 o.watermark = f == .jpeg
                 o.space = f == .heic ? .p3 : .srgb
-                let ext = ["JPEG": "jpg", "HEIC": "heic", "PNG": "png"][f.rawValue] ?? "tif"
+                let ext = f.fileExtension
                 let dest = outDir.appendingPathComponent("export.\(ext)")
                 do {
                     try log.time("export \(f.rawValue)", 6000) { try Engine.shared.export(p, sourceURL: lib.url(for: p), maskDir: lib.masksDir, to: dest, options: o) }

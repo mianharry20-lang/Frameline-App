@@ -83,6 +83,7 @@ final class Engine {
         var showMask: UUID? = nil
         var fullScale: Double = 1      // this image's long edge ÷ the original's long edge
         var maskDir: URL? = nil
+        var hdr = false                // render HDR highlights (only for HDR screens and HDR exports)
     }
 
     /// Everything before geometry (in source space).
@@ -106,6 +107,15 @@ final class Engine {
             img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
                 "inputRadius": L * 0.008, "inputHighlightAmount": 1 + min(0, s.highlights) / 100, "inputShadowAmount": s.shadows / 100,
             ])
+        }
+        // dynamic range: compress tones at a large radius so both ends keep detail
+        if s.dynamicRange > 0 {
+            let k = s.dynamicRange / 100
+            img = img.applyingFilter("CIHighlightShadowAdjust", parameters: [
+                "inputRadius": L * 0.025, "inputHighlightAmount": 1 - 0.75 * k, "inputShadowAmount": 0.7 * k,
+            ])
+            // keep some local contrast so the result doesn't look flat
+            img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.01, "inputIntensity": 0.25 * k]).cropped(to: ext)
         }
         // clarity & texture (local contrast at two scales)
         if s.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": s.clarity / 100 * 0.7]) }
@@ -188,7 +198,22 @@ final class Engine {
         if s.starAmount > 0 && !o.cropMode { img = starburst(img, s) }
         // film grain
         if s.grainAmount > 0 && !o.cropMode { img = grain(img, s, fullScale: o.fullScale) }
+        // HDR: lift the brightest parts above SDR white
+        if s.hdr && o.hdr && !o.cropMode { img = hdrBoost(img, stops: 2 * s.hdrAmount / 100) }
         return img
+    }
+
+    private static let hdrKernel: CIColorKernel? = try? CIColorKernel(source: """
+    kernel vec4 hdrBoost(__sample s, float gain) {
+        float l = dot(max(s.rgb, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+        float t = smoothstep(0.35, 1.0, l);
+        return vec4(s.rgb * (1.0 + (gain - 1.0) * t * t), s.a);
+    }
+    """)
+    /// Extends highlights up to 2^stops × SDR white (working space is linear light).
+    func hdrBoost(_ img: CIImage, stops: Double) -> CIImage {
+        guard stops > 0.01, let k = Engine.hdrKernel else { return img }
+        return k.apply(extent: img.extent, arguments: [img, Float(pow(2, stops))]) ?? img
     }
 
     /// Bright parts above a threshold, rescaled to 0…1 (everything darker becomes black).
@@ -313,6 +338,7 @@ final class Engine {
         var k = s
         // only colour/tone fields matter for the table
         k.temp = 0; k.tint = 0; k.exposure = 0; k.highlights = max(0, s.highlights); k.shadows = 0
+        k.dynamicRange = 0; k.hdr = false; k.hdrAmount = 50
         k.texture = 0; k.clarity = 0; k.dehaze = 0; k.sharpenAmount = 0; k.sharpenRadius = 1; k.sharpenDetail = 0; k.sharpenMasking = 0
         k.nrLuminance = 0; k.nrColor = 0; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
         k.tVertical = 0; k.tHorizontal = 0; k.tScale = 100; k.tOffsetX = 0; k.tOffsetY = 0
@@ -694,7 +720,12 @@ final class Engine {
     // MARK: - Export
 
     struct ExportOptions: Codable, Equatable {
-        enum Format: String, Codable, CaseIterable { case jpeg = "JPEG", heic = "HEIC", tiff = "TIFF (16-bit)", png = "PNG" }
+        enum Format: String, Codable, CaseIterable {
+            case jpeg = "JPEG", heic = "HEIC", heicHDR = "HEIC (HDR)", tiff = "TIFF (16-bit)", png = "PNG"
+            var fileExtension: String {
+                switch self { case .jpeg: return "jpg"; case .heic, .heicHDR: return "heic"; case .tiff: return "tif"; case .png: return "png" }
+            }
+        }
         enum Space: String, Codable, CaseIterable { case srgb = "sRGB", p3 = "Display P3" }
         var format: Format = .jpeg
         var quality: Double = 90
@@ -715,6 +746,7 @@ final class Engine {
     func export(_ p: Photo, sourceURL: URL, maskDir: URL, to dest: URL, options x: ExportOptions) throws {
         guard let src = source(url: sourceURL, isRaw: p.isRaw, maxPixels: nil, settings: p.settings) else { throw SBHError("Could not open \(p.name)") }
         var o = Options(); o.maskDir = maskDir; o.fullScale = 1
+        o.hdr = x.format == .heicHDR
         var img = output(src, p.settings, o)
         if x.resize {
             let k = x.longEdge / Double(max(img.extent.width, img.extent.height))
@@ -740,13 +772,21 @@ final class Engine {
                 img = placed.applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: ext)
             }
         }
+        if x.format == .heicHDR {
+            // 10-bit HEIC in HDR (Rec. 2100 PQ): highlights stay brighter than white on HDR screens.
+            guard let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) else { throw SBHError("HDR is not available on this Mac") }
+            let data = try context.heif10Representation(of: img, colorSpace: pq,
+                                                         options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): x.quality / 100])
+            try data.write(to: dest, options: .atomic)
+            return
+        }
         let space = x.space == .p3 ? p3 : srgb
         let fmt: CIFormat = x.format == .tiff ? .RGBA16 : .RGBA8
         guard let cg = context.createCGImage(img, from: ext, format: fmt, colorSpace: space) else { throw SBHError("Rendering failed for \(p.name)") }
         let type: UTType
         switch x.format {
         case .jpeg: type = .jpeg
-        case .heic: type = .heic
+        case .heic, .heicHDR: type = .heic
         case .tiff: type = .tiff
         case .png: type = .png
         }

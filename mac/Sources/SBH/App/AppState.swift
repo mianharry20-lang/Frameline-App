@@ -366,6 +366,7 @@ final class AppState: ObservableObject {
         o.maskDir = lib.masksDir
         o.fullScale = Double(max(src.extent.width, src.extent.height)) / Double(max(p.width, p.height, 1))
         o.showMask = (tool == .mask && showMaskOverlay) ? selectedMask : nil
+        o.hdr = AppState.screenHasHDR
         let s = previewSettings ?? settings
         let out = engine.output(src, s, o)
         displayImage = out
@@ -690,6 +691,9 @@ final class AppState: ObservableObject {
     }
 
     // Set by the canvas as it lays out (plain values, so they don't redraw anything).
+    /// True when this Mac's screen can show brighter-than-white (XDR / HDR displays).
+    static var screenHasHDR: Bool { (NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1.01 }
+
     /// Split before / after: where the divider is, 0…1 of the view width (left = before, right = after).
     @Published var splitPos: Double = 0.5
     var canvasSize = CGSize.zero

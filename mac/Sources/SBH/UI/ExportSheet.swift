@@ -34,7 +34,11 @@ struct ExportSheet: View {
                 }
                 Section("File settings") {
                     Picker("Format", selection: $opts.format) { ForEach(Engine.ExportOptions.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                    if opts.format == .jpeg || opts.format == .heic {
+                    if opts.format == .heicHDR {
+                        Text("Bright highlights stay HDR on HDR screens (iPhone, MacBook Pro, iPad). Turn on HDR in the Basic panel to set how bright. Camera details are not copied into HDR files.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if opts.format == .jpeg || opts.format == .heic || opts.format == .heicHDR {
                         HStack { Text("Quality"); Slider(value: $opts.quality, in: 30...100, step: 1); Text("\(Int(opts.quality))").monospacedDigit().frame(width: 32) }
                     }
                     Picker("Colour space", selection: $opts.space) { ForEach(Engine.ExportOptions.Space.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
@@ -103,7 +107,7 @@ struct ExportSheet: View {
             for (i, job) in jobs.enumerated() {
                 let (p, src) = job
                 let ext: String
-                switch o.format { case .jpeg: ext = "jpg"; case .heic: ext = "heic"; case .tiff: ext = "tif"; case .png: ext = "png" }
+                ext = o.format.fileExtension
                 let base = (p.name as NSString).deletingPathExtension
                 var name: String
                 switch o.naming {

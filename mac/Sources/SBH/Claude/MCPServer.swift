@@ -114,6 +114,7 @@ enum MCPServer {
     Prefer subtle, natural edits unless asked otherwise, and explain in plain words what you changed.
     Settings keys and ranges for edit_photo:
     - Basic: exposure (−5…5 stops), contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance, saturation, temp, tint (all −100…100); bw (true = black & white).
+    - Dynamic range & HDR: dynamicRange 0…100 (detail back in bright and dark parts at once); hdr (true = HDR highlights on HDR screens and HDR exports), hdrAmount 0…100.
     - Tone curve: pcHighlights, pcLights, pcDarks, pcShadows (−100…100); curveRGB/curveR/curveG/curveB = list of {"x","y"} points 0…1 including the end points.
     - HSL: hsl = {"hue":[8], "sat":[8], "lum":[8]} (−100…100) in band order red, orange, yellow, green, aqua, blue, purple, magenta. Always send all 8 values of an array you change.
     - Colour grading: grading = {"shadows"|"midtones"|"highlights"|"global": {"hue":0…360,"sat":0…100,"lum":−100…100}, "blending":0…100, "balance":−100…100}.
