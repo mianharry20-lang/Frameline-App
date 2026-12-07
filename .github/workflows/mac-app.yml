@@ -16,7 +16,15 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Two Macs at once: whichever GitHub gives first builds the app (both make the same universal app).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, tag: mac-latest }
+          - { runner: macos-15-intel, tag: mac-latest-intel }
+    name: build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -36,10 +44,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=mac-latest
+          TAG=${{ matrix.tag }}
           if [ -f "dist/Frameline-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
           touch build.log
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Frameline for Mac – latest build" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Frameline for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" build.log status.txt --clobber
           if [ -f "dist/Frameline-mac.zip" ]; then gh release upload "$TAG" "dist/Frameline-mac.zip" --clobber; fi
           for f in smoke.log smoke/*; do [ -f "$f" ] && gh release upload "$TAG" "$f" --clobber; done
