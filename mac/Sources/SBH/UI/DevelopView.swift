@@ -25,7 +25,9 @@ struct CanvasToolbar: View {
         HStack(spacing: 10) {
             ToolButton(symbol: "rectangle.lefthalf.inset.filled", help: "Before / after (\\)", active: state.before) { state.before.toggle(); state.split = false }
             ToolButton(symbol: "rectangle.split.2x1", help: "Split before / after (Y)", active: state.split) { state.split.toggle(); state.before = false }
-            ToolButton(symbol: "exclamationmark.triangle", help: "Clipping warnings (J)", active: state.clipping) { state.clipping.toggle() }
+            ToolButton(symbol: "exclamationmark.triangle", help: "Clipping warnings (J): red = highlights that are pure white, blue = shadows that are pure black", active: state.clipping) { state.clipping.toggle() }
+            Divider().frame(height: 18)
+            AskClaudeButton()
             Divider().frame(height: 18)
             Menu {
                 Button("Fit") { state.setZoom(nil) }

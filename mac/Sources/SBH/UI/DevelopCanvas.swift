@@ -464,12 +464,12 @@ struct DevelopCanvas: View {
 
     func ended(_ g: DragGesture.Value, rect: CGRect) {
         let moved = hypot(g.translation.width, g.translation.height) > 3
-        _ = moved
         let kind = drag
         drag = .none
         switch kind {
         case .pan:
-            // A click no longer zooms: use the zoom buttons, pinch, ⌘-scroll or Z.
+            // A click toggles between fit and the zoom last chosen (remembered, e.g. 39 % stays 39 %).
+            if !moved && rect.contains(g.location) { state.clickZoom(at: g.location) }
             if state.zoom != nil { NSCursor.openHand.set() }
         case .cropMove, .cropHandle, .rotate:
             break   // committed when the crop tool closes

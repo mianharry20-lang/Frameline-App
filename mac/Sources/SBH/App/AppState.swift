@@ -677,8 +677,16 @@ final class AppState: ObservableObject {
     // MARK: zoom
     func toggleZoom(at point: CGPoint? = nil) {
         guard tool != .crop else { return }
-        if zoom == nil { if let pt = point { pan = pt }; zoom = 1 } else { zoom = nil }
+        if zoom == nil { if let pt = point { pan = pt }; zoom = rememberedZoom; lastZoom = zoom } else { zoom = nil }
         render()
+    }
+    /// The zoom the photographer last chose (buttons, pinch, scroll); a click goes back to it. 100 % until then.
+    var lastZoom: Double?
+    var rememberedZoom: Double { lastZoom.map { $0 > fitZoom * 1.001 ? $0 : 1 } ?? 1 }
+    /// Click on the photo: zoomed → fit; fit → the last zoom, centred on the clicked point.
+    func clickZoom(at viewPoint: CGPoint) {
+        guard tool != .crop else { return }
+        if zoom != nil { setZoom(nil) } else { setZoom(rememberedZoom, anchor: viewPoint) }
     }
 
     // Set by the canvas as it lays out (plain values, so they don't redraw anything).
@@ -712,6 +720,7 @@ final class AppState: ObservableObject {
             return
         }
         nz = min(nz, AppState.maxZoom)
+        lastZoom = nz
         let a = anchor ?? CGPoint(x: v.width / 2, y: v.height / 2)
         // where the anchor is on the photo now (0…1)
         let cur = zoom ?? fitZoom
