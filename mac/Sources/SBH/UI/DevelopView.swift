@@ -637,6 +637,9 @@ struct DetailPanel: View {
             SBHSlider(label: "Radius", value: $state.settings.sharpenRadius, range: 0.5...3, defaultValue: 1, step: 0.1, decimals: 1, onCommit: c)
             SBHSlider(label: "Detail", value: $state.settings.sharpenDetail, range: 0...100, defaultValue: 25, onCommit: c)
             SBHSlider(label: "Masking", value: $state.settings.sharpenMasking, range: 0...100, onCommit: c)
+            SectionLabel("Denoise")
+            SBHSlider(label: "Denoise", value: $state.settings.denoise, range: 0...100, onCommit: c)
+                .help("Removes colour speckles and grain from high-ISO photos while keeping edges")
             SectionLabel("Noise reduction")
             SBHSlider(label: "Luminance", value: $state.settings.nrLuminance, range: 0...100, onCommit: c)
             SBHSlider(label: "Colour", value: $state.settings.nrColor, range: 0...100, defaultValue: 25, onCommit: c)
@@ -650,11 +653,56 @@ struct LensPanel: View {
     var body: some View {
         let c: (String) -> Void = { state.commit($0) }
         Panel("Lens Corrections", key: "lens", isOn: panelSwitch(state, "lens"), startOpen: false) {
-            Toggle("Enable profile corrections (RAW)", isOn: Binding(get: { state.settings.lensProfile }, set: { state.settings.lensProfile = $0; state.commit("Lens Profile") }))
+            LensPicker()
+            SectionLabel("Manual")
+            Toggle("Camera's built-in correction (RAW)", isOn: Binding(get: { state.settings.lensProfile }, set: { state.settings.lensProfile = $0; state.commit("Lens Profile") }))
                 .font(.system(size: 11))
             SBHSlider(label: "Distortion", value: $state.settings.lensDistortion, onCommit: c)
             SBHSlider(label: "Vignetting", value: $state.settings.lensVignetting, onCommit: c)
             SBHSlider(label: "Remove chromatic aberration", value: $state.settings.caRemoval, range: 0...100, onCommit: c)
+        }
+    }
+}
+
+/// Lightroom-style lens profile: choose the maker and the lens (or detect it from the photo).
+struct LensPicker: View {
+    @EnvironmentObject var state: AppState
+    @State private var make = ""
+    var body: some View {
+        let c: (String) -> Void = { state.commit($0) }
+        let current = LensDB.find(state.settings.lensID)
+        let shownMake = current?.make ?? make
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                SectionLabel("Lens profile")
+                Spacer()
+                Button("Auto") { state.autoDetectLens() }.controlSize(.mini).help("Find the lens from the photo's information")
+            }
+            if let l = state.active?.exif.lens, !l.isEmpty {
+                Text("This photo: \(l)").font(.system(size: 10.5)).foregroundStyle(Theme.dim).lineLimit(2)
+            }
+            Picker("Make", selection: Binding(get: { shownMake }, set: { m in make = m; if current?.make != m { state.setLens("") } })) {
+                Text("None").tag("")
+                ForEach(LensDB.makes, id: \.self) { Text($0).tag($0) }
+            }
+            .controlSize(.small).font(.system(size: 11))
+            if !shownMake.isEmpty {
+                Picker("Lens", selection: Binding(get: { state.settings.lensID }, set: { state.setLens($0) })) {
+                    Text("Choose…").tag("")
+                    ForEach(LensDB.all.filter { $0.make == shownMake }) { Text($0.name).tag($0.id) }
+                }
+                .controlSize(.small).font(.system(size: 11))
+            }
+            if let lp = current {
+                if lp.maxFocal > lp.minFocal {
+                    SBHSlider(label: "Focal length (mm)", value: $state.settings.lensFocal, range: lp.minFocal...lp.maxFocal,
+                              defaultValue: lp.minFocal, step: 1, onCommit: c)
+                }
+                SBHSlider(label: "Distortion amount", value: $state.settings.lensDistortionAmount, range: 0...200, defaultValue: 100, onCommit: c)
+                SBHSlider(label: "Vignetting amount", value: $state.settings.lensVignettingAmount, range: 0...200, defaultValue: 100, onCommit: c)
+                Text("Typical values for this kind of lens; fine-tune with the amounts.")
+                    .font(.system(size: 10)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

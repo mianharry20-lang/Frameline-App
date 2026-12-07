@@ -96,6 +96,9 @@ final class Engine {
         // spot removal / healing
         for sp in s.spots { img = applySpot(img, sp, W: W, H: H) }
 
+        // denoise early, before tone changes make the noise stronger
+        if s.denoise > 0 { img = denoise(img, amount: s.denoise / 100, pixel: o.fullScale) }
+
         // white balance (linear light)
         if s.temp != 0 || s.tint != 0 { img = whiteBalance(img, temp: s.temp, tint: s.tint) }
         // dehaze
@@ -152,6 +155,10 @@ final class Engine {
                     .applyingGaussianBlur(sigma: 1).cropped(to: ext)
                 img = sharp.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: img, kCIInputMaskImageKey: edges]).cropped(to: ext)
             } else { img = sharp.cropped(to: ext) }
+        }
+        // lens: profile for the chosen lens, then the manual sliders
+        if let lp = LensDB.find(s.lensID) {
+            img = applyLensProfile(img, lp, focal: s.lensFocal, distortion: s.lensDistortionAmount / 100, vignette: s.lensVignettingAmount / 100)
         }
         // lens: vignetting correction, distortion, chromatic aberration
         if s.lensVignetting != 0 {
@@ -340,7 +347,7 @@ final class Engine {
         k.temp = 0; k.tint = 0; k.exposure = 0; k.highlights = max(0, s.highlights); k.shadows = 0
         k.dynamicRange = 0; k.hdr = false; k.hdrAmount = 50
         k.texture = 0; k.clarity = 0; k.dehaze = 0; k.sharpenAmount = 0; k.sharpenRadius = 1; k.sharpenDetail = 0; k.sharpenMasking = 0
-        k.nrLuminance = 0; k.nrColor = 0; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
+        k.nrLuminance = 0; k.nrColor = 0; k.denoise = 0; k.lensID = ""; k.lensFocal = 0; k.lensDistortionAmount = 100; k.lensVignettingAmount = 100; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
         k.tVertical = 0; k.tHorizontal = 0; k.tScale = 100; k.tOffsetX = 0; k.tOffsetY = 0
         k.vignetteAmount = 0; k.vignetteMidpoint = 50; k.vignetteFeather = 50; k.grainAmount = 0; k.grainSize = 25; k.grainRoughness = 50
         k.glowAmount = 0; k.glowSize = 40; k.glowThreshold = 60; k.glowWarmth = 0

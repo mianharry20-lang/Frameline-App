@@ -121,7 +121,8 @@ enum MCPServer {
     - Detail: sharpenAmount 0…150, sharpenRadius 0.5…3, sharpenDetail 0…100, sharpenMasking 0…100, nrLuminance 0…100, nrColor 0…100.
     - Effects: vignetteAmount −100…100, vignetteMidpoint 0…100, vignetteFeather 0…100, grainAmount 0…100, grainSize 0…100, grainRoughness 0…100; glowAmount 0…100, glowSize 0…100, glowThreshold 0…100, glowWarmth −100…100; starAmount 0…100 (starburst rays on bright lights), starLength 0…100, starPoints 4/6/8/12, starAngle 0…90, starThreshold 0…100.
     - Geometry: angle (−45…45 degrees), crop = {"x","y","w","h"} 0…1 from the top-left, flipH.
-    - Lens: lensProfile (bool), lensDistortion, lensVignetting, caRemoval.
+    - Lens: lensProfile (bool), lensDistortion, lensVignetting, caRemoval; lensID (a lens profile id, "" = none), lensFocal (mm), lensDistortionAmount / lensVignettingAmount 0…200.
+    - Denoise: denoise 0…100 (strong noise removal for high-ISO photos).
     Ratings, flags (pick/reject), colour labels, keywords and captions are set with set_metadata. ai_cull runs Frameline's on-device culling.
     """
 

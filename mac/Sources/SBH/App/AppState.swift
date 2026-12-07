@@ -604,6 +604,28 @@ final class AppState: ObservableObject {
             }
         }
     }
+    // MARK: Lens profiles
+    /// Picks the lens profile that matches the photo's EXIF lens.
+    func autoDetectLens() {
+        guard let p = active else { return }
+        if let lp = LensDB.match(lens: p.exif.lens, camera: p.exif.camera) {
+            settings.lensID = lp.id
+            settings.lensFocal = p.exif.focal > 0 ? p.exif.focal : lp.minFocal
+            commit("Lens Profile: \(lp.name)")
+            flash("Lens found: \(lp.make) \(lp.name)")
+        } else {
+            flash(p.exif.lens.isEmpty ? "This photo doesn't say which lens was used. Pick it from the list." : "No profile for “\(p.exif.lens)”. Pick the closest lens from the list.")
+        }
+    }
+    func setLens(_ id: String) {
+        settings.lensID = id
+        if let lp = LensDB.find(id) {
+            let f = active?.exif.focal ?? 0
+            settings.lensFocal = (f >= lp.minFocal * 0.9 && f <= lp.maxFocal * 1.1) ? f : lp.minFocal
+            commit("Lens Profile: \(lp.name)")
+        } else { commit("Lens Profile: None") }
+    }
+
     // MARK: People masks (each person, and parts of a person)
     func scanPeople() {
         guard let src = proxy, let p = active else { return }
