@@ -208,6 +208,91 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Directory.Delete(dir, true);
 }
 
+// ── Lightroom preset import
+{
+    var xmp = """
+    <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+     <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.50" crs:Contrast2012="-12"
+      crs:HueAdjustmentOrange="-8" crs:SaturationAdjustmentBlue="-20" crs:SplitToningShadowHue="210" crs:SplitToningShadowSaturation="15" crs:ConvertToGrayscale="False">
+      <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Test XMP Look</rdf:li></rdf:Alt></crs:Name>
+      <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Test Pack</rdf:li></rdf:Alt></crs:Group>
+      <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 20</rdf:li><rdf:li>128, 128</rdf:li><rdf:li>255, 240</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+     </rdf:Description></rdf:RDF></x:xmpmeta>
+    """;
+    var x = PresetImport.Parse(xmp, "x", false);
+    var xs = x == null ? null : SettingsJson.Apply(x.Dict, new DevelopSettings());
+    Check("Lightroom .xmp preset is read", x?.Name == "Test XMP Look" && x.Group == "Test Pack" && xs!.exposure == 0.5 && xs.contrast == -12
+        && xs.hsl.hue[1] == -8 && xs.hsl.sat[5] == -20 && xs.grading.shadows.hue == 210 && xs.curveRGB.Count == 3);
+    var lua = """
+    s = { id = "X", internalName = "Lua Look", title = "Lua Look", type = "Develop",
+      value = { settings = { Clarity2012 = 15, IncrementalTemperature = 12, Vibrance = 20,
+        ToneCurvePV2012 = { 0, 0, 128, 140, 255, 255, }, }, uuid = "X", }, version = 0, }
+    """;
+    var l = PresetImport.Parse(lua, "y", true);
+    var ls = l == null ? null : SettingsJson.Apply(l.Dict, new DevelopSettings());
+    Check("Lightroom .lrtemplate preset is read", l?.Name == "Lua Look" && ls!.clarity == 15 && ls.temp == 12 && ls.vibrance == 20 && ls.curveRGB.Count == 3);
+    var zdir = Path.Combine(Path.GetTempPath(), "frameline-zip-" + Environment.ProcessId);
+    Directory.CreateDirectory(zdir);
+    var zp = Path.Combine(zdir, "Pack.zip");
+    using (var z = System.IO.Compression.ZipFile.Open(zp, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(z.CreateEntry("Wedding Pack/One.xmp").Open())) w.Write(xmp.Replace("Test XMP Look", "One"));
+        using (var w = new StreamWriter(z.CreateEntry("Wedding Pack/Two.lrtemplate").Open())) w.Write(lua);
+        using (var w = new StreamWriter(z.CreateEntry("__MACOSX/._One.xmp").Open())) w.Write("junk");
+    }
+    var outz = PresetImport.Load(new[] { zp });
+    Check("a .zip of presets installs every preset in it", outz.Presets.Count == 2 && outz.Presets.Any(p => p.Name == "One"), $"{outz.Presets.Count} found, {outz.Skipped.Count} skipped");
+    Directory.Delete(zdir, true);
+}
+
+// ── library: import, rate, virtual copy, reload, remove
+{
+    var root = Path.Combine(Path.GetTempPath(), "frameline-lib-" + Environment.ProcessId);
+    var inbox = Path.Combine(root + "-in");
+    Directory.CreateDirectory(inbox);
+    File.WriteAllBytes(Path.Combine(inbox, "one.jpg"), Codec.EncodeJpeg(src.Fit(600), 90));
+    File.WriteAllBytes(Path.Combine(inbox, "two.jpg"), Codec.EncodeJpeg(src.Fit(500), 90));
+    var lib = new Library(root);
+    var (added, skipped, failed) = lib.Import(new[] { inbox });
+    Check("import copies photos into the library", added.Count == 2 && failed == 0 && lib.Photos.All(p => File.Exists(lib.PathFor(p))), $"{added.Count} added, {failed} failed");
+    var again = lib.Import(new[] { inbox });
+    Check("importing the same photos again skips them", again.added.Count == 0 && again.skipped == 2);
+    lib.Update(added[0], p => { p.rating = 4; p.settings.exposure = 0.7; });
+    var vc = lib.VirtualCopy(added[0]);
+    lib.SaveNow();
+    var re = new Library(root);
+    Check("catalog saves and loads (rating, edit, virtual copy)", re.Photo(added[0])?.rating == 4 && re.Photo(added[0])?.settings.exposure == 0.7 && re.Photo(vc)?.virtualCopy != null && re.Photos.Count == 3);
+    Check("unsafe catalog paths never leave the library", !Library.IsSafeRelativePath("../x.jpg") && !Library.IsSafeRelativePath("C:/x.jpg") && !Library.IsSafeRelativePath("a\\b.jpg") && Library.IsSafeRelativePath("2024/05-01/a.jpg"));
+    re.Remove(new HashSet<string> { added[1] }, true);
+    Check("remove deletes the photo and its file", re.Photo(added[1]) == null && re.Photos.Count == 2);
+    Directory.Delete(root, true); Directory.Delete(inbox, true);
+}
+
+// ── AI culling: blur, burst grouping, best of a burst
+{
+    var dir = Path.Combine(Path.GetTempPath(), "frameline-cull-" + Environment.ProcessId);
+    Directory.CreateDirectory(dir);
+    // a detailed scene (checks + ramp), a blurred copy, a shifted burst frame and a different scene
+    var sharpImg = src.Fit(1000).Clone();
+    for (int y = 0; y < sharpImg.H; y++) for (int x = 0; x < sharpImg.W; x++) if (((x / 6) + (y / 6)) % 2 == 0 && y > sharpImg.H / 2) { int i = (y * sharpImg.W + x) * 3; sharpImg.P[i] *= 0.4f; sharpImg.P[i + 1] *= 0.4f; sharpImg.P[i + 2] *= 0.4f; }
+    var blurImg = Filters.Blur(sharpImg, 6);
+    var burst2 = sharpImg.Crop(4, 2, sharpImg.W, sharpImg.H);
+    var other = Ramp(1000, 625, (0.4f, 0.05f, 0.05f), (0.05f, 0.05f, 0.4f));
+    for (int y = 0; y < other.H; y++) for (int x = 0; x < other.W; x++) if (((x / 9) + (y / 9)) % 2 == 0 && y < other.H / 2) { int i = (y * other.W + x) * 3; other.P[i] += 0.3f; }
+    var t0 = new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    var files = new (string name, ImageF img, DateTime t)[] { ("a.jpg", sharpImg, t0), ("b.jpg", burst2, t0.AddSeconds(1)), ("c.jpg", blurImg, t0.AddSeconds(2)), ("d.jpg", other, t0.AddSeconds(60)) };
+    var raws = new List<Culler.Raw>();
+    foreach (var f in files) { var pth = Path.Combine(dir, f.name); File.WriteAllBytes(pth, Codec.EncodeJpeg(f.img, 92)); raws.Add(Culler.Analyze(pth, f.t)!); }
+    var res = Time("analyse and cull 4 photos", 4000, () => Culler.Finish(raws, 1));
+    Info($"distances: burst {Culler.Distance(raws[0].Print, raws[1].Print):0.000}, blurred {Culler.Distance(raws[0].Print, raws[2].Print):0.000}, other scene {Culler.Distance(raws[0].Print, raws[3].Print):0.000}");
+    Check("blurry photo is found", res[2].issues.Contains("blur") && !res[0].issues.Contains("blur"), $"sharpness {res[0].sharpness:0} vs {res[2].sharpness:0}");
+    Check("burst frames are grouped, the other scene is not", res[0].group > 0 && res[0].group == res[1].group && res[3].group != res[0].group);
+    Check("the best of the burst is a sharp frame", (res[0].best || res[1].best) && !res[2].best);
+    var dec = Culler.Decision(res[2], new CullOptions());
+    Check("blurry photo is rejected", dec.flag == -1);
+    Directory.Delete(dir, true);
+}
+
 lines.Add(fails == 0 ? "RESULT PASS" : $"RESULT FAIL ({fails})");
 Console.WriteLine(lines[^1]);
 return fails == 0 ? 0 : 1;
