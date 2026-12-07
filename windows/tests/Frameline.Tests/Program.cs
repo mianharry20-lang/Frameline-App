@@ -1,0 +1,213 @@
+using System.Diagnostics;
+using Frameline.Engine;
+using Frameline.Imaging;
+using Frameline.Model;
+using Eng = Frameline.Engine.Engine;
+
+// `Frameline.Tests [photo]`: checks the Windows picture engine with no window. Same checks as the Mac
+// app's --enginetest. Prints PASS / FAIL lines and "RESULT PASS" or "RESULT FAIL (n)".
+var lines = new List<string>();
+int fails = 0;
+void Check(string name, bool ok, string detail = "") { lines.Add($"{(ok ? "PASS" : "FAIL")} {name}{(detail.Length > 0 ? "  (" + detail + ")" : "")}"); if (!ok) fails++; Console.WriteLine(lines[^1]); }
+void Info(string s) { lines.Add("INFO " + s); Console.WriteLine(lines[^1]); }
+T Time<T>(string name, double limit, Func<T> f)
+{
+    var sw = Stopwatch.StartNew(); var r = f(); sw.Stop();
+    double ms = sw.Elapsed.TotalMilliseconds;
+    lines.Add($"TIME {name}: {ms:0.0} ms (limit {limit:0})"); Console.WriteLine(lines[^1]);
+    if (ms > limit) { fails++; lines.Add($"FAIL {name} too slow"); Console.WriteLine(lines[^1]); }
+    return r;
+}
+static double Lum((double r, double g, double b) c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+static double SatOf((double r, double g, double b) c) { double mx = Math.Max(c.r, Math.Max(c.g, c.b)), mn = Math.Min(c.r, Math.Min(c.g, c.b)); return mx > 0 ? (mx - mn) / mx : 0; }
+static ImageF Rect(ImageF img, int x, int y, int w, int h, float r, float g, float b)
+{
+    for (int yy = y; yy < y + h; yy++) for (int xx = x; xx < x + w; xx++) { int i = (yy * img.W + xx) * 3; img.P[i] = r; img.P[i + 1] = g; img.P[i + 2] = b; }
+    return img;
+}
+static ImageF Ramp(int w, int h, (float r, float g, float b) a, (float r, float g, float b) z, double gamma = 1)
+{
+    var img = new ImageF(w, h);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+    {
+        float t = (float)Math.Pow(x / (double)(w - 1), gamma); int i = (y * w + x) * 3;
+        img.P[i] = a.r + (z.r - a.r) * t; img.P[i + 1] = a.g + (z.g - a.g) * t; img.P[i + 2] = a.b + (z.b - a.b) * t;
+    }
+    return img;
+}
+static byte[] Pixels(ImageF img) { var s = img.Resize(96, 96); return s.P.Select(Srgb.ToByte).ToArray(); }
+
+var e = Eng.Shared;
+e.LoadMaskFile = Codec.LoadMask;
+var o = new Eng.Options();
+
+// test picture: a photo, or a made-up scene with skin, sky, a dark suit and a ramp
+ImageF src;
+string? photo = args.FirstOrDefault();
+if (photo != null && Codec.Decode(photo, 1600) is ImageF ph) { src = ph; Info("test photo: " + Path.GetFileName(photo)); }
+else
+{
+    src = Ramp(1600, 1000, (0.01f, 0.01f, 0.012f), (0.95f, 0.9f, 0.85f));
+    Rect(src, 300, 400, 300, 300, 0.45f, 0.28f, 0.2f);      // skin
+    Rect(src, 700, 300, 300, 600, 0.01f, 0.013f, 0.07f);    // navy suit
+    Rect(src, 1100, 100, 400, 300, 0.2f, 0.35f, 0.7f);      // sky
+    Info("test photo: made-up scene");
+}
+var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
+
+// ── every built-in preset changes the picture, quickly
+{
+    int changed = 0; (string n, double ms) slowest = ("", 0);
+    foreach (var p in Presets.Builtin)
+    {
+        var st = SettingsJson.ApplyLook(p.Dict, new DevelopSettings());
+        var sw = Stopwatch.StartNew();
+        var px = Pixels(e.Output(src, st, o));
+        double ms = sw.Elapsed.TotalMilliseconds;
+        if (ms > slowest.ms) slowest = (p.Name, ms);
+        if (!px.SequenceEqual(basePx)) changed++; else Check($"preset {p.Id} changes the picture", false);
+    }
+    Check($"all {Presets.Builtin.Length} built-in presets change the picture", changed == Presets.Builtin.Length);
+    lines.Add($"TIME slowest preset render ({slowest.n}): {slowest.ms:0.0} ms (limit 3000)"); Console.WriteLine(lines[^1]);
+    if (slowest.ms > 3000) { fails++; Check("preset render speed", false); }
+    var tops = Presets.Builtin.Select(p => Presets.Split(p.Folder).top).ToHashSet();
+    Check("preset categories: Wedding, Event, Photo Shoot, Video Shoot, Essentials", new[] { "Wedding", "Event", "Photo Shoot", "Video Shoot", "Essentials" }.All(tops.Contains), string.Join(", ", tops.OrderBy(x => x)));
+}
+
+// ── navy suit stays navy under every preset (in gamut, and RAW-style out of gamut)
+{
+    (string n, double grow) worst = ("", 0);
+    foreach (var (n, ni) in new[] { (0.010f, 0.013f, 0.070f), (-0.006f, 0.010f, 0.085f) }.Select((v, i) => (v, i)))
+    {
+        var navy = ImageF.Solid(64, 64, n.Item1, n.Item2, n.Item3);
+        double s0 = SatOf(e.Developed(navy, new DevelopSettings(), o).Average(24, 24, 40, 40));
+        foreach (var p in Presets.Builtin.Where(p => !p.Folder.Contains("Effects")))
+        {
+            var c = e.Developed(navy, SettingsJson.ApplyLook(p.Dict, new DevelopSettings()), o).Average(24, 24, 40, 40);
+            double grow = SatOf(c) - s0;
+            if (grow > worst.grow) worst = ($"{p.Name} (navy {ni + 1})", grow);
+            if (Math.Min(c.r, Math.Min(c.g, c.b)) < -0.001) Check($"no negative colour after {p.Name}", false);
+        }
+    }
+    Check("navy suit stays navy under every preset", worst.grow < 0.12, worst.grow > 0 ? $"most: {worst.n} +{worst.grow:0.00}" : "");
+}
+
+// ── shadows / highlights: no halo at an edge
+{
+    var scene = Rect(ImageF.Solid(1000, 600, 0.02f, 0.02f, 0.02f), 500, 0, 500, 600, 0.5f, 0.5f, 0.5f);
+    var st = new DevelopSettings { shadows = 100, highlights = -60 };
+    var outImg = e.Developed(scene, st, o);
+    double Y(int x) => Lum(outImg.Average(x - 4, 296, x + 4, 304));
+    double dn = Y(490), df = Y(100), bn = Y(510), bf = Y(900);
+    Check("shadows lift the dark side", df > 0.03, $"{df:0.000}");
+    Check("shadows / highlights leave no halo at edges", Math.Abs(dn - df) < 0.25 * df && Math.Abs(bn - bf) < 0.08 * bf, $"dark {dn:0.000}/{df:0.000} bright {bn:0.000}/{bf:0.000}");
+    var lifted = Lum(e.Developed(ImageF.Solid(1000, 600, 0.02f, 0.02f, 0.02f), new DevelopSettings { shadows = 40 }, o).Average(296, 296, 304, 304));
+    Check("shadows +40 lifts gently (no grey wash)", lifted > 0.02 && lifted < 0.12, $"0.020 → {lifted:0.000}");
+}
+
+// ── Balance Tone
+{
+    var ramp = Ramp(1200, 800, (0, 0, 0), (1.8f, 1.7f, 1.6f));
+    var st = new DevelopSettings { exposure = 0.5 };
+    var before = e.MeasureTone(ramp, st, new());
+    var rep = Time("Balance Tone, one photo", 3000, () => e.BalanceTone(ramp, st, new()));
+    var after = e.MeasureTone(ramp, rep.Settings, new());
+    Check("Balance Tone recovers blown highlights", after.ClipHigh < before.ClipHigh * 0.6, $"clipped {before.ClipHigh * 100:0.0}% → {after.ClipHigh * 100:0.0}% ({string.Join(", ", rep.Notes)})");
+    var deep = Ramp(1200, 800, (0, 0, 0), (1.8f, 1.7f, 1.6f), 3);
+    var dark = new DevelopSettings { exposure = -2.5 };
+    var d0 = e.MeasureTone(deep, dark, new());
+    var drep = e.BalanceTone(deep, dark, new());
+    var d1 = e.MeasureTone(deep, drep.Settings, new());
+    Check("Balance Tone opens crushed shadows", d1.Crushed < d0.Crushed && drep.Settings.shadows > 0, $"black {d0.Crushed * 100:0.0}% → {d1.Crushed * 100:0.0}% ({string.Join(", ", drep.Notes)})");
+    var again = e.BalanceTone(ramp, rep.Settings, new());
+    Check("Balance Tone is stable", Math.Abs(again.Settings.highlights - rep.Settings.highlights) <= 20 && Math.Abs(again.Settings.shadows - rep.Settings.shadows) <= 20);
+    var real = Time("Balance Tone on the test photo", 4000, () => e.BalanceTone(src, new DevelopSettings()));
+    Info("Balance Tone on the test photo: " + (real.Notes.Count == 0 ? "already clean" : string.Join(", ", real.Notes)));
+    var auto = Time("Auto Tone", 5000, () => e.AutoTone(src, new DevelopSettings()));
+    var ast = e.MeasureTone(src.Fit(1000), auto, new());
+    Check("Auto Tone result is clean (little clipping)", ast.ClipHigh < 0.02 && ast.Crushed < 0.05, $"clipped {ast.ClipHigh * 100:0.0}%, black {ast.Crushed * 100:0.0}%");
+}
+
+// ── Match look
+{
+    var warm = new DevelopSettings { temp = 45, curveRGB = new() { new(0, 0.14), new(1, 0.9) }, saturation = -30 };
+    var rf = Eng.Profile(e.Output(src, warm, o));
+    var d = Time("match a reference look", 3000, () => e.MatchLook(rf, src, new DevelopSettings()));
+    var m = SettingsJson.ApplyLook(d, new DevelopSettings());
+    Check("match look copies warmth and lower saturation", m.temp > 10 && m.saturation < 0, $"temp {m.temp:0} (made with 45), sat {m.saturation:0} (made with -30), black lift {m.curveRGB[0].y:0.00}, blacks {m.blacks:0}");
+    var got = Eng.Profile(e.Output(src, m, o));
+    double cg = got.Cast[1].r - got.Cast[1].b, cr = rf.Cast[1].r - rf.Cast[1].b;
+    Check("matched photo is close to the reference", Math.Abs(got.P50 - rf.P50) < 0.05 && Math.Abs(got.P01 - rf.P01) < 0.04 && Math.Abs(cg - cr) < 0.02 && Math.Abs(got.Chroma / Math.Max(0.005, rf.Chroma) - 1) < 0.15,
+        $"mid {got.P50:0.00} vs {rf.P50:0.00}, black {got.P01:0.00} vs {rf.P01:0.00}, warm {cg:0.000} vs {cr:0.000}, colour {got.Chroma:0.000} vs {rf.Chroma:0.000}");
+}
+
+// ── kelvin
+{
+    double t = WBPreset.Temp(6500, 5500);
+    Check("kelvin → Temp: 6500 K on a 5500 K photo is warmer", t > 0 && Math.Abs(WBPreset.KelvinFor(t, 5500) - 6500) < 150, $"temp {t:0}");
+}
+
+// ── geometry: crop, straighten, flip
+{
+    var s = new DevelopSettings { crop = new CropRect { x = 0.1, y = 0.2, w = 0.5, h = 0.5 } };
+    var g = new Geometry(s, 1600, 1000);
+    Check("crop gives the right size", g.OutSize == (800, 500), $"{g.OutSize}");
+    var p = g.SrcToOut(new PointD(0.1, 0.2));
+    Check("crop maps the corner to 0,0", Math.Abs(p.X) < 1e-6 && Math.Abs(p.Y) < 1e-6, $"{p.X:0.000},{p.Y:0.000}");
+    var back = g.OutToSrc(new PointD(0.5, 0.5));
+    Check("crop centre round-trips", Math.Abs(back.X - 0.35) < 1e-6 && Math.Abs(back.Y - 0.45) < 1e-6);
+    var outImg = e.Output(src, s, o);
+    var expect = src.Average(160 + 395, 200 + 245, 160 + 405, 200 + 255);
+    var seen = e.Output(src, new DevelopSettings { sharpenAmount = 0, crop = s.crop }, o).Average(395, 245, 405, 255);
+    var plain = e.Output(src, new DevelopSettings { sharpenAmount = 0 }, o).Average(160 + 395, 200 + 245, 160 + 405, 200 + 255);
+    Check("crop shows the right part of the photo", Math.Abs(Lum(seen) - Lum(plain)) < 0.01, $"{Lum(seen):0.000} vs {Lum(plain):0.000}");
+    var r = new Geometry(new DevelopSettings { angle = 10 }, 1600, 1000);
+    var corner = r.OutToSrc(new PointD(0, 0));
+    Check("straighten fills the frame (no empty corners)", corner.X >= -1e-6 && corner.X <= 1 && corner.Y >= -1e-6 && corner.Y <= 1, $"{corner.X:0.000},{corner.Y:0.000}");
+    var f = e.Output(src, new DevelopSettings { flipH = true, sharpenAmount = 0 }, o);
+    var nf = e.Output(src, new DevelopSettings { sharpenAmount = 0 }, o);
+    Check("flip mirrors the photo", Math.Abs(Lum(f.Average(10, 500, 20, 510)) - Lum(nf.Average(1580, 500, 1590, 510))) < 0.01);
+}
+
+// ── masks: radial, linear, brush, range, local adjustment
+{
+    var flat = ImageF.Solid(400, 300, 0.18f, 0.18f, 0.18f);
+    var m = new Mask { kind = MaskKind.Radial, cx = 0.5, cy = 0.5, rx = 0.2, ry = 0.2, feather = 20, adj = new LocalAdjust { exposure = 1 } };
+    var mk = e.Mask(m, flat, null)!;
+    Check("radial mask: inside 1, outside 0", mk.P[150 * 400 + 200] > 0.99 && mk.P[10 * 400 + 10] < 0.01);
+    var lin = e.Mask(new Mask { kind = MaskKind.Linear, x0 = 0.5, y0 = 0.0, x1 = 0.5, y1 = 1.0 }, flat, null)!;
+    Check("linear mask runs from the first point to the second", lin.P[5 * 400 + 200] > 0.9 && lin.P[295 * 400 + 200] < 0.1);
+    var brush = e.Mask(new Mask { kind = MaskKind.Brush, feather = 0, dabs = new() { new BrushDab { x = 0.25, y = 0.5, r = 0.05, flow = 1 } } }, flat, null)!;
+    Check("brush mask paints where the dab is", brush.P[150 * 400 + 100] > 0.8 && brush.P[150 * 400 + 300] < 0.01);
+    var st = new DevelopSettings { sharpenAmount = 0, masks = new() { m } };
+    var res = e.Output(flat, st, o);
+    Check("local exposure brightens only inside the mask", Lum(res.Average(195, 145, 205, 155)) > 0.3 && Math.Abs(Lum(res.Average(5, 5, 15, 15)) - 0.18) < 0.01);
+    var two = Rect(ImageF.Solid(400, 300, 0.02f, 0.02f, 0.02f), 200, 0, 200, 300, 0.6f, 0.6f, 0.6f);
+    var lm = e.Mask(new Mask { kind = MaskKind.Luminance, range = new RangeRefine { lo = 50, hi = 100, smooth = 10 } }, two, null)!;
+    Check("luminance range selects the bright half", lm.P[150 * 400 + 300] > 0.9 && lm.P[150 * 400 + 50] < 0.1);
+}
+
+// ── file round trip: JPEG, PNG, 16-bit TIFF
+{
+    var dir = Path.Combine(Path.GetTempPath(), "frameline-test-" + Environment.ProcessId);
+    Directory.CreateDirectory(dir);
+    var small = src.Fit(800);
+    var jpg = Path.Combine(dir, "a.jpg"); File.WriteAllBytes(jpg, Codec.EncodeJpeg(small, 92));
+    var back = Codec.Decode(jpg);
+    Check("JPEG writes and reads back", back != null && back.W == small.W && Math.Abs(Lum(back.Average(0, 0, back.W, back.H)) - Lum(small.Average(0, 0, small.W, small.H))) < 0.01);
+    var png = Path.Combine(dir, "a.png"); File.WriteAllBytes(png, Codec.EncodePng(small));
+    Check("PNG writes and reads back", Codec.Decode(png)?.W == small.W);
+    var tif = Codec.EncodeTiff16(small, "Shot by Haris");
+    Check("16-bit TIFF has the right size", tif.Length > small.W * small.H * 6 && tif[0] == 'I' && tif[2] == 42);
+    var info = Codec.Info(jpg);
+    Check("photo size is read without decoding", info.Width == small.W && info.Height == small.H, $"{info.Width}x{info.Height}");
+    var mpath = Path.Combine(dir, "m.png");
+    Codec.SaveMask(new Plane(64, 32, 0.5f), mpath);
+    var ml = Codec.LoadMask(mpath);
+    Check("mask PNG round trip", ml != null && ml.W == 64 && Math.Abs(ml.P[100] - 0.5f) < 0.01);
+    Directory.Delete(dir, true);
+}
+
+lines.Add(fails == 0 ? "RESULT PASS" : $"RESULT FAIL ({fails})");
+Console.WriteLine(lines[^1]);
+return fails == 0 ? 0 : 1;

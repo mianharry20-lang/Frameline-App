@@ -207,7 +207,10 @@ enum ColorLUT {
                         var tb = wS * tS.2 + wM * tM.2 + wHh * tH.2 + tG.2
                         let tl = luma(tr, tg, tb); tr -= tl; tg -= tl; tb -= tl
                         let lum = wS * g.shadows.lum * 0.0025 + wM * g.midtones.lum * 0.0025 + wHh * g.highlights.lum * 0.0025 + g.global.lum * 0.002
-                        r += tr + lum; gg += tg + lum; b += tb + lum
+                        // a tint can only take away colour a channel has: in a dark, deep colour (a navy suit)
+                        // it must not drive a channel to zero, which would make the colour electric
+                        func take(_ c: Double, _ t: Double) -> Double { t >= 0 ? t : t * max(0, c) / (max(0, c) + -t) }
+                        r += take(r, tr) + lum; gg += take(gg, tg) + lum; b += take(b, tb) + lum
                     }
                     // --- tone curves ---
                     if !identityCurves {

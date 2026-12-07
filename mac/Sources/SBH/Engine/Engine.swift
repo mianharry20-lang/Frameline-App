@@ -389,14 +389,22 @@ final class Engine {
             "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0),
         ])
     }
+    /// Dehaze lifts the haze (a veil of light, "airlight") off the photo. The veil is taken out in proportion
+    /// to brightness, so dark colours (a navy suit, black hair) get deeper but never crushed to pure black,
+    /// and every channel keeps its share, so a dark colour does not turn into an electric one.
+    private static let dehazeKernel: CIColorKernel? = try? CIColorKernel(source: """
+    kernel vec4 dehaze(__sample s, float k, float ka) {
+        float y = max(dot(s.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+        if (y <= 0.0) { return vec4(vec3(0.0), s.a); }
+        float yt = (y - ka * y / (y + 2.0 * ka)) / (1.0 - k);
+        return vec4(s.rgb * (yt / y), s.a);
+    }
+    """)
     private func dehaze(_ img: CIImage, _ d: Double) -> CIImage {
         let k = abs(d) / 100 * 0.35, A = 0.85
         if d > 0 {
-            let sc = 1 / (1 - k), bias = -k * A / (1 - k)
-            return img.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: sc, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: sc, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: sc, w: 0), "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0),
-            ]).applyingFilter("CIColorControls", parameters: ["inputSaturation": 1 + d / 100 * 0.35])
+            let lifted = Engine.dehazeKernel?.apply(extent: img.extent, arguments: [img, Float(k), Float(k * A)]) ?? img
+            return lifted.applyingFilter("CIColorControls", parameters: ["inputSaturation": 1 + d / 100 * 0.45])
         }
         let sc = 1 - k, bias = k * A * 0.6
         return img.applyingFilter("CIColorMatrix", parameters: [
