@@ -66,49 +66,39 @@ extension Engine {
     }
 
     /// Partial develop settings that turn `target` (rendered with `base`) toward the reference's look.
-    func matchLook(reference ref: LookProfile, target src: CIImage, base: DevelopSettings) -> [String: Any] {
+    /// A first guess comes from comparing the two profiles; then the photo is rendered with the guess,
+    /// measured again and corrected (three rounds), so brightness, black level, colour cast and
+    /// saturation really end up close to the reference.
+    func matchLook(reference ref: LookProfile, target src0: CIImage, base: DevelopSettings) -> [String: Any] {
+        let long = max(src0.extent.width, src0.extent.height)
+        let src = long > 800 ? src0.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": 800 / long, "inputAspectRatio": 1]) : src0
         var neutral = DevelopSettings()
         neutral.crop = base.crop; neutral.angle = base.angle; neutral.aspect = base.aspect
         neutral.lensProfile = base.lensProfile
         let t = lookProfile(output(src, neutral, Options()))
-        var d: [String: Any] = [:]
-        func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, v)).rounded() }
+        func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, v)) }
 
-        // black & white?
-        if ref.chroma < 0.015 && t.chroma > 0.04 { d["bw"] = true }
-
-        // brightness and contrast
-        let ev = log2(pow(max(ref.p50, 0.02) / max(t.p50, 0.02), 2.2)) * 0.75
-        d["exposure"] = (min(2, max(-2, ev)) * 100).rounded() / 100
+        let bw = ref.chroma < 0.015 && t.chroma > 0.04
+        var ev = clamp(log2(pow(max(ref.p50, 0.02) / max(t.p50, 0.02), 2.2)) * 0.75, -2, 2)
         let spreadRef = max(0.05, ref.p90 - ref.p10), spreadT = max(0.05, t.p90 - t.p10)
-        d["contrast"] = clamp((spreadRef / spreadT - 1) * 110, -60, 60)
+        let contrast = clamp((spreadRef / spreadT - 1) * 110, -60, 60).rounded()
 
         // ends of the tonal range: faded (matte) blacks / soft whites go into the curve, deep ones into the sliders
-        var curve: [[String: Double]] = []
         let lift = ref.p01 - t.p01
-        if ref.p01 > 0.06 && lift > 0.03 {
-            curve.append(["x": 0, "y": min(0.2, ref.p01 * 0.85)]); d["blacks"] = 0.0
-        } else {
-            curve.append(["x": 0, "y": 0]); d["blacks"] = clamp(lift * 280, -60, 30)
-        }
+        let matte = ref.p01 > 0.06 && lift > 0.03
+        var liftY = matte ? min(0.2, ref.p01 * 0.85) : 0
+        var blacks = matte ? 0 : clamp(lift * 280, -60, 30)
         let drop = ref.p99 - t.p99
-        if ref.p99 < 0.93 && drop < -0.03 {
-            curve.append(["x": 1, "y": max(0.8, ref.p99 + 0.03)]); d["whites"] = 0.0
-        } else {
-            curve.append(["x": 1, "y": 1]); d["whites"] = clamp(drop * 200, -50, 50)
-        }
-        if curve[0]["y"]! > 0 || curve[1]["y"]! < 1 {
-            d["curveRGB"] = [curve[0], ["x": 0.25, "y": 0.25 + curve[0]["y"]! * 0.4], ["x": 0.75, "y": 0.75 - (1 - curve[1]["y"]!) * 0.4], curve[1]]
-        }
-        // shadows/highlights: keep the reference's dark mood or open look
-        d["shadows"] = clamp((ref.p10 - t.p10) * 160, -40, 50)
-        d["highlights"] = clamp((ref.p90 - t.p90) * 160, -60, 30)
+        let soft = ref.p99 < 0.93 && drop < -0.03
+        let topY = soft ? max(0.8, ref.p99 + 0.03) : 1
+        let whites = soft ? 0 : clamp(drop * 200, -50, 50).rounded()
+        let shadows = clamp((ref.p10 - t.p10) * 160, -40, 50).rounded()
+        let highlights = clamp((ref.p90 - t.p90) * 160, -60, 30).rounded()
 
-        // overall colour cast (mid-tones) → white balance
+        // overall colour cast (mid-tones) → white balance. One unit of Temp moves a mid grey's red−blue by ≈ 0.0013.
         let mR = ref.cast[1], mT = t.cast[1]
-        let dr = mR.0 - mT.0, dg = mR.1 - mT.1, db = mR.2 - mT.2
-        d["temp"] = clamp((dr - db) * 260, -60, 60)
-        d["tint"] = clamp(((dr + db) / 2 - dg) * 260, -40, 40)
+        var temp = clamp((mR.0 - mT.0 - (mR.2 - mT.2)) * 750, -60, 60)
+        var tint = clamp(((mR.0 - mT.0 + mR.2 - mT.2) / 2 - (mR.1 - mT.1)) * 750, -40, 40)
 
         // colour in shadows and highlights (relative to the mids) → colour grading
         func wheel(_ z: Int) -> [String: Double]? {
@@ -124,15 +114,48 @@ extension Engine {
         var grading: [String: Any] = [:]
         if let s = wheel(0) { grading["shadows"] = s }
         if let h = wheel(2) { grading["highlights"] = h }
-        if !grading.isEmpty { grading["blending"] = 50.0; grading["balance"] = 0.0; d["grading"] = grading }
+        if !grading.isEmpty { grading["blending"] = 50.0; grading["balance"] = 0.0 }
 
-        // saturation
-        if d["bw"] == nil {
-            let ratio = ref.chroma / max(0.01, t.chroma)
-            d["saturation"] = clamp((ratio - 1) * 80, -70, 45)
+        var sat = bw ? 0 : clamp((ref.chroma / max(0.01, t.chroma) - 1) * 80, -70, 45)
+        let vignette = clamp((ref.edgeRatio - t.edgeRatio) * 160, -60, 25).rounded()
+
+        func build() -> [String: Any] {
+            var d: [String: Any] = [:]
+            if bw { d["bw"] = true }
+            d["exposure"] = (ev * 100).rounded() / 100
+            d["contrast"] = contrast
+            d["blacks"] = blacks.rounded(); d["whites"] = whites
+            if liftY > 0 || topY < 1 {
+                let y0 = (liftY * 1000).rounded() / 1000, y1 = (topY * 1000).rounded() / 1000
+                d["curveRGB"] = [["x": 0.0, "y": y0], ["x": 0.25, "y": 0.25 + y0 * 0.4], ["x": 0.75, "y": 0.75 - (1 - y1) * 0.4], ["x": 1.0, "y": y1]]
+            }
+            d["shadows"] = shadows; d["highlights"] = highlights
+            d["temp"] = temp.rounded(); d["tint"] = tint.rounded()
+            if !grading.isEmpty { d["grading"] = grading }
+            if !bw { d["saturation"] = sat.rounded() }
+            d["vignetteAmount"] = vignette
+            return d
         }
-        // vignette
-        d["vignetteAmount"] = clamp((ref.edgeRatio - t.edgeRatio) * 160, -60, 25)
-        return d
+
+        // measure the result and correct what is still off
+        for _ in 0..<3 {
+            let g = lookProfile(output(src, SettingsDict.applyLook(build(), to: neutral), Options()))
+            var off = abs(ref.p50 - g.p50) > 0.015 || abs(ref.p01 - g.p01) > 0.015
+            ev = clamp(ev + log2(pow(max(ref.p50, 0.02) / max(g.p50, 0.02), 2.2)) * 0.8, -2.5, 2.5)
+            let e01 = ref.p01 - g.p01
+            if matte { liftY = clamp(liftY + e01 * 0.9, 0, 0.3) } else { blacks = clamp(blacks + e01 * 300, -80, 40) }
+            let gr = ref.cast[1], gm = g.cast[1]
+            let dRB = (gr.0 - gm.0) - (gr.2 - gm.2), dG = (gr.0 - gm.0 + gr.2 - gm.2) / 2 - (gr.1 - gm.1)
+            if abs(dRB) > 0.004 || abs(dG) > 0.004 { off = true }
+            temp = clamp(temp + dRB * 650, -80, 80)
+            tint = clamp(tint + dG * 650, -60, 60)
+            if !bw {
+                let cr = ref.chroma / max(0.005, g.chroma)
+                if abs(cr - 1) > 0.04 { off = true }
+                sat = clamp(sat + (cr - 1) * 70, -80, 50)
+            }
+            if !off { break }
+        }
+        return build()
     }
 }

@@ -94,10 +94,12 @@ enum EngineTest {
             let after = e.toneStats(ramp, rep.settings, faces: [])
             log.check("Balance Tone recovers blown highlights", after.clipHigh < before.clipHigh * 0.6,
                       String(format: "clipped %.1f%% → %.1f%% (%@)", before.clipHigh * 100, after.clipHigh * 100, rep.notes.joined(separator: ", ")))
+            // a scene with a real crushed area: most of the ramp is pushed into deep black
+            let deep = ramp.applyingFilter("CIGammaAdjust", parameters: ["inputPower": 3.0])
             var dark = DevelopSettings(); dark.exposure = -2.5
-            let d0 = e.toneStats(ramp, dark, faces: [])
-            let drep = e.balanceTone(ramp, dark, faces: [])
-            let d1 = e.toneStats(ramp, drep.settings, faces: [])
+            let d0 = e.toneStats(deep, dark, faces: [])
+            let drep = e.balanceTone(deep, dark, faces: [])
+            let d1 = e.toneStats(deep, drep.settings, faces: [])
             log.check("Balance Tone opens crushed shadows", d1.crushed < d0.crushed && drep.settings.shadows > 0,
                       String(format: "black %.1f%% → %.1f%% (%@)", d0.crushed * 100, d1.crushed * 100, drep.notes.joined(separator: ", ")))
             let again = e.balanceTone(ramp, rep.settings, faces: [])
@@ -141,12 +143,15 @@ enum EngineTest {
             let ref = e.lookProfile(e.output(src, warm, Engine.Options()))
             let d = log.time("match a reference look", 1500) { e.matchLook(reference: ref, target: src, base: DevelopSettings()) }
             let m = SettingsDict.applyLook(d, to: DevelopSettings())
-            log.check("match look copies warmth, faded blacks and lower saturation", m.temp > 10 && (m.curveRGB.first?.y ?? 0) > 0.05 && m.saturation < 0,
-                      String(format: "temp %.0f, black lift %.2f, sat %.0f", m.temp, m.curveRGB.first?.y ?? 0, m.saturation))
-            // the matched photo should now look like the reference
+            log.check("match look copies warmth and lower saturation", m.temp > 10 && m.saturation < 0,
+                      String(format: "temp %.0f (made with 45), sat %.0f (made with -30), black lift %.2f, blacks %.0f", m.temp, m.saturation, m.curveRGB.first?.y ?? 0, m.blacks))
+            // the matched photo should now look like the reference: brightness, black level, colour cast, saturation
             let got = e.lookProfile(e.output(src, m, Engine.Options()))
-            log.check("matched photo is close to the reference", abs(got.p50 - ref.p50) < 0.08 && abs(got.p01 - ref.p01) < 0.06,
-                      String(format: "mid %.2f vs %.2f, black %.2f vs %.2f", got.p50, ref.p50, got.p01, ref.p01))
+            let castGot = got.cast[1].0 - got.cast[1].2, castRef = ref.cast[1].0 - ref.cast[1].2
+            log.check("matched photo is close to the reference", abs(got.p50 - ref.p50) < 0.05 && abs(got.p01 - ref.p01) < 0.04
+                      && abs(castGot - castRef) < 0.02 && abs(got.chroma / max(0.005, ref.chroma) - 1) < 0.15,
+                      String(format: "mid %.2f vs %.2f, black %.2f vs %.2f, warm %.3f vs %.3f, colour %.3f vs %.3f",
+                             got.p50, ref.p50, got.p01, ref.p01, castGot, castRef, got.chroma, ref.chroma))
         }
 
         // ── white balance in kelvin (screenshot presets)

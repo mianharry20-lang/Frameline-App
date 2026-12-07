@@ -167,7 +167,9 @@ enum ColorLUT {
                     // --- vibrance / saturation ---
                     var ly = luma(r, gg, b)
                     if sat != 0 || vib != 0 {
-                        let cs = max(r, gg, b) - min(r, gg, b)
+                        // relative saturation: a deep navy or burgundy is already a strong colour even though it is dark,
+                        // so vibrance must not treat it as a dull one and push it
+                        let cs = min(1, (max(r, gg, b) - min(r, gg, b)) / max(max(r, gg, b), 0.15))
                         let skin = (r > gg && gg > b) ? 0.5 : 0
                         let k = max(0, 1 + sat + vib * 1.2 * (1 - cs) * (vib > 0 ? (1 - skin) : 1))
                         r = ly + (r - ly) * k; gg = ly + (gg - ly) * k; b = ly + (b - ly) * k
