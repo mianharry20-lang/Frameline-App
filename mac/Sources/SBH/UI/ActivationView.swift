@@ -122,16 +122,16 @@ struct ActivationView: View {
         HStack(spacing: 10) {
             Text(n).font(.system(size: 12.5, weight: .bold)).foregroundStyle(Color(red: 0.04, green: 0.07, blue: 0.13))
                 .frame(width: 24, height: 24).background(Circle().fill(Theme.accentGradient))
-            Text(tr(title)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.strong)
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.strong)
         }
         .padding(.top, 14).padding(.bottom, 2)
     }
     private func hint(_ t: String) -> some View {
-        Text(tr(t)).font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        Text(t).font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
     }
     private func prominent(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(tr(title)).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 22).padding(.vertical, 7)
+            Text(title).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 22).padding(.vertical, 7)
                 .background(Capsule().fill(Theme.accentGradient)).foregroundStyle(.white)
         }.buttonStyle(.plain)
     }

@@ -178,7 +178,7 @@ struct DevelopLeft: View {
         HStack(spacing: 5) {
             Image(systemName: openFolders.contains(key) ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.dim)
             Image(systemName: openFolders.contains(key) ? "folder.fill" : "folder").font(.system(size: 10))
-            Text(tr(title)).font(.system(size: 11.5, weight: bold ? .semibold : .medium)).lineLimit(1)
+            Text(title).font(.system(size: 11.5, weight: bold ? .semibold : .medium)).lineLimit(1)
             Spacer()
             Text("\(count)").font(.system(size: 9.5)).foregroundStyle(Theme.dim)
         }
@@ -435,7 +435,7 @@ struct PeoplePicker: View {
             VStack(spacing: 3) {
                 pic().frame(width: 62, height: 62).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.fill))
-                Text(tr(title)).font(.system(size: 10, weight: selected ? .semibold : .regular)).lineLimit(1)
+                Text(title).font(.system(size: 10, weight: selected ? .semibold : .regular)).lineLimit(1)
             }
             .padding(4).frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Theme.accent.opacity(0.28) : Color.clear))
@@ -705,7 +705,7 @@ struct GradingPanel: View {
     }
     func wheelBlock(_ t: String, _ b: Binding<GradeWheel>, _ size: CGFloat) -> some View {
         VStack(spacing: 4) {
-            Text(tr(t)).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
+            Text(t).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
             ColorWheel(wheel: b, size: size) { state.commit("Colour Grading") }
             SBHSlider(label: "Lum", value: b.lum, onCommit: { _ in state.commit("Colour Grading") }).frame(width: size + 20)
         }

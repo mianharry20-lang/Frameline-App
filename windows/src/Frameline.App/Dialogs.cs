@@ -69,7 +69,7 @@ public static class Dialogs
         TextBox? name = null; ComboBox? folder = null;
         if (askName)
         {
-            name = new TextBox { Watermark = L.T("Preset name"), Margin = new Thickness(0, 0, 0, 8) };
+            name = new TextBox { Watermark = "Preset name", Margin = new Thickness(0, 0, 0, 8) };
             panel.Children.Add(name);
             var fl = (folders ?? Array.Empty<string>()).Distinct().ToList(); if (!fl.Contains("User Presets")) fl.Insert(0, "User Presets");
             folder = new ComboBox { ItemsSource = fl, SelectedIndex = 0, IsEditable = true, Width = 300, Margin = new Thickness(0, 0, 0, 8) };

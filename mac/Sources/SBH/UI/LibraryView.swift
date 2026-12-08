@@ -174,7 +174,7 @@ struct LibrarySidebar: View {
         let on = state.filter.source == key
         return HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 11)).frame(width: 16)
-            Text(tr(title)).font(.system(size: 12)).lineLimit(1)
+            Text(title).font(.system(size: 12)).lineLimit(1)
             Spacer()
             Text("\(count)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.dim)
         }
@@ -564,7 +564,7 @@ struct FlowTags: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 4)], alignment: .leading, spacing: 4) {
                 ForEach(tags, id: \.self) { t in
                     HStack(spacing: 3) {
-                        Text(tr(t)).font(.system(size: 10.5)).lineLimit(1)
+                        Text(t).font(.system(size: 10.5)).lineLimit(1)
                         Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).onTapGesture { remove(t) }
                     }
                     .padding(.horizontal, 6).padding(.vertical, 3)

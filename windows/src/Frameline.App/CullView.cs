@@ -66,10 +66,10 @@ public sealed class CullView : Grid
         if (selected == 0) scope = "view";
         var scopeBox = Ui.Combo(new[] { ("view", $"All photos in view ({inView})"), ("selected", $"Selected photos ({selected})") }, scope, v => Prefs.Set("cull.scope", v), 260);
         left.Children.Add(scopeBox);
-        left.Children.Add(new TextBlock { Text = L.T("PICK"), FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
+        left.Children.Add(new TextBlock { Text = "PICK", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         var pickBest = Opt("The best shot of each group of similar photos", "pickBest", true);
         var pickGood = Opt(Ai.Instance != null ? "Other sharp, well-exposed photos with eyes open" : "Other sharp, well-exposed photos", "pickGood", true);
-        left.Children.Add(new TextBlock { Text = L.T("REJECT"), FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
+        left.Children.Add(new TextBlock { Text = "REJECT", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         var rBlur = Opt("Out of focus or shaken photos", "rejectBlur", true);
         var rEyes = Opt("Closed eyes", "rejectEyes", true); rEyes.IsVisible = Ai.Instance != null;
         var rDupe = Opt("Similar shots that are not the best", "rejectDupes", true);
@@ -97,7 +97,7 @@ public sealed class CullView : Grid
 
         var lib = S.Library; if (lib == null) return;
         int culled = lib.Photos.Count(p => p.cull != null);
-        left.Children.Add(new TextBlock { Text = L.T("RESULTS"), FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
+        left.Children.Add(new TextBlock { Text = "RESULTS", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         left.Children.Add(Ui.Label($"{culled} of {lib.Photos.Count} photos culled", 11.5));
         foreach (var (k, t) in new[] { ("cull-all", "All culled, best first"), ("cull-best", "Best shots"), ("picks", "Picks"), ("rejects", "Rejected"), ("cull-groups", "Similar groups"), ("cull-blur", "Out of focus"), ("cull-shake", "Camera shake"), ("cull-exposure", "Exposure problems"), ("cull-none", "Not culled yet") })
         {

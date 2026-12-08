@@ -60,13 +60,8 @@ jobs:
         run: |
           $p = Start-Process -FilePath publish-test/Bildfang.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
           "exit $($p.ExitCode)" | Out-File -Append selftest.txt
-          # the interface in Urdu (picture for checking the words and the font)
-          $prefs = "$env:APPDATA/Bildfang/prefs.json"
-          $j = if (Test-Path $prefs) { Get-Content $prefs -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-          $j | Add-Member -NotePropertyName lang -NotePropertyValue 'ur' -Force
-          $j | ConvertTo-Json -Depth 20 | Set-Content $prefs
-          Start-Process -FilePath publish-test/Bildfang.exe -ArgumentList '--shot', "$PWD/urdu.png" -Wait
-          $j.lang = 'en'; $j | ConvertTo-Json -Depth 20 | Set-Content $prefs
+          # a picture of the main window, for checking the layout
+          Start-Process -FilePath publish-test/Bildfang.exe -ArgumentList '--shot', "$PWD/window.png" -Wait
           Get-Content selftest.txt
       - name: Installer
         run: |
@@ -85,6 +80,6 @@ jobs:
           gh release view windows-latest *> $null
           if ($LASTEXITCODE -ne 0) { gh release create windows-latest --title "Bildfang for Windows – latest build" --notes "Automatic build of the Windows app." --prerelease --target $env:GITHUB_SHA }
           gh release upload windows-latest build.log status.txt enginetest.txt selftest.txt --clobber
-          if (Test-Path urdu.png) { gh release upload windows-latest urdu.png --clobber }
+          if (Test-Path window.png) { gh release upload windows-latest window.png --clobber }
           if (Test-Path dist/Bildfang-Setup.exe) { gh release upload windows-latest dist/Bildfang-Setup.exe dist/Bildfang-Windows-portable.zip --clobber }
           exit 0

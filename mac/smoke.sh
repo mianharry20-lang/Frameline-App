@@ -52,12 +52,11 @@ for pic in "" "$LIB/Originals/2026/12-07/sample1.jpg"; do
   cat "$OUT/$name.txt"
   grep -q "^RESULT PASS" "$OUT/$name.txt" || { echo "ENGINE TEST FAILED ($name)"; status=1; }
 done
-for mode in library develop library-light develop-light library-narrow develop-narrow library-urdu develop-urdu; do
+for mode in library develop library-light develop-light library-narrow develop-narrow; do
   args=()
   case $mode in develop*) args+=(-SBHDevelop YES);; esac
   case $mode in *light) args+=(-SBHAppearance light);; *) args+=(-SBHAppearance dark);; esac
   case $mode in *narrow) args+=(-SBHWindowWidth 900);; esac
-  case $mode in *urdu) args+=(-AppleLanguages '(ur)');; esac
   case $mode in library|develop) args+=(-SBHDiag YES);; esac
   open -n "$APP" --args "${args[@]}"
   sleep 12

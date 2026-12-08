@@ -560,13 +560,6 @@ extension AppState {
                       && UpdateCheck.parse(Data("x".utf8), platform: "mac", current: "1") == nil && UpdateCheck.parse(j, platform: "windows", current: "1.6")?.newer == false)
         }
 
-        // ───────── Urdu interface
-        do {
-            let path = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "ur")
-            let n = path.flatMap { NSDictionary(contentsOfFile: $0) }?.count ?? 0
-            log.check("Urdu interface words are in the app", n > 300, "\(n) words")
-        }
-
         // ───────── Album design
         do {
             var shapes: [Photo] = []

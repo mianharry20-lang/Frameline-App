@@ -66,7 +66,7 @@ struct CullSidebar: View {
         let on = state.filter.source == key
         return HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 11)).frame(width: 16)
-            Text(tr(title)).font(.system(size: 12)).lineLimit(1)
+            Text(title).font(.system(size: 12)).lineLimit(1)
             Spacer()
             Text("\(count)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.dim)
         }
@@ -86,7 +86,7 @@ struct CullHeader: View {
         let n = state.counts
         HStack(spacing: 10) {
             Image(systemName: "sparkles").foregroundStyle(Theme.accentGradient)
-            Text(tr(title)).font(.system(size: 13, weight: .semibold))
+            Text(title).font(.system(size: 13, weight: .semibold))
             Text("\(state.visible.count) photos").font(.system(size: 11)).foregroundStyle(Theme.dim)
             Spacer()
             if n.culled > 0 {
@@ -118,7 +118,7 @@ struct CullHeader: View {
     func stat(_ v: String, _ t: String, _ c: Color) -> some View {
         HStack(spacing: 3) {
             Text(v).font(.system(size: 12, weight: .bold).monospacedDigit()).foregroundStyle(c)
-            Text(tr(t)).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
+            Text(t).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
         }
     }
 }

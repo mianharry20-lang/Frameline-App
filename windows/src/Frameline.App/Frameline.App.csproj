@@ -30,6 +30,5 @@
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../../shared/ur.json" LogicalName="ur.json" />
   </ItemGroup>
 </Project>

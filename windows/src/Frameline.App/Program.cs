@@ -17,7 +17,6 @@ public static class Program
     public static int Main(string[] args)
     {
         Args = args;
-        L.Load();
         Ai.Start();
         // Writes this computer's Computer ID (shown on the activation screen) into a file; used by the build machine.
         int c = Array.IndexOf(args, "--computer-id");
@@ -74,7 +73,7 @@ public sealed class App : Application
             }
             else if (Array.IndexOf(Program.Args, "--shot") is int si && si >= 0 && si + 1 < Program.Args.Length)
             {
-                // build machine: a picture of the main window (e.g. to check the Urdu interface)
+                // build machine: a picture of the main window (to check the layout)
                 var w = new MainWindow(state) { Width = 1440, Height = 900 };
                 d.MainWindow = w;
                 w.Opened += async (_, _) =>
