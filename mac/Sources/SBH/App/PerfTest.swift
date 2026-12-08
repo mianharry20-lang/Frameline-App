@@ -28,7 +28,11 @@ extension AppState {
         let ids = lib.photos.prefix(200).map(\.id)
         time("rate 200 photos", 1000) { for id in ids { lib.update(id) { $0.rating = 3 } } }
         time("save: time the window waits", 50) { lib.saveInBackground() }
-        time("save: full write (old way, for comparison)", 8000) { lib.saveNow() }
+        do {   // not something the photographer waits for (it runs in the background); only shown for comparison
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            lib.saveNow()
+            out += String(format: "INFO save: full write in the background: %.1f ms\n", Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+        }
         _ = n
         try? out.write(toFile: NSTemporaryDirectory() + "sbh-perftest.txt", atomically: true, encoding: .utf8)
         exit(0)

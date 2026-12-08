@@ -31,6 +31,60 @@ final class Engine {
         if let d = device { context = CIContext(mtlDevice: d, options: opts) } else { context = CIContext(options: opts) }
     }
 
+    // MARK: - Warm-up
+
+    private let warmGroup = DispatchGroup()
+    private var warmStarted = false
+
+    /// The first time Core Image meets a new combination of effects it compiles GPU code for it, which takes
+    /// a second or two; after that the same edit renders in a few milliseconds. Frameline does this once,
+    /// in the background, right after launch (tiny picture, low priority), so the first preset or slider
+    /// the photographer touches is already fast. `wait` blocks until it is done (tests use this).
+    func warmUp(wait: Bool = false) {
+        lock.lock()
+        let first = !warmStarted
+        if first { warmStarted = true; warmGroup.enter() }
+        lock.unlock()
+        if first {
+            DispatchQueue.global(qos: .utility).async { [self] in
+                defer { warmGroup.leave() }
+                let ramp = CIFilter(name: "CILinearGradient", parameters: [
+                    "inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: 384, y: 256),
+                    "inputColor0": CIColor(red: 0.02, green: 0.02, blue: 0.03), "inputColor1": CIColor(red: 0.95, green: 0.88, blue: 0.8)])!
+                    .outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 384, height: 256))
+                var px = [UInt8](repeating: 0, count: 32 * 32 * 4)
+                func draw(_ s: DevelopSettings) {
+                    let img = output(ramp, s, Options())
+                    let k = 32 / max(img.extent.width, img.extent.height, 1)
+                    let small = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
+                    context.render(small, toBitmap: &px, rowBytes: 32 * 4,
+                                   bounds: CGRect(x: small.extent.minX, y: small.extent.minY, width: 32, height: 32),
+                                   format: .RGBA8, colorSpace: srgb)
+                }
+                draw(DevelopSettings())
+                for p in Presets.builtin { draw(SettingsDict.applyLook(p.dict, to: DevelopSettings())) }
+                var all = DevelopSettings()
+                for change in Engine.warmEdits { var s = DevelopSettings(); change(&s); draw(s); change(&all) }
+                draw(all)
+            }
+        }
+        if wait { warmGroup.wait() }
+    }
+
+    /// One entry per slider group: the edits a photographer is most likely to make first.
+    static let warmEdits: [(inout DevelopSettings) -> Void] = [
+        { $0.exposure = 0.6 }, { $0.contrast = 40 }, { $0.highlights = -80 }, { $0.shadows = 70 },
+        { $0.whites = 40 }, { $0.blacks = -40 }, { $0.temp = 40 }, { $0.tint = 30 },
+        { $0.vibrance = 60 }, { $0.saturation = -60 }, { $0.texture = 60 }, { $0.clarity = 60 }, { $0.dehaze = 50 },
+        { $0.curveRGB = [CurvePoint(0, 0.2), CurvePoint(0.5, 0.7), CurvePoint(1, 1)] },
+        { $0.hsl.sat = [80, 80, 80, 80, 80, 80, 80, 80]; $0.hsl.hue[3] = 60 },
+        { $0.grading.shadows.hue = 200; $0.grading.shadows.sat = 60; $0.grading.highlights.hue = 40; $0.grading.highlights.sat = 60 },
+        { $0.bw = true }, { $0.sharpenAmount = 120 }, { $0.nrLuminance = 60; $0.nrColor = 60 },
+        { $0.vignetteAmount = -60 }, { $0.grainAmount = 60 }, { $0.glowAmount = 80; $0.glowThreshold = 30 },
+        { $0.starAmount = 90; $0.starThreshold = 40 }, { $0.lensVignetting = 80 }, { $0.lensDistortion = 40 },
+        { $0.tVertical = 30 }, { $0.angle = 8 }, { $0.calibration.redHue = 60; $0.calibration.blueSat = 80 },
+    ]
+
     // MARK: - Sources
 
     /// Decoded, oriented source. `maxPixels` nil = full resolution.

@@ -148,6 +148,7 @@ final class AppState: ObservableObject {
     private func start() {
         guard !started else { return }
         started = true
+        engine.warmUp()                     // compile the GPU effects in the background, so the first edit is quick
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
         } else { needsLibraryChoice = true }

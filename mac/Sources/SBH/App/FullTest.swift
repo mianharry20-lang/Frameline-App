@@ -74,7 +74,9 @@ extension AppState {
 
     private func fullTestBody(_ log: FullTestLog) async {
         guard let lib = library else { log.check("library is open", false); return }
-        let ctx = CIContext(options: [.cacheIntermediates: false])
+        // draw with the app's own GPU context, as the Develop screen does, once the launch warm-up has finished
+        let ctx = Engine.shared.context
+        Engine.shared.warmUp(wait: true)
         let originalCount = lib.photos.count
         log.check("library has photos", originalCount >= 3, "\(originalCount) photos")
         let real = lib.photos.filter { FileManager.default.fileExists(atPath: lib.url(for: $0).path) }

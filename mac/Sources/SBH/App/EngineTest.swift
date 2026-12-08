@@ -34,6 +34,9 @@ enum EngineTest {
             src = sky.composited(over: suit.composited(over: skin.composited(over: ramp)))
             log.info("test photo: made-up scene")
         }
+        // the app warms the GPU effects up at launch; time the presets the way a photographer meets them
+        let tw = CFAbsoluteTimeGetCurrent(); e.warmUp(wait: true)
+        log.info(String(format: "launch warm-up (in the background in the app): %.0f ms", (CFAbsoluteTimeGetCurrent() - tw) * 1000))
         let base = pixels(e.output(src, DevelopSettings(), Engine.Options()))
 
         // ── every built-in preset changes the picture, quickly
