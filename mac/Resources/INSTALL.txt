@@ -8,8 +8,8 @@ Needs macOS 14 Sonoma or newer. Runs natively on Apple silicon (M1–M4) and Int
    Updating from "SBH - Shot by Haris"? Delete the old app from Applications. Your library,
    edits, presets and shortcuts stay as they are. If you use Edit with Claude, click
    File ▸ Connect to Claude… once more and restart Claude.
-3. Let macOS open it (one time only). Bildfang is free and not notarised by Apple (that needs
-   a paid Apple developer account), so macOS blocks files downloaded from the internet.
+3. Let macOS open it (one time only). Bildfang is not notarised by Apple (that needs a paid
+   Apple developer account), so macOS blocks files downloaded from the internet.
    Remove that block with one line:
      • Open Terminal (press ⌘ Space, type "Terminal", press Return).
      • Paste this line and press Return:
@@ -25,6 +25,10 @@ Needs macOS 14 Sonoma or newer. Runs natively on Apple silicon (M1–M4) and Int
        installed and signed in. The library is stored in My Drive/Bildfang
        (or your existing "SBH - Shot by Haris" folder), so it is backed up and syncs to your other Macs.
      • Or keep it in your Pictures folder, or any folder you choose.
+5. Free trial: everything works for 7 days, nothing is limited. The bar at the top shows the days
+   left. To buy, click "Buy now" (your Computer ID goes with the order). Your keys come by
+   email: copy the whole email, click "Enter keys", then "Paste keys from email".
+   Your photos and edits are kept when the trial ends.
 
 Using it
 - Library (G): import (⇧⌘I or drag photos in), rate 0–5, flag P/X/U, colour labels 6–9,

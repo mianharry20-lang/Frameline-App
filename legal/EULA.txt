@@ -1,7 +1,7 @@
 BILDFANG — END-USER LICENCE AGREEMENT
 =====================================
 
-By installing or using Frameline you agree to these terms.
+By installing or using Bildfang you agree to these terms.
 
 1. Licence. Haris ("the author") grants you a personal, non-exclusive, non-transferable licence to
    use Bildfang on the computer(s) your licence key was made for. You pay once; there is no

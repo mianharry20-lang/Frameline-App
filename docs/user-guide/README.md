@@ -1,6 +1,6 @@
 # Bildfang — User Guide
 
-> 📸 **Bildfang** Mac ke liye free photo editor hai. Isme photos rakho, AI se best shots chuno, edit karo aur export karo. Koi subscription nahi, koi monthly bill nahi.
+> 📸 **Bildfang** Mac aur Windows ke liye photo editor hai (7 din free trial, phir ek dafa payment). Isme photos rakho, AI se best shots chuno, edit karo aur export karo. Koi subscription nahi, koi monthly bill nahi.
 
 **Version:** 1.5  ·  **Zaroorat:** macOS 14 Sonoma ya naya  ·  Apple silicon (M1–M4) aur Intel dono Macs pe chalta hai
 
@@ -54,7 +54,7 @@
 
 ### Step 4 — Mac ka block hatana (sirf pehli dafa)
 
-Bildfang free hai aur Apple ke paid program se "notarize" nahi hui. Is liye Mac internet se aayi hui is app ko pehli dafa rokta hai. Ek line se ye rok hat jati hai:
+Bildfang Apple ke paid program se "notarize" nahi hui. Is liye Mac internet se aayi hui is app ko pehli dafa rokta hai. Ek line se ye rok hat jati hai:
 
 1. Keyboard pe **⌘ Command + Space** dabao.
 2. **Terminal** likho aur **Return (Enter)** dabao.
@@ -366,4 +366,4 @@ Claude app mein likh kar Bildfang ki photos edit karwao: *"Isay warm golden look
 
 ---
 
-*Bildfang · by Haris · Free for Mac*
+*Bildfang · by Haris · Mac + Windows*
