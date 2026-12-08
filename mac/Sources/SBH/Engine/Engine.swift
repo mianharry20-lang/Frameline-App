@@ -13,6 +13,9 @@ final class Engine {
 
     let device: MTLDevice?
     let context: CIContext
+    /// Thumbnails, analysis and export: the same GPU, but at low priority, so the Mac's own screen drawing
+    /// (WindowServer) always gets the GPU first, even while hundreds of photos are processed.
+    let background: CIContext
     let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
     let p3 = CGColorSpace(name: CGColorSpace.displayP3)!
     let linearSRGB = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
@@ -29,6 +32,8 @@ final class Engine {
         device = MTLCreateSystemDefaultDevice()
         let opts: [CIContextOption: Any] = [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: true, .name: "SBH"]
         if let d = device { context = CIContext(mtlDevice: d, options: opts) } else { context = CIContext(options: opts) }
+        var low = opts; low[.priorityRequestLow] = true; low[.name] = "SBH-background"
+        if let d = device { background = CIContext(mtlDevice: d, options: low) } else { background = CIContext(options: low) }
     }
 
     // MARK: - Warm-up
@@ -629,7 +634,7 @@ final class Engine {
         let long = max(src.extent.width, src.extent.height)
         let k = min(1, 1536 / long)
         let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
-        guard let cg = context.createCGImage(small, from: small.extent, format: .RGBA8, colorSpace: srgb) else { throw SBHError("Could not read the photo") }
+        guard let cg = background.createCGImage(small, from: small.extent, format: .RGBA8, colorSpace: srgb) else { throw SBHError("Could not read the photo") }
         var maskCI: CIImage?
         switch kind {
         case .subject:
@@ -652,7 +657,7 @@ final class Engine {
         }
         guard var m = maskCI else { throw SBHError("The mask could not be created") }
         m = m.transformed(by: CGAffineTransform(scaleX: CGFloat(cg.width) / m.extent.width, y: CGFloat(cg.height) / m.extent.height))
-        guard let out = context.createCGImage(m, from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height), format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()),
+        guard let out = background.createCGImage(m, from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height), format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()),
               let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw SBHError("Could not save the mask") }
         CGImageDestinationAddImage(dest, out, nil)
         guard CGImageDestinationFinalize(dest) else { throw SBHError("Could not save the mask") }
@@ -775,7 +780,7 @@ final class Engine {
         guard !r.isNull, r.width > 0 else { return (1, 1, 1) }
         let avg = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: r)])
         var px = [Float](repeating: 0, count: 4)
-        context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
+        background.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
         let v = (Double(px[0]), Double(px[1]), Double(px[2]))
         lock.lock(); if averageCache.count > 500 { averageCache.removeAll() }; averageCache[key] = v; lock.unlock()
         return v
@@ -830,7 +835,7 @@ final class Engine {
         func hist(_ i: CIImage) -> [Float] {
             let h = i.applyingFilter("CIAreaHistogram", parameters: [kCIInputExtentKey: CIVector(cgRect: i.extent), "inputCount": 256, "inputScale": 1])
             var px = [Float](repeating: 0, count: 256 * 4)
-            context.render(h, toBitmap: &px, rowBytes: 256 * 16, bounds: CGRect(x: 0, y: 0, width: 256, height: 1), format: .RGBAf, colorSpace: nil)
+            background.render(h, toBitmap: &px, rowBytes: 256 * 16, bounds: CGRect(x: 0, y: 0, width: 256, height: 1), format: .RGBAf, colorSpace: nil)
             return px
         }
         let rgb = hist(small)
@@ -911,7 +916,7 @@ final class Engine {
         guard !r.isNull, r.width > 0 else { return (0, 0, 0) }
         let avg = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: r)])
         var px = [Float](repeating: 0, count: 4)
-        context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
+        background.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
         return (Double(px[0]), Double(px[1]), Double(px[2]))
     }
 
@@ -955,7 +960,7 @@ final class Engine {
         var out = p.edited ? output(src, p.settings, o) : output(src, p.settings.beforeVersion, o)
         let k = Double(size) / Double(max(out.extent.width, out.extent.height))
         if k < 1 { out = out.transformed(by: CGAffineTransform(scaleX: k, y: k)) }
-        guard let cg = context.createCGImage(out, from: out.extent.integral, format: .RGBA8, colorSpace: srgb) else { return nil }
+        guard let cg = background.createCGImage(out, from: out.extent.integral, format: .RGBA8, colorSpace: srgb) else { return nil }
         let rep = NSBitmapImageRep(cgImage: cg)
         if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? data.write(to: cacheURL) }
         let ns = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
@@ -1131,14 +1136,14 @@ final class Engine {
         if x.format == .heicHDR {
             // 10-bit HEIC in HDR (Rec. 2100 PQ): highlights stay brighter than white on HDR screens.
             guard let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) else { throw SBHError("HDR is not available on this Mac") }
-            let data = try context.heif10Representation(of: img, colorSpace: pq,
+            let data = try background.heif10Representation(of: img, colorSpace: pq,
                                                          options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): x.quality / 100])
             try data.write(to: dest, options: .atomic)
             return
         }
         let space = x.space == .p3 ? p3 : srgb
         let fmt: CIFormat = x.format == .tiff ? .RGBA16 : .RGBA8
-        guard let cg = context.createCGImage(img, from: ext, format: fmt, colorSpace: space) else { throw SBHError("Rendering failed for \(p.name)") }
+        guard let cg = background.createCGImage(img, from: ext, format: fmt, colorSpace: space) else { throw SBHError("Rendering failed for \(p.name)") }
         let type: UTType
         switch x.format {
         case .jpeg: type = .jpeg

@@ -42,7 +42,7 @@ extension Engine {
         let long = max(src.extent.width, src.extent.height)
         let k = min(1, 1536 / long)
         let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
-        guard let cg = context.createCGImage(small, from: small.extent, format: .RGBA8, colorSpace: srgb) else { throw SBHError("Could not read the photo") }
+        guard let cg = background.createCGImage(small, from: small.extent, format: .RGBA8, colorSpace: srgb) else { throw SBHError("Could not read the photo") }
         let w = cg.width, h = cg.height
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
         rgba.withUnsafeMutableBytes { buf in

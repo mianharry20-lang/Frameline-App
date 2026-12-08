@@ -158,7 +158,7 @@ enum Album {
 
     static func writeJPEG(_ img: CIImage, to url: URL, dpi: Int) throws {
         let e = Engine.shared
-        guard let cg = e.context.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!),
+        guard let cg = e.background.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!),
               let dst = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw SBHError("Could not render the spread") }
         let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.95, kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
         CGImageDestinationAddImage(dst, cg, props as CFDictionary)

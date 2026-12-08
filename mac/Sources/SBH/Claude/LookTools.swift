@@ -63,7 +63,7 @@ extension AppState {
             let jpeg: Data? = await Task.detached(priority: .userInitiated) {
                 let k = min(1, size / max(img.extent.width, img.extent.height))
                 let s = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
-                return Engine.shared.context.jpegRepresentation(of: s, colorSpace: Engine.shared.srgb, options: [:])
+                return Engine.shared.background.jpegRepresentation(of: s, colorSpace: Engine.shared.srgb, options: [:])
             }.value
             guard let jpeg else { return toolFail("Could not render \(path).") }
             return ([["type": "image", "data": jpeg.base64EncodedString(), "mimeType": "image/jpeg"],

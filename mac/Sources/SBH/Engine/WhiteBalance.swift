@@ -48,7 +48,7 @@ extension Engine {
         let w = Int(small.extent.width), h = Int(small.extent.height)
         guard w > 4, h > 4 else { return nil }
         var px = [Float](repeating: 0, count: w * h * 4)
-        context.render(small, toBitmap: &px, rowBytes: w * 16, bounds: small.extent, format: .RGBAf, colorSpace: linearSRGB)
+        background.render(small, toBitmap: &px, rowBytes: w * 16, bounds: small.extent, format: .RGBAf, colorSpace: linearSRGB)
         var sum = (0.0, 0.0, 0.0), n = 0.0
         var bright: [(Double, Double, Double, Double)] = []
         for i in 0..<(w * h) {

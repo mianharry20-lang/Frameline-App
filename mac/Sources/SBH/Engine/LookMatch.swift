@@ -26,7 +26,7 @@ extension Engine {
         let w = Int(small.extent.width), h = Int(small.extent.height)
         guard w > 8, h > 8 else { return LookProfile() }
         var px = [UInt8](repeating: 0, count: w * h * 4)
-        context.render(small, toBitmap: &px, rowBytes: w * 4,
+        background.render(small, toBitmap: &px, rowBytes: w * 4,
                        bounds: CGRect(x: small.extent.minX, y: small.extent.minY, width: CGFloat(w), height: CGFloat(h)),
                        format: .RGBA8, colorSpace: srgb)
         var hist = [Int](repeating: 0, count: 256)

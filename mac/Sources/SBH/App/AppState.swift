@@ -892,7 +892,7 @@ final class AppState: ObservableObject {
                 let (id, url, raw) = job
                 var faces: [FaceRef] = []
                 if let src = Engine.shared.source(url: url, isRaw: raw, maxPixels: 1024, settings: DevelopSettings()),
-                   let cg = Engine.shared.context.createCGImage(src, from: src.extent, format: .RGBA8, colorSpace: Engine.shared.srgb) {
+                   let cg = Engine.shared.background.createCGImage(src, from: src.extent, format: .RGBA8, colorSpace: Engine.shared.srgb) {
                     faces = FaceID.shared.faces(in: cg)
                 }
                 found.append((id, faces))

@@ -22,15 +22,24 @@ extension AppState {
         let results = CullResults()
         let total = jobs.count
         let strict = options.strictness
-        Task.detached(priority: .userInitiated) { [weak self] in
-            DispatchQueue.concurrentPerform(iterations: total) { i in
-                if job.cancelled { return }
-                if let r = Culler.analyze(url: jobs[i].url, date: jobs[i].date) { results.set(i, r) }
-                let d = job.tick()
-                if d % 3 == 0 || d == total {
-                    Task { @MainActor [weak self] in
-                        if self?.cullJob === job { self?.cullProgress = CullProgress(done: d, total: total, stage: "Looking at photos") }
+        // A few photos at a time, at utility priority: the Mac stays responsive (a MacBook Air has no fan,
+        // and Vision + RAW decoding on every core at once can starve the Mac's own screen drawing).
+        let workers = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        Task.detached(priority: .utility) { [weak self] in
+            DispatchQueue.concurrentPerform(iterations: workers) { w in
+                var i = w
+                while i < total {
+                    if job.cancelled { return }
+                    autoreleasepool {
+                        if let r = Culler.analyze(url: jobs[i].url, date: jobs[i].date) { results.set(i, r) }
                     }
+                    let d = job.tick()
+                    if d % 3 == 0 || d == total {
+                        Task { @MainActor [weak self] in
+                            if self?.cullJob === job { self?.cullProgress = CullProgress(done: d, total: total, stage: "Looking at photos") }
+                        }
+                    }
+                    i += workers
                 }
             }
             let all = results.all

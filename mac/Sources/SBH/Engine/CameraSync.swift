@@ -110,7 +110,7 @@ extension Engine {
         let w = Int(r.width), h = Int(r.height)
         guard w > 0, h > 0 else { return [] }
         var px = [Float](repeating: 0, count: w * h * 4)
-        context.render(s, toBitmap: &px, rowBytes: w * 16, bounds: r, format: .RGBAf, colorSpace: linearSRGB)
+        background.render(s, toBitmap: &px, rowBytes: w * 16, bounds: r, format: .RGBAf, colorSpace: linearSRGB)
         return px
     }
 }
