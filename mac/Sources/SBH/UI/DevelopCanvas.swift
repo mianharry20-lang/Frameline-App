@@ -13,6 +13,8 @@ struct MetalImageView: NSViewRepresentable {
     var clipping: Bool
     var hdr = false            // draw brighter-than-white highlights (HDR screens)
     var splitX: CGFloat = 0    // split before/after: x of the divider in view points (fixed to the frame, not the photo)
+    var preview = false        // a smaller stand-in for the full-size photo: always scale it smoothly
+    var peep = false           // the user chose a zoom level (not Fit)
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -38,7 +40,7 @@ struct MetalImageView: NSViewRepresentable {
             v.colorspace = CGColorSpace(name: hdr ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)
             (v.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = hdr
         }
-        c.image = image; c.before = before; c.split = split; c.rect = imageRect; c.clipping = clipping; c.splitX = splitX
+        c.image = image; c.before = before; c.preview = preview; c.peep = peep; c.split = split; c.rect = imageRect; c.clipping = clipping; c.splitX = splitX
         v.setNeedsDisplay(v.bounds)
     }
 
@@ -46,6 +48,8 @@ struct MetalImageView: NSViewRepresentable {
         var image: CIImage?
         var before: CIImage?
         var split = false
+        var preview = false
+        var peep = false
         var rect = CGRect.zero
         var clipping = false
         var splitX: CGFloat = 0
@@ -82,7 +86,8 @@ struct MetalImageView: NSViewRepresentable {
                 let t = CGAffineTransform(translationX: -e.minX, y: -e.minY)
                     .concatenating(CGAffineTransform(scaleX: r.width / e.width, y: r.height / e.height))
                     .concatenating(CGAffineTransform(translationX: r.minX, y: r.minY))
-                let sampled = (r.width / e.width) > 1.5 ? img.samplingNearest() : img.samplingLinear()
+                // real pixels only when the user zoomed past 150 % on purpose; Fit and stand-in previews are always smooth
+                let sampled = (peep && !preview && (r.width / e.width) > 1.5) ? img.samplingNearest() : img.samplingLinear()
                 return sampled.transformed(by: t)
             }
             if var img = image {
@@ -145,7 +150,7 @@ struct DevelopCanvas: View {
                 MetalImageView(image: state.displayImage, before: (state.before || state.split) ? state.beforeImage : nil,
                                split: state.split, imageRect: rect, clipping: state.clipping,
                                hdr: state.settings.effective.hdr && AppState.screenHasHDR,
-                               splitX: geo.size.width * state.splitPos)
+                               splitX: geo.size.width * state.splitPos, preview: state.displayIsPreview, peep: state.zoom != nil)
                 overlay(rect: rect)
                     .allowsHitTesting(false)
                 Color.clear.contentShape(Rectangle())

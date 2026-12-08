@@ -210,8 +210,10 @@ extension Engine {
         }
         // brightness noise: edge-aware smoothing, more passes for stronger settings
         let level = 0.01 + 0.06 * k
-        out = out.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": level, "inputSharpness": 0.9 - 0.4 * k])
-        if k > 0.5 && pixel > 0.6 { out = out.applyingFilter("CIMedianFilter").cropped(to: ext) }
+        // lower edge sharpening: a high value re-sharpens single bright noise grains into white specks
+        out = out.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": level, "inputSharpness": 0.55 - 0.35 * k])
+        // a 3x3 median removes the lone bright/dark specks (hot pixels, high-ISO grain) that survive the above
+        if k > 0.2 && pixel > 0.4 { out = out.clampedToExtent().applyingFilter("CIMedianFilter").cropped(to: ext) }
         return out.cropped(to: ext)
     }
 }

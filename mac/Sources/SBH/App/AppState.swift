@@ -71,6 +71,9 @@ final class AppState: ObservableObject {
     @Published var spotSize: Double = 0.02
     @Published var spotHeal = true
     @Published var displayImage: CIImage?
+    /// True while a smaller preview stands in for the full-size picture (zoomed in, full size still rendering):
+    /// the canvas then scales it smoothly instead of showing pixel blocks.
+    @Published var displayIsPreview = false
     @Published var beforeImage: CIImage?
     @Published var histogram = Engine.Histogram()
     @Published var previewSettings: DevelopSettings? = nil { didSet { scheduleRender() } }
@@ -417,7 +420,15 @@ final class AppState: ObservableObject {
         guard let p = active, let px = proxy else { return 1 }
         return Double(max(px.extent.width, px.extent.height)) / Double(max(p.width, p.height, 1))
     }
-    var workingImage: CIImage? { (zoom ?? 0) >= 0.5 ? (full ?? proxy) : proxy }
+    var workingImage: CIImage? { needsFull ? (full ?? proxy) : proxy }
+    /// Full-size pixels are needed when zoomed in, or when a tight crop leaves the quick preview too small
+    /// to fill the screen sharply (it would otherwise be enlarged into blocks).
+    var needsFull: Bool {
+        if (zoom ?? 0) >= 0.5 { return true }
+        guard let px = proxy, let a = active, max(a.width, a.height) > Int(max(px.extent.width, px.extent.height)) + 8 else { return false }
+        let g = Geometry(settings, width: Double(px.extent.width), height: Double(px.extent.height), cropMode: tool == .crop)
+        return max(g.outSize.width, g.outSize.height) < 1800
+    }
     var outputSize: CGSize {
         guard let src = workingImage else { return CGSize(width: 3, height: 2) }
         return Geometry(settings, width: Double(src.extent.width), height: Double(src.extent.height), cropMode: tool == .crop).outSize
@@ -434,7 +445,7 @@ final class AppState: ObservableObject {
     }
     func render() {
         guard module == .develop, let lib = library, let p = active else { return }
-        if (zoom ?? 0) >= 0.5 && full == nil { loadFull() }
+        if needsFull && full == nil { loadFull() }
         guard let src = workingImage else { if proxy == nil { loadSource() }; return }
         var o = Engine.Options()
         o.cropMode = tool == .crop
@@ -451,6 +462,7 @@ final class AppState: ObservableObject {
             // full-size picture in the background, at low GPU priority, then swap it in.
             var po = o; po.fullScale = fullScaleOfProxy
             displayImage = engine.output(px, s, po)
+            displayIsPreview = true
             let gen = fullBakeGen, hdr = o.hdr
             loading = true
             Task.detached(priority: .userInitiated) { [weak self] in
@@ -464,11 +476,13 @@ final class AppState: ObservableObject {
                 await MainActor.run { [weak self] in
                     guard let self, self.fullBakeGen == gen else { return }
                     self.loading = false
-                    if let baked { self.displayImage = baked }
+                    if let baked { self.displayImage = baked; self.displayIsPreview = false }
                 }
             }
         } else {
             displayImage = out
+            // zoomed in but the full-size file is still loading: this is the smaller preview
+            displayIsPreview = needsFull && src !== full
         }
         if before || split {
             var b = o; b.before = true; b.showMask = nil
