@@ -973,6 +973,121 @@ final class Engine {
         var copyright = "Shot by Haris"
         var keepMetadata = false   // privacy: client photos leave without camera/GPS data unless asked
         var outputSharpen = 0           // 0 none, 1 screen, 2 print
+        var watermarkPos = 0            // 0 bottom right, 1 bottom left, 2 bottom centre, 3 top right, 4 top left, 5 centre
+        var logoPath = ""               // PNG logo ("" = none)
+        var logoSize: Double = 12       // width, % of the long edge
+        var social = 0                  // 0 original, 1 4:5, 2 9:16, 3 1:1, 4 1.91:1
+        var socialFit = 0               // 0 fill (crop), 1 whole photo + blurred border, 2 whole photo + white border
+
+        static let socialSizes: [(id: Int, title: String, w: Double, h: Double)] = [
+            (0, "Original shape", 0, 0), (1, "Instagram portrait 4:5 (1080×1350)", 1080, 1350), (2, "Story / Reel 9:16 (1080×1920)", 1080, 1920),
+            (3, "Square 1:1 (1080×1080)", 1080, 1080), (4, "Landscape 1.91:1 (1080×566)", 1080, 566),
+        ]
+        static let socialFits = ["Fill (crop the edges)", "Whole photo, blurred border", "Whole photo, white border"]
+        static let positions = ["Bottom right", "Bottom left", "Bottom centre", "Top right", "Top left", "Centre"]
+
+        init() {}
+        // settings saved by older versions lack the newer keys
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            let o = ExportOptions()
+            format = try c.decodeIfPresent(Format.self, forKey: .format) ?? o.format
+            quality = try c.decodeIfPresent(Double.self, forKey: .quality) ?? o.quality
+            resize = try c.decodeIfPresent(Bool.self, forKey: .resize) ?? o.resize
+            longEdge = try c.decodeIfPresent(Double.self, forKey: .longEdge) ?? o.longEdge
+            space = try c.decodeIfPresent(Space.self, forKey: .space) ?? o.space
+            naming = try c.decodeIfPresent(Int.self, forKey: .naming) ?? o.naming
+            custom = try c.decodeIfPresent(String.self, forKey: .custom) ?? o.custom
+            watermark = try c.decodeIfPresent(Bool.self, forKey: .watermark) ?? o.watermark
+            watermarkText = try c.decodeIfPresent(String.self, forKey: .watermarkText) ?? o.watermarkText
+            watermarkSize = try c.decodeIfPresent(Double.self, forKey: .watermarkSize) ?? o.watermarkSize
+            watermarkOpacity = try c.decodeIfPresent(Double.self, forKey: .watermarkOpacity) ?? o.watermarkOpacity
+            copyright = try c.decodeIfPresent(String.self, forKey: .copyright) ?? o.copyright
+            keepMetadata = try c.decodeIfPresent(Bool.self, forKey: .keepMetadata) ?? o.keepMetadata
+            outputSharpen = try c.decodeIfPresent(Int.self, forKey: .outputSharpen) ?? o.outputSharpen
+            watermarkPos = try c.decodeIfPresent(Int.self, forKey: .watermarkPos) ?? o.watermarkPos
+            logoPath = try c.decodeIfPresent(String.self, forKey: .logoPath) ?? o.logoPath
+            logoSize = try c.decodeIfPresent(Double.self, forKey: .logoSize) ?? o.logoSize
+            social = try c.decodeIfPresent(Int.self, forKey: .social) ?? o.social
+            socialFit = try c.decodeIfPresent(Int.self, forKey: .socialFit) ?? o.socialFit
+        }
+
+        /// Bottom-left origin of a w×h mark at `pos` in a W×H picture, margin m.
+        static func place(_ pos: Int, W: Double, H: Double, w: Double, h: Double, m: Double) -> CGPoint {
+            switch pos {
+            case 1: return CGPoint(x: m, y: m)
+            case 2: return CGPoint(x: (W - w) / 2, y: m)
+            case 3: return CGPoint(x: W - w - m, y: H - h - m)
+            case 4: return CGPoint(x: m, y: H - h - m)
+            case 5: return CGPoint(x: (W - w) / 2, y: (H - h) / 2)
+            default: return CGPoint(x: W - w - m, y: m)
+            }
+        }
+    }
+
+    /// Logo and / or text (logo above the text) at the chosen position; image origin at 0,0.
+    func watermark(_ img: CIImage, _ x: ExportOptions) -> CIImage {
+        let ext = img.extent
+        let W = Double(ext.width), H = Double(ext.height), longEdge = max(W, H)
+        let a = x.watermarkOpacity / 100
+        let fs = max(10, longEdge * x.watermarkSize / 100)
+        var text: CIImage?
+        let words = x.watermarkText.trimmingCharacters(in: .whitespaces)
+        if !words.isEmpty, let t = CIFilter(name: "CITextImageGenerator", parameters: ["inputText": words, "inputFontName": "HelveticaNeue-Medium", "inputFontSize": fs, "inputScaleFactor": 1.0])?.outputImage {
+            text = t.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: a),
+                "inputBiasVector": CIVector(x: a, y: a, z: a, w: 0),
+            ])
+        }
+        var logo: CIImage?
+        if !x.logoPath.isEmpty, let l = CIImage(contentsOf: URL(fileURLWithPath: x.logoPath)), l.extent.width > 0 {
+            let k = longEdge * x.logoSize / 100 / Double(l.extent.width)
+            logo = l.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k, "inputAspectRatio": 1.0])
+                .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: a)])
+        }
+        guard text != nil || logo != nil else { return img }
+        let tw = Double(text?.extent.width ?? 0), th = Double(text?.extent.height ?? 0)
+        let lw = Double(logo?.extent.width ?? 0), lh = Double(logo?.extent.height ?? 0)
+        let gap = text != nil && logo != nil ? fs * 0.3 : 0
+        let bw = max(tw, lw), bh = th + gap + lh, m = max(fs, longEdge * 0.02) * 0.8
+        let o = ExportOptions.place(x.watermarkPos, W: W, H: H, w: bw, h: bh, m: m)
+        let cx = Double(o.x) + bw / 2
+        var out = img
+        if let t = text {
+            out = t.transformed(by: CGAffineTransform(translationX: cx - tw / 2 - t.extent.minX, y: Double(o.y) - t.extent.minY))
+                .applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: out])
+        }
+        if let l = logo {
+            out = l.transformed(by: CGAffineTransform(translationX: cx - lw / 2 - l.extent.minX, y: Double(o.y) + th + gap - l.extent.minY))
+                .applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: out])
+        }
+        return out.cropped(to: ext)
+    }
+
+    /// The photo framed for a social-media size (see ExportOptions.socialSizes); origin at 0,0.
+    func socialFrame(_ src: CIImage, size id: Int, fit: Int) -> CIImage {
+        guard let s = ExportOptions.socialSizes.first(where: { $0.id == id }), s.w > 0 else { return src }
+        let img = src.transformed(by: CGAffineTransform(translationX: -src.extent.minX, y: -src.extent.minY))
+        let W = s.w, H = s.h, iw = Double(img.extent.width), ih = Double(img.extent.height)
+        let frame = CGRect(x: 0, y: 0, width: W, height: H)
+        func scaled(_ k: Double) -> CIImage {
+            img.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k, "inputAspectRatio": 1.0])
+        }
+        func centred(_ i: CIImage) -> CIImage {
+            i.transformed(by: CGAffineTransform(translationX: (W - Double(i.extent.width)) / 2 - Double(i.extent.minX), y: (H - Double(i.extent.height)) / 2 - Double(i.extent.minY)))
+        }
+        let fill = centred(scaled(max(W / iw, H / ih)))
+        if fit == 0 { return fill.cropped(to: frame) }
+        let bg: CIImage
+        if fit == 1 {
+            bg = fill.clampedToExtent().applyingGaussianBlur(sigma: 40)
+                .applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.55, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0.55, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: 0.55, w: 0)])
+                .cropped(to: frame)
+        } else {
+            bg = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: frame)
+        }
+        return centred(scaled(min(W / iw, H / ih))).composited(over: bg).cropped(to: frame)
     }
 
     func export(_ p: Photo, sourceURL: URL, maskDir: URL, to dest: URL, options x: ExportOptions) throws {
@@ -980,30 +1095,20 @@ final class Engine {
         var o = Options(); o.maskDir = maskDir; o.fullScale = 1
         o.hdr = x.format == .heicHDR
         var img = output(src, p.settings, o)
-        if x.resize {
+        if x.social > 0 {
+            img = socialFrame(img, size: x.social, fit: x.socialFit)
+        } else if x.resize {
             let k = x.longEdge / Double(max(img.extent.width, img.extent.height))
             if k < 1 { img = img.applyingFilter("CILanczosScaleTransform", parameters: ["inputScale": k, "inputAspectRatio": 1.0]) }
         }
         if x.outputSharpen > 0 {
-            img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": x.outputSharpen == 1 ? 0.8 : 1.6, "inputIntensity": 0.35])
+            let keep = img.extent
+            img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": x.outputSharpen == 1 ? 0.8 : 1.6, "inputIntensity": 0.35]).cropped(to: keep)
         }
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
         let ext = img.extent.integral
         img = img.cropped(to: ext)
-        if x.watermark, !x.watermarkText.isEmpty {
-            let fs = max(10, Double(max(ext.width, ext.height)) * x.watermarkSize / 100)
-            if let t = CIFilter(name: "CITextImageGenerator", parameters: ["inputText": x.watermarkText, "inputFontName": "HelveticaNeue-Medium", "inputFontSize": fs, "inputScaleFactor": 1.0])?.outputImage {
-                let a = x.watermarkOpacity / 100
-                let white = t.applyingFilter("CIColorMatrix", parameters: [
-                    "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
-                    "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: a),
-                    "inputBiasVector": CIVector(x: a, y: a, z: a, w: 0),
-                ])
-                let m = fs * 0.8
-                let placed = white.transformed(by: CGAffineTransform(translationX: ext.width - t.extent.width - m - t.extent.minX, y: m - t.extent.minY))
-                img = placed.applyingFilter("CISourceOverCompositing", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: ext)
-            }
-        }
+        if x.watermark { img = watermark(img, x).cropped(to: ext) }
         if x.format == .heicHDR {
             // 10-bit HEIC in HDR (Rec. 2100 PQ): highlights stay brighter than white on HDR screens.
             guard let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) else { throw SBHError("HDR is not available on this Mac") }

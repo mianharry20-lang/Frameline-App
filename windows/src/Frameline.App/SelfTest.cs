@@ -123,6 +123,21 @@ public static class SelfTest
             check("three JPEGs exported", files.Length == 3, string.Join(", ", files.Select(Path.GetFileName)));
             check("exported files contain no EXIF / GPS", files.All(f => !HasExif(f)));
 
+            // Instagram story size with a logo watermark
+            var logo = Path.Combine(root, "logo.png");
+            using (var lb = new SkiaSharp.SKBitmap(200, 100)) { lb.Erase(new SkiaSharp.SKColor(255, 0, 0, 255)); using var d = lb.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100); File.WriteAllBytes(logo, d.ToArray()); }
+            var igDir = Path.Combine(root, "insta"); Directory.CreateDirectory(igDir);
+            bool ig = false;
+            ExportDialog.Run(new List<string> { S.Library.Photos[0].id }, igDir, new ExportOptions { Social = 2, SocialFit = 1, Watermark = true, LogoPath = logo, LogoSize = 20, WatermarkOpacity = 100, WatermarkPos = 4 }, (a, b) => ig = true);
+            check("Instagram story export finishes", await until(() => ig, 60));
+            var igFile = Directory.GetFiles(igDir, "*.jpg").FirstOrDefault();
+            using (var got = igFile == null ? null : SkiaSharp.SKBitmap.Decode(igFile))
+            {
+                check("story export is 1080×1920", got != null && got.Width == 1080 && got.Height == 1920, got == null ? "none" : $"{got.Width}×{got.Height}");
+                var c = got?.GetPixel(40 + 108, 40 + 54) ?? default;
+                check("logo is drawn at the top left", c.Red > 200 && c.Green < 60 && c.Blue < 60, $"{c}");
+            }
+
             // safety: tampered catalog paths are refused, deleting never touches files outside the library
             check("rejects ../ paths", !Library.IsSafeRelativePath("../decoy.txt") && !Library.IsSafeRelativePath("2026/../../decoy.txt") && !Library.IsSafeRelativePath("C:/Windows/x") && !Library.IsSafeRelativePath("a\\..\\b"));
             check("rejects mask names with paths", !Eng.IsSafeFileName("..\\..\\x.png") && !Eng.IsSafeFileName("C:x.png"));

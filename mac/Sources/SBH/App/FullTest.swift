@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import CoreImage
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Build-machine end-to-end test (launch argument -SBHFullTest YES). Drives every feature the way a click
 /// would, through AppState, checks that each one did what it says, and times how fast the app answers.
@@ -457,6 +458,31 @@ extension AppState {
                     log.check("export \(f.rawValue) makes a readable file at the right size", ok, "\(w)×\(h), original \(sw)×\(sh)")
                 } catch { log.check("export \(f.rawValue)", false, error.localizedDescription) }
             }
+        }
+
+        // ───────── Instagram story size with a logo watermark
+        if let p = lib.photo(a.id) {
+            let logoURL = outDir.appendingPathComponent("logo.png")
+            if let ctx = CGContext(data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 800, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+                if let cg = ctx.makeImage(), let d = CGImageDestinationCreateWithURL(logoURL as CFURL, UTType.png.identifier as CFString, 1, nil) {
+                    CGImageDestinationAddImage(d, cg, nil); CGImageDestinationFinalize(d)
+                }
+            }
+            var o = Engine.ExportOptions(); o.social = 2; o.socialFit = 1; o.watermark = true; o.watermarkText = ""
+            o.logoPath = logoURL.path; o.logoSize = 20; o.watermarkOpacity = 100; o.watermarkPos = 4; o.outputSharpen = 1
+            let dest = outDir.appendingPathComponent("story.jpg")
+            do {
+                try Engine.shared.export(p, sourceURL: lib.url(for: p), maskDir: lib.masksDir, to: dest, options: o)
+                let cg = CGImageSourceCreateWithURL(dest as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+                log.check("story export is 1080×1920", cg?.width == 1080 && cg?.height == 1920, "\(cg?.width ?? 0)×\(cg?.height ?? 0)")
+                var px = [UInt8](repeating: 0, count: 4)
+                if let cg, let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                    // pixel (148, 94) from the top left: inside the logo
+                    c.draw(cg, in: CGRect(x: -148, y: -(1920 - 1 - 94), width: 1080, height: 1920))
+                }
+                log.check("logo is drawn at the top left", px[0] > 200 && px[1] < 60 && px[2] < 60, "\(px)")
+            } catch { log.check("story export", false, error.localizedDescription) }
         }
 
         // ───────── Thumbnails

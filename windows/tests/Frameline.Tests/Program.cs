@@ -356,6 +356,20 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("the earliest start found wins", T(5).DaysLeft == 2);
 }
 
+// ── social sizes ──
+{
+    var land = Ramp(3000, 2000, (0.1f, 0.2f, 0.3f), (0.9f, 0.8f, 0.7f));
+    var sizes = new[] { (1, 1080, 1350), (2, 1080, 1920), (3, 1080, 1080), (4, 1080, 566) };
+    bool allOk = true;
+    foreach (var (id, w, h) in sizes) foreach (var fit in new[] { 0, 1, 2 }) { var f = Social.Frame(land, id, fit); allOk &= f.W == w && f.H == h; }
+    Check("Instagram sizes come out at exactly 1080×1350, 1080×1920, 1080×1080, 1080×566", allOk);
+    var white = Social.Frame(land, 1, 2);
+    var top = white.Average(0, 0, 1080, 40);
+    Check("whole photo with white border: border is white, photo in the middle", top.r > 0.95 && top.g > 0.95 && Math.Abs(white.Average(500, 640, 580, 710).r - land.Average(1460, 960, 1540, 1040).r) < 0.05);
+    var blur = Social.Frame(land, 2, 1);
+    Check("blurred border is darker than the photo", blur.Average(0, 0, 1080, 100).g < land.Average(0, 0, 3000, 2000).g);
+}
+
 // ── on-device AI (ONNX models in the Models folder) ──
 {
     var ai = Frameline.Vision.VisionAi.TryLoad();

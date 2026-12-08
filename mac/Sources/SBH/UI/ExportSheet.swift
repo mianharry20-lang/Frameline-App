@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct ExportSheet: View {
     @EnvironmentObject var state: AppState
@@ -50,6 +51,14 @@ struct ExportSheet: View {
                             ForEach([1080.0, 1600, 2048, 2560, 3000, 4096, 6000], id: \.self) { Text("\(Int($0)) px").tag($0) }
                         }
                     }
+                    Picker("Social size", selection: $opts.social) {
+                        ForEach(Engine.ExportOptions.socialSizes, id: \.id) { Text($0.title).tag($0.id) }
+                    }
+                    if opts.social > 0 {
+                        Picker("Fit", selection: $opts.socialFit) {
+                            ForEach(Engine.ExportOptions.socialFits.indices, id: \.self) { Text(Engine.ExportOptions.socialFits[$0]).tag($0) }
+                        }
+                    }
                     Picker("Output sharpening", selection: $opts.outputSharpen) { Text("None").tag(0); Text("Screen").tag(1); Text("Print").tag(2) }
                 }
                 Section("Metadata & watermark") {
@@ -60,6 +69,19 @@ struct ExportSheet: View {
                         TextField("Watermark text", text: $opts.watermarkText)
                         HStack { Text("Size"); Slider(value: $opts.watermarkSize, in: 1...10); Text(String(format: "%.1f %%", opts.watermarkSize)).frame(width: 48) }
                         HStack { Text("Opacity"); Slider(value: $opts.watermarkOpacity, in: 10...100); Text("\(Int(opts.watermarkOpacity)) %").frame(width: 48) }
+                        Picker("Position", selection: $opts.watermarkPos) {
+                            ForEach(Engine.ExportOptions.positions.indices, id: \.self) { Text(Engine.ExportOptions.positions[$0]).tag($0) }
+                        }
+                        HStack {
+                            Text(opts.logoPath.isEmpty ? "No logo" : (opts.logoPath as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
+                                .foregroundStyle(opts.logoPath.isEmpty ? .secondary : .primary)
+                            Spacer()
+                            if !opts.logoPath.isEmpty { Button("Remove") { opts.logoPath = "" } }
+                            Button("Logo (PNG)…") { chooseLogo() }
+                        }
+                        if !opts.logoPath.isEmpty {
+                            HStack { Text("Logo size"); Slider(value: $opts.logoSize, in: 4...40); Text("\(Int(opts.logoSize)) %").frame(width: 48) }
+                        }
                     }
                 }
             }
@@ -93,6 +115,13 @@ struct ExportSheet: View {
         p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
         p.prompt = "Export Here"
         if p.runModal() == .OK, let u = p.url { folder = u; UserDefaults.standard.set(u.path, forKey: "exportFolder") }
+    }
+
+    func chooseLogo() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.png, .jpeg]
+        p.message = "Choose your logo (a PNG with a transparent background looks best)"
+        if p.runModal() == .OK, let u = p.url { opts.logoPath = u.path }
     }
 
     func run() {
