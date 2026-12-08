@@ -12,6 +12,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Bildfang"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
+# face model for grouping people (SFace, Apache-2.0): compiled for Core ML
+xcrun coremlcompiler compile Resources/SFace.mlpackage "$APP/Contents/Resources/"
+test -d "$APP/Contents/Resources/SFace.mlmodelc"
+cp ../windows/models/LICENSES.txt "$APP/Contents/Resources/MODEL-LICENSES.txt"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 ICONSET=dist/AppIcon.iconset
 mkdir -p "$ICONSET"

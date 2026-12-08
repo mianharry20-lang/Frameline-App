@@ -6,8 +6,10 @@ licence; none of them restricts selling Bildfang. Full licence texts are at the 
 
 MAC VERSION
 -----------
-Built only on Apple's system frameworks (SwiftUI, AppKit, Core Image, Vision, CryptoKit).
-No third-party code is included.
+Built only on Apple's system frameworks (SwiftUI, AppKit, Core Image, Vision, Core ML, CryptoKit).
+No third-party code is included. One AI model is included for grouping people by face:
+SFace face recognition       Apache-2.0     https://github.com/opencv/opencv_zoo (Yaoyao Zhong et al.)
+  (converted to Core ML format; weights unchanged; licence text in MODEL-LICENSES.txt)
 
 WINDOWS VERSION
 ---------------

@@ -485,6 +485,11 @@ extension AppState {
             } catch { log.check("story export", false, error.localizedDescription) }
         }
 
+        // ───────── People: face model and grouping
+        let fc = FaceID.shared.selfCheck()
+        log.check("face model (Core ML) gives the same prints as the original", fc > 0.98, String(format: "%.4f", fc))
+        log.check("face prints survive saving (encode / decode)", FaceGroups.cos(FaceGroups.decode(FaceGroups.encode([0.6, -0.8, 0, 0])), [0.6, -0.8, 0, 0]) > 0.999)
+
         // ───────── Multi-camera sync
         log.check("camera clock offsets are read", CameraSync.parse("+1:02:03") == 3723 && CameraSync.parse("-0:00:30") == -30 && CameraSync.parse("90") == 90 && CameraSync.parse("-5m") == -300 && CameraSync.parse("abc") == nil)
         do {

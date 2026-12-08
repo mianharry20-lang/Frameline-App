@@ -91,11 +91,29 @@ public sealed class Photo
     public DevelopSettings settings { get; set; } = new();
     public List<Snapshot> snapshots { get; set; } = new();
     public string? virtualCopy { get; set; }
+    public List<FaceRef>? faces { get; set; }          // null until the photo is scanned for people
     public double timeShift { get; set; }              // seconds added to the camera clock (multi-camera sync)
     public CullInfo? cull { get; set; }
 
     [JsonIgnore] public bool Edited => !settings.IsDefault;
     [JsonIgnore] public string DisplayName => virtualCopy == null ? name : $"{name} ({virtualCopy})";
+}
+
+/// A face in a photo: box (0…1, top-left origin), identity print and the person it belongs to.
+public sealed class FaceRef
+{
+    public double x { get; set; }
+    public double y { get; set; }
+    public double w { get; set; }
+    public double h { get; set; }
+    public string print { get; set; } = "";             // 128 signed bytes, base64
+    public string person { get; set; } = "";            // PersonName id; "" not grouped yet, "-" not a person to show
+}
+
+public sealed class PersonName
+{
+    public string id { get; set; } = Snapshot.NewId();
+    public string name { get; set; } = "";
 }
 
 public sealed class PhotoCollection
@@ -121,6 +139,7 @@ public sealed class CatalogFile
     public List<PhotoCollection> collections { get; set; } = new();
     public List<UserPreset> presets { get; set; } = new();
     public List<string> lastImport { get; set; } = new();
+    public List<PersonName> people { get; set; } = new();
 }
 
 /// A library is one folder: catalog.json, Originals/, Masks/, History/. Same layout as the Mac app,
@@ -132,6 +151,7 @@ public sealed class Library
     public List<PhotoCollection> Collections = new();
     public List<UserPreset> Presets = new();
     public List<string> LastImport = new();
+    public List<PersonName> People = new();
     public int Revision { get; private set; }
     public event Action? Changed;
 
@@ -161,7 +181,7 @@ public sealed class Library
         {
             var cat = JsonSerializer.Deserialize<CatalogFile>(File.ReadAllText(CatalogPath), Json) ?? new();
             Photos = cat.photos.Where(p => IsSafeRelativePath(p.file)).ToList();
-            Collections = cat.collections; Presets = cat.presets; LastImport = cat.lastImport;
+            Collections = cat.collections; Presets = cat.presets; LastImport = cat.lastImport; People = cat.people ?? new();
             Reindex();
             lastWrite = File.GetLastWriteTimeUtc(CatalogPath);
         }
@@ -189,7 +209,7 @@ public sealed class Library
     public void SaveNow()
     {
         CatalogFile cat;
-        lock (saveLock) cat = new CatalogFile { photos = Photos.ToList(), collections = Collections.ToList(), presets = Presets.ToList(), lastImport = LastImport.ToList() };
+        lock (saveLock) cat = new CatalogFile { photos = Photos.ToList(), collections = Collections.ToList(), presets = Presets.ToList(), lastImport = LastImport.ToList(), people = People.ToList() };
         var data = JsonSerializer.Serialize(cat, Json);
         lock (saveLock)
         {

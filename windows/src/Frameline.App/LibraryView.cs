@@ -138,6 +138,37 @@ public sealed class LibraryView : Grid
             item("cull-keep", "Keepers", S.Count("cull-keep"));
             item("cull-issues", "Has Problems", S.Count("cull-issues"));
         }
+        header("PEOPLE");
+        if (Ai.Instance != null)
+        {
+            var people = lib.People.Select(pp => (pp, n: FaceGroups.PhotosOf(lib, pp.id).Count())).Where(x => x.n > 0).OrderByDescending(x => x.n).ToList();
+            foreach (var (pp, n) in people.Take(60))
+            {
+                string key = "person:" + pp.id;
+                item(key, pp.name, n);
+                var row = (Control)sources.Children[^1];
+                var menu = new ContextMenu();
+                var person = pp;
+                menu.Items.Add(MenuItem("Rename…", async () => { var nn = await Dialogs.Prompt("Name this person", "Name (e.g. Bride, Groom, Ali)", person.name); if (!string.IsNullOrWhiteSpace(nn)) { person.name = nn.Trim(); lib.NotifyChanged(); } }));
+                var merge = new MenuItem { Header = "Same person as…" };
+                foreach (var (other, _) in people.Where(x => x.pp.id != person.id).Take(30))
+                {
+                    var o = other;
+                    merge.Items.Add(MenuItem(o.name, () => { FaceGroups.Merge(lib, person.id, o.id); if (S.Filter.Source == key) S.Filter.Source = "person:" + o.id; lib.NotifyChanged(); }));
+                }
+                if (merge.Items.Count > 0) menu.Items.Add(merge);
+                menu.Items.Add(MenuItem("Not this person in the selected photos", () => { foreach (var id in S.Targets) lib.Update(id, q => FaceGroups.Remove(q, person.id)); lib.NotifyChanged(); }));
+                menu.Items.Add(MenuItem("Make a Collection of these photos", () => { lib.Collections.Add(new PhotoCollection { name = person.name, photoIDs = FaceGroups.PhotosOf(lib, person.id).Select(x => x.id).ToList() }); lib.NotifyChanged(); }));
+                row.ContextMenu = menu;
+            }
+            int unscanned = lib.Photos.Count(p => p.faces == null);
+            var find = Ui.Button(unscanned > 0 ? $"Find People ({unscanned} new photos)" : "Find People", () => S.FindPeopleInLibrary());
+            ToolTip.SetTip(find, "On-device AI groups the faces in your photos into people. Right-click a person to name them.");
+            find.Margin = new Thickness(12, 6, 12, 0); find.FontSize = 11;
+            sources.Children.Add(find);
+        }
+        else sources.Children.Add(new TextBlock { Text = "Needs the AI models.", FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(16, 0, 8, 0) });
+
         header("COLLECTIONS");
         foreach (var c in lib.Collections.OrderBy(c => c.name)) item(c.id, c.name, c.photoIDs.Count(id => lib.Photo(id) != null));
         var add = Ui.Button("+ New Collection (with selected)", async () =>

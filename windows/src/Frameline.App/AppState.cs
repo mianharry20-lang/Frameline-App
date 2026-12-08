@@ -115,6 +115,12 @@ public sealed class AppState
             case "cull-best": q = q.Where(p => p.cull?.best == true); break;
             case "cull-keep": q = q.Where(p => p.cull?.keeper == true); break;
             case "cull-issues": q = q.Where(p => p.cull != null && p.cull.issues.Count > 0); break;
+            case var src when src.StartsWith("person:", StringComparison.Ordinal):
+            {
+                var pid = src[7..];
+                q = q.Where(p => p.faces?.Any(x => x.person == pid) == true);
+                break;
+            }
             default:
             {
                 var c = lib.Collections.FirstOrDefault(c => c.id == f.Source);
@@ -670,6 +676,42 @@ public sealed class AppState
                 else m.name = $"{MaskKind.Title(kind)} {Settings.masks.Count(q => q.kind == kind) + 1}";
                 Settings.masks.Add(m); SelectedMask = m.id; ShowMaskOverlay = true;
                 Commit("Add " + m.name);
+            });
+        });
+    }
+
+    // MARK: people (face grouping)
+    public Frameline.Vision.VisionAi? Vision => (Ai.Instance as OnnxAi)?.V;
+
+    /// Scans photos not scanned yet for faces, then groups all faces into people.
+    public void FindPeopleInLibrary(Action? done = null)
+    {
+        var lib = Library; var v = Vision;
+        if (lib == null) return;
+        if (v == null) { Flash("Finding people needs the AI models, which are not installed"); return; }
+        var todo = lib.Photos.Where(p => p.faces == null).ToList();
+        SetBusy($"Looking for faces: 0 of {todo.Count}…");
+        Task.Run(() =>
+        {
+            int n = 0;
+            var found = new System.Collections.Concurrent.ConcurrentDictionary<string, List<FaceRef>>();
+            Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, p =>
+            {
+                List<FaceRef> faces = new();
+                try { if (Codec.Decode(lib.PathFor(p), 1024) is { } img) faces = v.FacePrints(img); } catch { }
+                found[p.id] = faces;
+                int d = Interlocked.Increment(ref n);
+                if (d % 5 == 0) Dispatcher.UIThread.Post(() => SetBusy($"Looking for faces: {d} of {todo.Count}…"));
+            });
+            Dispatcher.UIThread.Post(() =>
+            {
+                foreach (var (id, faces) in found) lib.Update(id, q => q.faces = faces);
+                int made = FaceGroups.Group(lib);
+                lib.ScheduleSave(); LibraryChanged?.Invoke();
+                SetBusy(null);
+                int shown = lib.People.Count(pp => FaceGroups.PhotosOf(lib, pp.id).Count() >= 1);
+                Flash(todo.Count == 0 && made == 0 ? "All photos are already scanned" : $"Found {shown} people in {lib.Photos.Count(p => p.faces?.Count > 0)} photos");
+                done?.Invoke();
             });
         });
     }

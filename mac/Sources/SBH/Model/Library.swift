@@ -56,6 +56,7 @@ struct Photo: Codable, Hashable, Identifiable {
     var virtualCopy: String? = nil
     var cull: CullInfo? = nil
     var timeShift: Double = 0        // seconds added to the camera clock (multi-camera sync)
+    var faces: [FaceRef]? = nil      // nil until the photo is scanned for people
     var edited: Bool { !settings.isDefault }
 
     init(file: String, name: String) { self.file = file; self.name = name }
@@ -72,6 +73,7 @@ extension Photo {
         virtualCopy = c.v(.virtualCopy, nil as String?)
         cull = c.v(.cull, nil as CullInfo?)
         timeShift = c.v(.timeShift, 0)
+        faces = c.v(.faces, nil as [FaceRef]?)
     }
 }
 
@@ -89,12 +91,35 @@ struct UserPreset: Codable, Hashable, Identifiable {
     var dict: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) ?? [:] }
 }
 
+/// A face in a photo: box (0…1, top-left origin), identity print and the person it belongs to.
+struct FaceRef: Codable, Hashable {
+    var x = 0.0, y = 0.0, w = 0.0, h = 0.0
+    var print = ""          // 128 signed bytes, base64
+    var person = ""         // PersonName id; "" not grouped yet, "-" not a person to show
+}
+
+struct PersonName: Codable, Hashable, Identifiable {
+    var id = UUID().uuidString
+    var name = ""
+}
+
 struct CatalogFile: Codable {
     var version = 1
     var photos: [Photo] = []
     var collections: [PhotoCollection] = []
     var presets: [UserPreset] = []
     var lastImport: [UUID] = []
+    var people: [PersonName] = []
+
+    init(photos: [Photo], collections: [PhotoCollection], presets: [UserPreset], lastImport: [UUID], people: [PersonName] = []) {
+        self.photos = photos; self.collections = collections; self.presets = presets; self.lastImport = lastImport; self.people = people
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = c.v(.version, 1)
+        photos = try c.decode([Photo].self, forKey: .photos)
+        collections = c.v(.collections, []); presets = c.v(.presets, []); lastImport = c.v(.lastImport, []); people = c.v(.people, [])
+    }
 }
 
 /// A library = one folder (can live inside Google Drive):
@@ -112,6 +137,7 @@ final class Library: ObservableObject {
     @Published var collections: [PhotoCollection] = [] { didSet { revision &+= 1 } }
     @Published var presets: [UserPreset] = []
     @Published var lastImport: [UUID] = [] { didSet { revision &+= 1 } }
+    @Published var people: [PersonName] = [] { didSet { revision &+= 1 } }
     /// Goes up on every change to photos, collections or the last import: views cache work against it.
     private(set) var revision = 0
     private static let saveQueue = DispatchQueue(label: "SBH.catalog-save", qos: .utility)
@@ -146,7 +172,7 @@ final class Library: ObservableObject {
             let cat = try JSONDecoder.sbh.decode(CatalogFile.self, from: data)
             let unsafe = cat.photos.filter { !Library.isSafeRelativePath($0.file) }
             if !unsafe.isEmpty { NSLog("SBH: ignored \(unsafe.count) catalog entries with unsafe file paths") }
-            photos = cat.photos.filter { Library.isSafeRelativePath($0.file) }; collections = cat.collections; presets = cat.presets; lastImport = cat.lastImport
+            photos = cat.photos.filter { Library.isSafeRelativePath($0.file) }; collections = cat.collections; presets = cat.presets; lastImport = cat.lastImport; people = cat.people
             reindex()
         } catch {
             // keep a copy of an unreadable catalog instead of overwriting it
@@ -165,7 +191,7 @@ final class Library: ObservableObject {
     }
     /// Writes the catalog now, on this thread (used when quitting and by tests).
     func saveNow() {
-        let cat = CatalogFile(photos: photos, collections: collections, presets: presets, lastImport: lastImport)
+        let cat = CatalogFile(photos: photos, collections: collections, presets: presets, lastImport: lastImport, people: people)
         guard let data = try? JSONEncoder.sbh.encode(cat) else { return }
         do {
             try data.write(to: catalogURL, options: .atomic)
@@ -178,7 +204,7 @@ final class Library: ObservableObject {
     func saveInBackground() {
         if saving { saveAgain = true; return }
         saving = true
-        let cat = CatalogFile(photos: photos, collections: collections, presets: presets, lastImport: lastImport)
+        let cat = CatalogFile(photos: photos, collections: collections, presets: presets, lastImport: lastImport, people: people)
         let url = catalogURL
         Library.saveQueue.async { [weak self] in
             var stamp: Date?

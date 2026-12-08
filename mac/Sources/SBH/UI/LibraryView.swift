@@ -37,6 +37,39 @@ struct LibrarySidebar: View {
                     source("RAW Files", "camera", "raw", n.raw)
                     source("Virtual Copies", "square.on.square", "vc", n.vc)
                 }
+                Panel("People") {
+                    if let lib = state.library {
+                        let people = lib.people.map { p in (p, lib.photos.filter { $0.faces?.contains { $0.person == p.id } == true }.count) }
+                            .filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+                        ForEach(people.prefix(60), id: \.0.id) { item in
+                            let person = item.0
+                            source(person.name, "person.crop.circle", "person:" + person.id, item.1)
+                                .contextMenu {
+                                    Button("Rename…") { renamePerson(person) }
+                                    Menu("Same person as…") {
+                                        ForEach(people.filter { $0.0.id != person.id }.prefix(30), id: \.0.id) { o in
+                                            Button(o.0.name) {
+                                                FaceGroups.merge(lib, from: person.id, into: o.0.id)
+                                                if state.filter.source == "person:" + person.id { state.filter.source = "person:" + o.0.id }
+                                                lib.scheduleSave()
+                                            }
+                                        }
+                                    }
+                                    Button("Not this person in the selected photos") {
+                                        for id in state.selection { FaceGroups.remove(lib, photo: id, person: person.id) }
+                                        lib.scheduleSave()
+                                    }
+                                    Button("Make a Collection of these photos") {
+                                        lib.collections.append(PhotoCollection(name: person.name, photoIDs: FaceGroups.photos(of: person.id, in: lib).map(\.id)))
+                                        lib.scheduleSave()
+                                    }
+                                }
+                        }
+                        let unscanned = lib.photos.filter { $0.faces == nil }.count
+                        SmallButton(unscanned > 0 ? "Find People (\(unscanned) new photos)" : "Find People") { state.findPeopleInLibrary() }
+                            .help("On-device AI groups the faces in your photos into people. Right-click a person to name them.")
+                    }
+                }
                 Panel("Collections") {
                     if let lib = state.library {
                         ForEach(lib.collections) { c in
@@ -95,6 +128,21 @@ struct LibrarySidebar: View {
             }
         }
         .glassPanel(edge: .trailing)
+    }
+
+    func renamePerson(_ person: PersonName) {
+        let a = NSAlert()
+        a.messageText = "Name this person"
+        a.informativeText = "For example Bride, Groom or Ali."
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24)); f.stringValue = person.name
+        a.accessoryView = f
+        a.addButton(withTitle: "Save"); a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn, let lib = state.library else { return }
+        let n = f.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, let i = lib.people.firstIndex(where: { $0.id == person.id }) else { return }
+        lib.people[i].name = n
+        lib.scheduleSave()
     }
 
     func source(_ title: String, _ icon: String, _ key: String, _ count: Int) -> some View {

@@ -440,6 +440,17 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
             var skin = ai.MakeMask(MaskKind.People, cpl, new List<int> { 2 }, new List<string> { PersonPart.FaceSkin });
             var whole = ai.MakeMask(MaskKind.People, cpl, new List<int> { 2 }, null);
             double Cov(Plane? p) => p == null ? 0 : p.P.Count(v => v > 0.5f) / (double)p.P.Length;
+            // people grouping: the same faces in another copy of a photo group together, other people stay apart
+            var gl = new Library(Path.Combine(Path.GetTempPath(), "bf-people-" + Guid.NewGuid().ToString("N")[..6]));
+            var big = Codec.Decode(Path.Combine(dir, "w13.jpg"), 1600)!; var small = big.Fit(900);
+            for (int y = 0; y < small.H; y++) for (int x = 0; x < small.W; x++) { int i = (y * small.W + x) * 3; small.P[i] *= 1.25f; small.P[i + 1] *= 1.15f; }
+            foreach (var (img, n) in new[] { (big, "w13.jpg"), (small, "w13b.jpg"), (Codec.Decode(Path.Combine(dir, "w01.jpg"), 1600)!, "w01.jpg"), (Codec.Decode(Path.Combine(dir, "w02.jpg"), 1600)!, "w02.jpg") })
+                gl.Photos.Add(new Photo { name = n, faces = ai.FacePrints(img) });
+            Time("AI group people", 1000, () => FaceGroups.Group(gl));
+            var pa = gl.Photos[0].faces!.Select(f => f.person).ToList(); var pb = gl.Photos[1].faces!.Select(f => f.person).ToList();
+            var others = gl.Photos.Skip(2).SelectMany(p => p.faces!).Select(f => f.person).ToList();
+            Check("AI: the same two people are found again in an edited, smaller copy", pa.Count == 2 && pa.Distinct().Count() == 2 && pa.OrderBy(x => x).SequenceEqual(pb.OrderBy(x => x)), $"{pa.Count}/{pb.Count} faces, {gl.People.Count} people");
+            Check("AI: people from other photos are not mixed in", !others.Any(pa.Contains), $"{others.Count} other faces");
             Check("AI: face skin is a small part of the person", Cov(skin) > 0.003 && Cov(skin) < Cov(whole) * 0.4, $"{Cov(skin):0.000} of {Cov(whole):0.000}");
         }
         else Info("AI photo checks skipped (set BILDFANG_AI_PHOTOS)");

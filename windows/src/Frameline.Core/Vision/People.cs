@@ -29,6 +29,20 @@ public sealed class VisionAi
             Math.Clamp(0.5 * f.Score + 0.5 * f.Presence - (f.EyesClosed == true ? 0.3 : 0), 0, 1))).ToList();
     }
 
+    /// Faces with identity prints, for grouping people (normalised boxes).
+    public List<FaceRef> FacePrints(ImageF img)
+    {
+        var rgb = Rgb8.From(img.Long > 1024 ? img.Fit(1024) : img);
+        var list = new List<FaceRef>();
+        foreach (var f in M.Faces(rgb).Where(f => f.W >= 36))
+        {
+            float[] id;
+            try { id = M.Identity(rgb, f); } catch { continue; }
+            list.Add(new FaceRef { x = f.X / rgb.W, y = f.Y / rgb.H, w = f.W / rgb.W, h = f.H / rgb.H, print = FaceGroups.Encode(id) });
+        }
+        return list;
+    }
+
     // MARK: people
 
     public sealed class Person

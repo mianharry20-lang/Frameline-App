@@ -261,6 +261,9 @@ final class AppState: ObservableObject {
             case "cull-none": if p.cull != nil { return false }
             case "rejects": if p.flag != -1 { return false }
             case "all": break
+            case let k where k.hasPrefix("person:"):
+                let pid = String(k.dropFirst(7))
+                if p.faces?.contains(where: { $0.person == pid }) != true { return false }
             default:
                 if let set = collectionSet, !set.contains(p.id) { return false }
             }
@@ -835,6 +838,39 @@ final class AppState: ObservableObject {
                 }
             } catch {
                 await MainActor.run { self.busyMessage = nil; self.flash(error.localizedDescription) }
+            }
+        }
+    }
+
+    // MARK: People (face grouping)
+    @Published var findingPeople = false
+    /// Scans photos not scanned yet for faces, then groups all faces into people.
+    func findPeopleInLibrary() {
+        guard let lib = library, !findingPeople else { return }
+        guard FaceID.shared.available else { flash("Finding people needs the face model, which is missing from this copy of the app"); return }
+        let todo = lib.photos.filter { $0.faces == nil }.map { ($0.id, lib.url(for: $0), $0.isRaw) }
+        findingPeople = true
+        busyMessage = "Looking for faces: 0 of \(todo.count)…"
+        Task.detached(priority: .userInitiated) {
+            var found: [(UUID, [FaceRef])] = []
+            for (n, job) in todo.enumerated() {
+                let (id, url, raw) = job
+                var faces: [FaceRef] = []
+                if let src = Engine.shared.source(url: url, isRaw: raw, maxPixels: 1024, settings: DevelopSettings()),
+                   let cg = Engine.shared.context.createCGImage(src, from: src.extent, format: .RGBA8, colorSpace: Engine.shared.srgb) {
+                    faces = FaceID.shared.faces(in: cg)
+                }
+                found.append((id, faces))
+                if n % 5 == 4 { let d = n + 1; await MainActor.run { self.busyMessage = "Looking for faces: \(d) of \(todo.count)…" } }
+            }
+            let result = found
+            await MainActor.run {
+                for (id, f) in result { lib.update(id) { $0.faces = f } }
+                FaceGroups.group(lib)
+                lib.scheduleSave()
+                self.findingPeople = false; self.busyMessage = nil
+                let shown = lib.people.filter { p in lib.photos.contains { $0.faces?.contains { $0.person == p.id } == true } }.count
+                self.flash(todo.isEmpty ? "All photos are already scanned" : "Found \(shown) people in \(lib.photos.filter { ($0.faces?.count ?? 0) > 0 }.count) photos")
             }
         }
     }

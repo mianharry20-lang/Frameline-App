@@ -111,6 +111,11 @@ public static class SelfTest
             w.Cull.Run(S.Library.Photos.Select(p => p.id).ToList(), new CullOptions { KeepManual = false }, s => culled = s);
             check("AI culling finishes", await until(() => culled != null, 60), culled ?? "");
             check("every photo has a cull score", S.Library.Photos.All(p => p.cull != null));
+            if (Ai.Instance != null)
+            {
+                bool scanned = false; S.FindPeopleInLibrary(() => scanned = true);
+                check("Find People scans every photo", await until(() => scanned, 60) && S.Library.Photos.All(p => p.faces != null));
+            }
 
             // export: no camera metadata, no GPS
             var outDir = Path.Combine(root, "export"); Directory.CreateDirectory(outDir);
