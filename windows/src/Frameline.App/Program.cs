@@ -17,6 +17,7 @@ public static class Program
     public static int Main(string[] args)
     {
         Args = args;
+        L.Load();
         Ai.Start();
         // Writes this computer's Computer ID (shown on the activation screen) into a file; used by the build machine.
         int c = Array.IndexOf(args, "--computer-id");
@@ -70,6 +71,25 @@ public sealed class App : Application
                 var w = new MainWindow(state, startEmpty: true);
                 d.MainWindow = w;
                 w.Opened += async (_, _) => { int code = await SelfTest.Run(state, w, outFile); d.Shutdown(code); };
+            }
+            else if (Array.IndexOf(Program.Args, "--shot") is int si && si >= 0 && si + 1 < Program.Args.Length)
+            {
+                // build machine: a picture of the main window (e.g. to check the Urdu interface)
+                var w = new MainWindow(state) { Width = 1440, Height = 900 };
+                d.MainWindow = w;
+                w.Opened += async (_, _) =>
+                {
+                    await Task.Delay(3000);
+                    try
+                    {
+                        var px = new Avalonia.PixelSize((int)w.Bounds.Width, (int)w.Bounds.Height);
+                        using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(px);
+                        rtb.Render(w);
+                        rtb.Save(Program.Args[si + 1]);
+                    }
+                    catch (Exception e) { File.WriteAllText(Program.Args[si + 1] + ".txt", e.ToString()); }
+                    d.Shutdown(0);
+                };
             }
             else d.MainWindow = new MainWindow(state);
         }

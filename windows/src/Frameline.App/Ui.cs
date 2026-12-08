@@ -51,13 +51,13 @@ public static class Ui
     };
 
     public static TextBlock Label(string t, double size = 12, IBrush? color = null, FontWeight w = FontWeight.Normal) =>
-        new() { Text = t, FontSize = size, Foreground = color ?? Text, FontWeight = w, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        new() { Text = L.T(t), FontSize = size, Foreground = color ?? Text, FontWeight = w, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
     public static Button Button(string t, Action click, string? tip = null, bool prominent = false)
     {
-        var b = new Button { Content = t, FontSize = 11.5, FontWeight = FontWeight.Medium, Padding = new Thickness(10, 4), Margin = new Thickness(0, 0, 6, 0) };
+        var b = new Button { Content = L.T(t), FontSize = 11.5, FontWeight = FontWeight.Medium, Padding = new Thickness(10, 4), Margin = new Thickness(0, 0, 6, 0) };
         if (prominent) b.Classes.Add("accent");
-        if (tip != null) ToolTip.SetTip(b, tip);
+        if (tip != null) ToolTip.SetTip(b, L.T(tip));
         b.Click += (_, _) => click();
         return b;
     }
@@ -72,7 +72,7 @@ public static class Ui
     public static ComboBox Combo(IEnumerable<(string key, string title)> items, string current, Action<string> changed, double width = 160)
     {
         var list = items.ToList();
-        var c = new ComboBox { Width = width, FontSize = 12, ItemsSource = list.Select(i => i.title).ToList() };
+        var c = new ComboBox { Width = width, FontSize = 12, ItemsSource = list.Select(i => L.T(i.title)).ToList() };
         c.SelectedIndex = Math.Max(0, list.FindIndex(i => i.key == current));
         c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0 && c.Tag == null) changed(list[c.SelectedIndex].key); };
         return c;

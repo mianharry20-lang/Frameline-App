@@ -30,6 +30,6 @@ struct RetouchSheet: View {
     }
 
     private func row(_ title: String, _ v: Binding<Double>) -> some View {
-        HStack { Text(title).frame(width: 110, alignment: .leading); Slider(value: v, in: 0...100); Text("\(Int(v.wrappedValue))").monospacedDigit().frame(width: 32) }
+        HStack { Text(tr(title)).frame(width: 110, alignment: .leading); Slider(value: v, in: 0...100); Text("\(Int(v.wrappedValue))").monospacedDigit().frame(width: 32) }
     }
 }

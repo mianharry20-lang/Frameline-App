@@ -76,7 +76,7 @@ public sealed class MainWindow : Window
         var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var (t, m, key) in new[] { ("▦  Library", Module.Library, "G"), ("◈  AI Culling", Module.Cull, "C"), ("≡  Develop", Module.Develop, "D") })
         {
-            var b = new ToggleButton { Content = t, FontSize = 13, FontWeight = FontWeight.SemiBold, Padding = new Thickness(18, 6), IsChecked = m == Module.Library, CornerRadius = new CornerRadius(14) };
+            var b = new ToggleButton { Content = L.T(t), FontSize = 13, FontWeight = FontWeight.SemiBold, Padding = new Thickness(18, 6), IsChecked = m == Module.Library, CornerRadius = new CornerRadius(14) };
             b.Classes.Add("tab");
             ToolTip.SetTip(b, $"{t.Substring(3)} ({key})");
             var mm = m; b.Click += (_, _) => { S.Module = mm; SyncModule(true); };
@@ -88,7 +88,25 @@ public sealed class MainWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Bildfang library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
         var exp = Ui.Button("⤴  Export", () => _ = ExportDialog.Show(), "Export the selected photos (Ctrl+Shift+E)"); exp.Margin = new Thickness(0);
-        actions.Children.Add(imp); actions.Children.Add(exp);
+        var more = new Button { Content = "⋯", FontSize = 15, Padding = new Thickness(10, 2), Background = Ui.Fill, Foreground = Ui.Text, CornerRadius = new CornerRadius(8) };
+        ToolTip.SetTip(more, "More: check for updates, language, help");
+        var mf = new MenuFlyout();
+        var upd = new MenuItem { Header = L.T("Check for Updates…") }; upd.Click += (_, _) => _ = UpdateDialog.Show(); mf.Items.Add(upd);
+        var lang = new MenuItem { Header = L.T("Language") + ": " + (L.Urdu ? "اردو" : "English") };
+        foreach (var (code, title) in new[] { ("en", "English"), ("ur", "اردو (Urdu)") })
+        {
+            var li = new MenuItem { Header = title, IsEnabled = (code == "ur") != L.Urdu };
+            li.Click += async (_, _) =>
+            {
+                Prefs.Set("lang", code);
+                await Dialogs.Info(L.T("Language"), code == "ur" ? "زبان بدلنے کے لیے Bildfang دوبارہ کھولیں۔" : "Restart Bildfang to change the language.");
+            };
+            lang.Items.Add(li);
+        }
+        mf.Items.Add(lang);
+        var ver = new MenuItem { Header = $"Bildfang {UpdateDialog.Current}", IsEnabled = false }; mf.Items.Add(ver);
+        more.Flyout = mf;
+        actions.Children.Add(imp); actions.Children.Add(exp); actions.Children.Add(more);
         Grid.SetColumn(actions, 2); top.Children.Add(actions);
         PropertyChanged += (_, e) => { if (e.Property == WindowDecorationMarginProperty) actions.Margin = new Thickness(0, 0, 16 + WindowDecorationMargin.Right, 0); };
         // the bar drags the window, double-click maximises (it sits where the title bar was)

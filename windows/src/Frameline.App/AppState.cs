@@ -455,6 +455,35 @@ public sealed class AppState
         }
     }
 
+    /// Night Mode: noise reduction set from the photo's measured noise, Auto Tone when it is dark.
+    public void NightMode()
+    {
+        var lib = Library; if (lib == null) return;
+        if (module == Module.Develop && Proxy != null && Active is { } a)
+        {
+            var r = Night.Apply(Engine, Proxy, Settings, Math.Max(a.width, a.height), a.exif.iso);
+            Settings = r.Settings; Commit("Night Mode"); Flash(r.Note); return;
+        }
+        var ids = Targets; int left = ids.Count;
+        if (left == 0) { Flash("Choose photos first"); return; }
+        SetBusy($"Night Mode: {left} photo{(left == 1 ? "" : "s")}…");
+        foreach (var id in ids)
+        {
+            var p = lib.Photo(id); if (p == null) { left--; continue; }
+            string path = lib.PathFor(p); var b = p.settings.Clone(); double full = Math.Max(p.width, p.height); int iso = p.exif.iso;
+            Task.Run(() =>
+            {
+                Night.Result? r = null;
+                try { var src = Codec.Decode(path, 1600); if (src != null) r = Night.Apply(Engine, src, b, full, iso); } catch { }
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (r != null) Apply(new[] { id }, "Night Mode", _ => r.Settings);
+                    if (--left <= 0) { SetBusy(null); Flash(ids.Count == 1 && r != null ? r.Note : $"Night Mode done for {ids.Count} photos"); }
+                });
+            });
+        }
+    }
+
     // MARK: metadata
     public void SetRating(int r) { var lib = Library; if (lib == null) return; foreach (var id in Targets) lib.Update(id, p => p.rating = r); Flash(r == 0 ? "Rating removed" : new string('★', r)); }
     public void SetFlag(int f) { var lib = Library; if (lib == null) return; foreach (var id in Targets) lib.Update(id, p => p.flag = f); Flash(f == 1 ? "Flagged as pick" : f == -1 ? "Flagged as rejected" : "Unflagged"); }

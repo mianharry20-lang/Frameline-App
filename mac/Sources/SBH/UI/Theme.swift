@@ -105,7 +105,7 @@ struct SBHSlider: View {
     var body: some View {
         VStack(spacing: 3) {
             HStack {
-                Text(label).font(.system(size: 11)).foregroundStyle(Theme.text)
+                Text(tr(label)).font(.system(size: 11)).foregroundStyle(Theme.text)
                     .onTapGesture(count: 2) { value = defaultValue; onCommit("Reset \(label)") }
                     .help("Double-click to reset")
                 Spacer()
@@ -186,7 +186,7 @@ struct Panel<Content: View>: View {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                     .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Theme.dim)
-                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(tr(title)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
                 Spacer()
                 if key != nil {
                     Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden()
@@ -263,7 +263,7 @@ struct SmallButton: View {
     init(_ title: String, prominent: Bool = false, action: @escaping () -> Void) { self.title = title; self.prominent = prominent; self.action = action }
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11, weight: .medium))
+            Text(tr(title)).font(.system(size: 11, weight: .medium))
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .frame(maxWidth: .infinity)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(prominent ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.fillStrong)))
@@ -318,5 +318,20 @@ struct ThumbView: View {
             if Task.isCancelled { return }
             image = img; loadedKey = key
         }
+    }
+}
+
+/// Interface language: the Urdu words come from ur.lproj (built from shared/ur.json); views that show a label
+/// passed in as a String translate it here (SwiftUI only translates text written directly in Text("…")).
+func tr(_ s: String) -> String { Bundle.main.localizedString(forKey: s, value: s, table: nil) }
+
+enum AppLanguage {
+    static var current: String { (UserDefaults.standard.array(forKey: "AppleLanguages") as? [String])?.first?.hasPrefix("ur") == true ? "ur" : "en" }
+    @MainActor static func set(_ code: String) {
+        UserDefaults.standard.set([code], forKey: "AppleLanguages")
+        let a = NSAlert()
+        a.messageText = code == "ur" ? "زبان بدلنے کے لیے Bildfang دوبارہ کھولیں۔" : "Restart Bildfang to change the language."
+        a.addButton(withTitle: code == "ur" ? "ابھی بند کریں" : "Quit Now"); a.addButton(withTitle: code == "ur" ? "بعد میں" : "Later")
+        if a.runModal() == .alertFirstButtonReturn { NSApp.terminate(nil) }
     }
 }

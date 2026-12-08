@@ -522,6 +522,43 @@ extension AppState {
             log.check("unknown gallery codes change nothing", Proofing.apply(lib, text: "[BILDFANG-PICKS|nope|x|1]").first?.collection == nil)
         }
 
+        // ───────── Night Mode
+        do {
+            func noisy(_ sigma: Double) -> (px: [Float], w: Int, h: Int) {
+                var g = SystemRandomNumberGenerator(); let w = 600, h = 400
+                var px = [Float](repeating: 1, count: w * h * 4)
+                for y in 0..<h { for x in 0..<w {
+                    let base = 0.2 + 0.5 * Double(x) / Double(w)
+                    var n = 0.0; for _ in 0..<12 { n += Double.random(in: 0..<1, using: &g) }; n = (n - 6) * sigma
+                    let v = Float(pow(min(max(base + n, 0), 1), 2.2))
+                    let i = (y * w + x) * 4; px[i] = v; px[i + 1] = v; px[i + 2] = v
+                } }
+                return (px, w, h)
+            }
+            let c = noisy(0), m = noisy(0.01), hi = noisy(0.03)
+            let nc = Night.noise(rgba: c.px, w: c.w, h: c.h), nm = Night.noise(rgba: m.px, w: m.w, h: m.h), nh = Night.noise(rgba: hi.px, w: hi.w, h: hi.h)
+            log.check("Night Mode measures noise", nc < 0.003 && abs(nm - 0.01) < 0.004 && abs(nh - 0.03) < 0.008, String(format: "clean %.4f, 0.01 → %.4f, 0.03 → %.4f", nc, nm, nh))
+            if let p = lib.photo(a.id), let src = Engine.shared.source(url: lib.url(for: p), isRaw: p.isRaw, maxPixels: 1600, settings: p.settings) {
+                let r = Night.apply(Engine.shared, src: src, base: p.settings, fullLong: Double(max(p.width, p.height)), iso: p.exif.iso)
+                log.check("Night Mode on a photo", r.settings.denoise >= 0 && r.settings.denoise <= 85, r.note)
+            }
+        }
+
+        // ───────── Update check (only on click)
+        do {
+            let j = #"{"mac":{"version":"1.10","download":"http://bad"},"windows":{"version":"1.6.0","download":""},"notes":"n"}"#.data(using: .utf8)!
+            let m = UpdateCheck.parse(j, platform: "mac", current: "1.9.2")
+            log.check("update check compares versions and keeps only https links", m?.newer == true && m?.download == "" && UpdateCheck.compare("1.6", "1.6.0") == 0
+                      && UpdateCheck.parse(Data("x".utf8), platform: "mac", current: "1") == nil && UpdateCheck.parse(j, platform: "windows", current: "1.6")?.newer == false)
+        }
+
+        // ───────── Urdu interface
+        do {
+            let path = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "ur")
+            let n = path.flatMap { NSDictionary(contentsOfFile: $0) }?.count ?? 0
+            log.check("Urdu interface words are in the app", n > 300, "\(n) words")
+        }
+
         // ───────── Album design
         do {
             var shapes: [Photo] = []

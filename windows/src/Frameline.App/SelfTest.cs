@@ -152,6 +152,8 @@ public static class SelfTest
                 aw?.Close();
             }
 
+            check("Urdu interface words are in the app", L.Count() > 300, $"{L.Count()} words");
+
             // export: no camera metadata, no GPS
             var outDir = Path.Combine(root, "export"); Directory.CreateDirectory(outDir);
             bool exported = false;

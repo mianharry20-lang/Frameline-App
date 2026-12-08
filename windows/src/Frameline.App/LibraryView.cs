@@ -103,7 +103,7 @@ public sealed class LibraryView : Grid
     {
         sources.Children.Clear();
         var lib = S.Library; if (lib == null) return;
-        void header(string t) => sources.Children.Add(new TextBlock { Text = t, FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(12, 14, 0, 4) });
+        void header(string t) => sources.Children.Add(new TextBlock { Text = L.T(t), FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(12, 14, 0, 4) });
         void item(string key, string title, int count)
         {
             bool on = S.Filter.Source == key;
@@ -232,7 +232,7 @@ public sealed class LibraryView : Grid
         sources.Children.Add(b1); sources.Children.Add(b2);
     }
 
-    static MenuItem MenuItem(string t, Action a) { var m = new MenuItem { Header = t }; m.Click += (_, _) => a(); return m; }
+    static MenuItem MenuItem(string t, Action a) { var m = new MenuItem { Header = L.T(t) }; m.Click += (_, _) => a(); return m; }
 
     // MARK: grid
     public void Reload()
@@ -372,6 +372,7 @@ public sealed class LibraryView : Grid
         m.Items.Add(new Separator());
         m.Items.Add(PresetMenu());
         m.Items.Add(MenuItem("Auto Tone", () => S.AutoTone()));
+        m.Items.Add(MenuItem("Night Mode (auto denoise)", () => S.NightMode()));
         m.Items.Add(MenuItem("Balance Tone", () => S.BalanceTone()));
         if (Ai.Instance != null) m.Items.Add(MenuItem("Portrait Retouch…", () => _ = RetouchDialog.Show()));
         m.Items.Add(MenuItem("Multi-Camera Sync…", () => _ = CameraSyncDialog.Show()));

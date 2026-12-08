@@ -78,7 +78,7 @@ public sealed class DevelopView : Grid
     FSlider Sl(Section into, string label, Func<double> get, Action<double> set, double min = -100, double max = 100, double def = 0, double step = 1, int dec = 0, IBrush? grad = null)
         => Sl(into.Body, label, get, set, min, max, def, step, dec, grad);
     DevelopSettings St => S.Settings;
-    static TextBlock Sub(string t) => new() { Text = t, FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
+    static TextBlock Sub(string t) => new() { Text = L.T(t), FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
 
     // MARK: toolbar
     ToggleButton? beforeBtn, splitBtn;
@@ -453,6 +453,8 @@ public sealed class DevelopView : Grid
         Sl(detail, "Detail", () => St.sharpenDetail, v => St.sharpenDetail = v, 0, 100, 25);
         Sl(detail, "Masking", () => St.sharpenMasking, v => St.sharpenMasking = v, 0, 100);
         detail.Add(Sub("NOISE REDUCTION"));
+        detail.Add(Ui.Row(Ui.Button("Night Mode", () => S.NightMode(), "Measures the photo's noise and sets noise reduction to match; dark photos also get Auto Tone"),
+            Ui.Label("auto denoise for dark / high-ISO photos", 10.5, Ui.Dim)));
         Sl(detail, "Denoise", () => St.denoise, v => St.denoise = v, 0, 100);
         Sl(detail, "Luminance", () => St.nrLuminance, v => St.nrLuminance = v, 0, 100);
         Sl(detail, "Colour", () => St.nrColor, v => St.nrColor = v, 0, 100, 25);

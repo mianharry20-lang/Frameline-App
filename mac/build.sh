@@ -17,6 +17,17 @@ xcrun coremlcompiler compile Resources/SFace.mlpackage "$APP/Contents/Resources/
 test -d "$APP/Contents/Resources/SFace.mlmodelc"
 cp ../windows/models/LICENSES.txt "$APP/Contents/Resources/MODEL-LICENSES.txt"
 cp ../shared/proofing.html "$APP/Contents/Resources/proofing.html"
+# interface languages: English (built in) and Urdu (from shared/ur.json)
+mkdir -p "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/ur.lproj"
+python3 - ../shared/ur.json "$APP/Contents/Resources/ur.lproj/Localizable.strings" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    for k, v in sorted(d.items()): f.write('"%s" = "%s";\n' % (esc(k), esc(v)))
+PY
+plutil -lint "$APP/Contents/Resources/ur.lproj/Localizable.strings"
+printf '/* English is the built-in language */\n' > "$APP/Contents/Resources/en.lproj/Localizable.strings"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 ICONSET=dist/AppIcon.iconset
 mkdir -p "$ICONSET"

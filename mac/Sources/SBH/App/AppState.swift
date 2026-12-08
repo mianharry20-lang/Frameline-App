@@ -605,6 +605,29 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Night Mode: noise reduction set from the photo's measured noise, Auto Tone when it is dark.
+    func nightMode() {
+        if let src = proxy, let a = active {
+            let r = Night.apply(engine, src: src, base: settings, fullLong: Double(max(a.width, a.height)), iso: a.exif.iso)
+            settings = r.settings; commit("Night Mode"); flash(r.note); return
+        }
+        guard let lib = library else { return }
+        let ids = targets
+        if ids.isEmpty { flash("Choose photos first"); return }
+        let jobs = ids.compactMap { id in lib.photo(id).map { (id, $0, lib.url(for: $0)) } }
+        Task.detached {
+            var last = ""
+            for (id, p, url) in jobs {
+                guard let src = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: 1600, settings: p.settings) else { continue }
+                let r = Night.apply(Engine.shared, src: src, base: p.settings, fullLong: Double(max(p.width, p.height)), iso: p.exif.iso)
+                last = r.note
+                await MainActor.run { self.apply(to: [id], label: "Night Mode") { $0 = r.settings } }
+            }
+            let msg = jobs.count == 1 ? last : "Night Mode done for \(jobs.count) photos"
+            await MainActor.run { self.flash(msg) }
+        }
+    }
+
     // MARK: metadata
     func setRating(_ r: Int) {
         guard let lib = library else { return }

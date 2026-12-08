@@ -97,6 +97,13 @@ struct SBHApp: App {
                 Picker("Appearance", selection: $state.appearance) {
                     ForEach(AppearanceMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
+                Menu("Language") {
+                    Button("English") { AppLanguage.set("en") }.disabled(AppLanguage.current == "en")
+                    Button("اردو (Urdu)") { AppLanguage.set("ur") }.disabled(AppLanguage.current == "ur")
+                }
+            }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { UpdateCheck.run() }
             }
             CommandGroup(replacing: .help) {
                 Button("Bildfang Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)

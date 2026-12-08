@@ -35,7 +35,7 @@ struct RootView: View {
         .sheet(isPresented: $state.showActivation) { ActivationView(duringTrial: true).environmentObject(state) }
         .overlay(alignment: .bottom) {
             if let t = state.toast {
-                Text(t).font(.system(size: 12, weight: .medium))
+                Text(tr(t)).font(.system(size: 12, weight: .medium))
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(Color.black.opacity(0.8)))
                     .foregroundStyle(.white)
@@ -156,7 +156,7 @@ struct TopBar: View {
         return Button { withAnimation(.spring(duration: 0.3)) { state.setModule(m) } } label: {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-                Text(t).font(.system(size: 13, weight: on ? .semibold : .medium))
+                Text(tr(t)).font(.system(size: 13, weight: on ? .semibold : .medium))
             }
             .padding(.horizontal, 14).padding(.vertical, 5)
             .foregroundStyle(on ? Theme.onAccent : Theme.dim)
@@ -218,7 +218,7 @@ struct LibraryChooser: View {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 22)).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
+                    Text(tr(title)).font(.headline)
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
                 Spacer()
@@ -280,7 +280,7 @@ struct GroupDialogView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.bold())
+            Text(tr(title)).font(.title3.bold())
             if kind == .sync { Text("From the active photo to \(max(0, state.selection.count - 1)) other selected photos.").font(.callout).foregroundStyle(.secondary) }
             if kind == .newPreset {
                 TextField("Preset name", text: $name).textFieldStyle(.roundedBorder)

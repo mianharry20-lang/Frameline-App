@@ -408,6 +408,46 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("blurred border is darker than the photo", blur.Average(0, 0, 1080, 100).g < land.Average(0, 0, 3000, 2000).g);
 }
 
+// ── night mode (noise measured, denoise set to match) ──
+{
+    var rnd = new Random(7);
+    ImageF Noisy(double sigma)
+    {
+        var im = Ramp(1200, 800, (0.01f, 0.012f, 0.02f), (0.09f, 0.08f, 0.07f));
+        for (int i = 0; i < im.P.Length; i += 3)
+        {
+            double n = 0; for (int k = 0; k < 12; k++) n += rnd.NextDouble(); n = (n - 6) * sigma;
+            for (int c = 0; c < 3; c++) { float gm = Srgb.EncodeF(im.P[i + c]); im.P[i + c] = Srgb.DecodeF(Math.Clamp(gm + (float)n, 0f, 1f)); }
+        }
+        return im;
+    }
+    double clean = Night.Noise(Noisy(0)), mid = Night.Noise(Noisy(0.01)), high = Night.Noise(Noisy(0.03));
+    Check("noise is measured", clean < 0.002 && Math.Abs(mid - 0.01) < 0.004 && Math.Abs(high - 0.03) < 0.008, $"clean {clean:0.0000}, 0.01 → {mid:0.0000}, 0.03 → {high:0.0000}");
+    var eng = Eng.Shared;
+    var r1 = Night.Apply(eng, Noisy(0.03), new DevelopSettings(), 1200, 0);
+    var r0 = Night.Apply(eng, Noisy(0), new DevelopSettings(), 1200, 0);
+    Check("night mode: noisy dark photo gets strong denoise and Auto Tone, clean one little", r1.Settings.denoise >= 40 && r1.Settings.exposure > 0 && r0.Settings.denoise <= 10, $"{r1.Note} | {r0.Note}");
+    var before = Noisy(0.03); var after = eng.Output(before, r1.Settings, new Eng.Options());
+    double nb = Night.Noise(eng.Output(before, new DevelopSettings { exposure = r1.Settings.exposure }, new Eng.Options())), na = Night.Noise(after);
+    Check("night mode lowers visible noise", na < nb * 0.6, $"{nb:0.0000} → {na:0.0000}");
+    if (Environment.GetEnvironmentVariable("BILDFANG_AI_PHOTOS") is { } nd && Directory.Exists(nd))
+        foreach (var f in Directory.GetFiles(nd, "w*.jpg").OrderBy(x => x).Take(6))
+        {
+            var full = Codec.Decode(f)!; var r = Night.Apply(eng, full, new DevelopSettings(), full.Long, 0);
+            Console.WriteLine($"INFO night {Path.GetFileName(f)} {full.W}×{full.H}: {r.Note} (σ {r.Noise:0.0000})");
+        }
+}
+
+// ── update check (only on click; just reads a public file) ──
+{
+    var j = "{\"windows\":{\"version\":\"1.10.0\",\"download\":\"https://example.com/x.exe\"},\"mac\":{\"version\":\"1.6\",\"download\":\"http://bad\"},\"notes\":\"n\"}";
+    var w = UpdateCheck.Parse(j, "windows", "1.9.3"); var m = UpdateCheck.Parse(j, "mac", "1.6.0");
+    Check("update check compares versions and keeps only https links", w is { Newer: true, Download: "https://example.com/x.exe" } && m is { Newer: false, Download: "" }
+        && UpdateCheck.Compare("1.6", "1.6.0") == 0 && UpdateCheck.Parse("nonsense", "mac", "1") == null);
+    var repo = Path.Combine(AppContext.BaseDirectory, "../../../../../../update.json");
+    if (File.Exists(repo)) Check("update.json in the repository is valid", UpdateCheck.Parse(File.ReadAllText(repo), "windows", "0") is { Newer: true } && UpdateCheck.Parse(File.ReadAllText(repo), "mac", "0") != null);
+}
+
 // ── album design ──
 {
     var ps = new List<Photo>();
