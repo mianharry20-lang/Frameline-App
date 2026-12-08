@@ -1,11 +1,11 @@
 // Bildfang website settings: change these, nothing else needs editing.
-// The values below are samples; put your own number, email and form address before going live.
+// Your WhatsApp number and email are set; PayPal and the form address are optional.
 window.BILDFANG_SITE = {
   // WhatsApp number in international format, digits only (e.g. 923001234567). Orders, support and
   // feedback open a ready-written WhatsApp message to this number.
-  whatsapp: "923000000000",
+  whatsapp: "491637086483",
   // Email shown for support. Leave "" to hide it.
-  email: "support@example.com",
+  email: "mian.harry2.0@gmail.com",
   // Optional: a form service URL (e.g. Formspree, Getform, Basin) that receives orders, support
   // requests and feedback as JSON. When set, forms are sent there and WhatsApp is the backup.
   formEndpoint: "",
