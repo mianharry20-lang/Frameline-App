@@ -53,7 +53,7 @@ struct ExportSheet: View {
                     Picker("Output sharpening", selection: $opts.outputSharpen) { Text("None").tag(0); Text("Screen").tag(1); Text("Print").tag(2) }
                 }
                 Section("Metadata & watermark") {
-                    Toggle("Keep camera metadata (EXIF, GPS)", isOn: $opts.keepMetadata)
+                    Toggle("Keep camera metadata (EXIF; location is always removed)", isOn: $opts.keepMetadata)
                     TextField("Copyright", text: $opts.copyright)
                     Toggle("Add watermark", isOn: $opts.watermark)
                     if opts.watermark {

@@ -306,8 +306,6 @@ public sealed class Library
                 captured = taken.ToUniversalTime(),
                 exif = new ExifInfo { camera = info.Camera, lens = info.Lens, iso = (int)info.Iso, shutter = info.Shutter, aperture = info.Aperture, focal = info.Focal },
             };
-            p.settings.lensID = Engine.LensDB.Match(info.Lens, info.Camera)?.Id ?? "";
-            p.settings.lensFocal = info.Focal;
             added.Add(p);
             existing.Add($"{name}|{size}");
         }

@@ -494,7 +494,6 @@ extension AppState {
         calls.append(("sbh_status", [:]))
         calls.append(("list_photos", ["scope": "all"]))
         calls.append(("get_photo", ["id": aid]))
-        calls.append(("view_photo", ["id": aid, "size": 512]))
         calls.append(("list_presets", [:]))
         calls.append(("edit_photo", ["ids": [aid], "settings": ["exposure": 0.2], "label": "test"]))
         calls.append(("apply_preset", ["ids": [aid], "name": "Moody Matte"]))
@@ -503,6 +502,26 @@ extension AppState {
         calls.append(("show_photo", ["id": aid]))
         calls.append(("select_photos", ["ids": [aid, bid]]))
         calls.append(("reset_edits", ["ids": [aid]]))
+        // client privacy: Claude must never get photos, names, camera details, dates, keywords or paths
+        do {
+            lib.update(a.id) { $0.keywords = ["ClientSecretKeyword"]; $0.caption = "ClientSecretCaption" }
+            let v = await claudeTool("view_photo", ["id": aid])
+            log.check("Privacy: Claude cannot view a client photo", v.isError && !v.content.contains { ($0["type"] as? String) == "image" })
+            var leaked: [String] = []
+            for (t, args) in [("sbh_status", [:]), ("list_photos", ["scope": "all"]), ("get_photo", ["id": aid])] as [(String, [String: Any])] {
+                let r = await claudeTool(t, args)
+                let text = r.content.compactMap { $0["text"] as? String }.joined()
+                for secret in [a.name, "ClientSecretKeyword", "ClientSecretCaption", lib.root.path, a.exif.camera].filter({ $0.count > 2 }) where text.contains(secret) { leaked.append("\(t): \(secret)") }
+            }
+            log.check("Privacy: no names, keywords, captions, camera or paths reach Claude", leaked.isEmpty, leaked.joined(separator: ", "))
+            let byName = await claudeTool("get_photo", ["id": a.name])
+            log.check("Privacy: photos cannot be looked up by file name", byName.isError)
+            let lr = await claudeTool("view_image_file", ["path": lib.url(for: a).path])
+            log.check("Privacy: Claude cannot open library files as a reference", lr.isError)
+            let etc = await claudeTool("view_image_file", ["path": "/etc/hosts"])
+            log.check("Privacy: Claude cannot open other files", etc.isError)
+            lib.update(a.id) { $0.keywords = []; $0.caption = "" }
+        }
         for (tool, args) in calls {
             let t = CFAbsoluteTimeGetCurrent()
             let r = await claudeTool(tool, args)

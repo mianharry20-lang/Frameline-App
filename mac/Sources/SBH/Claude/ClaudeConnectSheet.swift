@@ -119,9 +119,9 @@ struct ClaudeConnectSheet: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 bullet("Uses the Claude plan you already have (Free, Pro or Max). No API key, nothing extra to pay.")
-                bullet("Claude can look at a photo, change sliders, apply presets, rate, flag and run AI Cull.")
+                bullet("Claude can change sliders, apply presets, make presets from a screenshot, rate, flag and run AI Cull.")
                 bullet("Every edit appears live, is saved in History as “Claude: …” and can be undone.")
-                bullet("Frameline only listens on this Mac. Claude never gets your original files, only previews it asks for.")
+                bullet("Client privacy: Claude never sees your photos, file names, camera / GPS details, dates, keywords or captions. Frameline only listens on this Mac, and only while Claude is connected.")
             }
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
@@ -129,7 +129,7 @@ struct ClaudeConnectSheet: View {
                     Text("2. Click Connect below.")
                     Text("3. Quit Claude completely (⌘Q, not just the red button) and open it again.")
                     Text("4. In a new chat, click the “+” (or the sliders icon) under the message box → Connectors, and make sure Frameline is switched on. Claude → Settings → Developer should show Frameline as running.")
-                    Text("5. Ask for example: “Look at the photo open in Frameline and make it warmer and brighter.”")
+                    Text("5. Ask for example: “Make the photo open in Frameline warmer and brighter.”")
                 }
                 .font(.system(size: 11.5)).frame(maxWidth: .infinity, alignment: .leading).padding(4)
             }
@@ -152,7 +152,7 @@ struct ClaudeConnectSheet: View {
                 if connected {
                     Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12, weight: .medium))
                     Button("Disconnect") {
-                        do { try ClaudeDesktopConfig.disconnect(); connected = false; message = "Removed. Restart Claude to finish." }
+                        do { try ClaudeDesktopConfig.disconnect(); ClaudeBridge.shared.stop(); connected = false; message = "Removed. Frameline no longer listens for Claude. Restart Claude to finish." }
                         catch { message = error.localizedDescription }
                     }
                 }
@@ -162,6 +162,7 @@ struct ClaudeConnectSheet: View {
                 Button(connected ? "Connect Again" : "Connect") {
                     do {
                         try ClaudeDesktopConfig.connect()
+                        if let s = ClaudeBridge.shared.state { ClaudeBridge.shared.start(state: s) }
                         connected = true
                         message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Frameline is under “+” → Connectors (or the sliders icon)."
                     } catch { message = error.localizedDescription }

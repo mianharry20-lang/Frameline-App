@@ -111,8 +111,11 @@ final class AppState: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
         }
-        // local bridge for the Claude desktop app connector (127.0.0.1 only, secret in a private file)
-        if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains) {
+        // local bridge for the Claude desktop app connector (127.0.0.1 only, secret in a private file).
+        // Only runs while Frameline is connected to Claude: otherwise nothing listens at all.
+        ClaudeBridge.shared.state = self
+        if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains)
+            && ClaudeDesktopConfig.connectedPath() != nil {
             ClaudeBridge.shared.start(state: self)
         }
         if let i = CommandLine.arguments.firstIndex(of: "-SBHOpenPhoto"), i + 1 < CommandLine.arguments.count {

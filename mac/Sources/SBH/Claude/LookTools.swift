@@ -41,7 +41,7 @@ extension AppState {
                 applyPreset(settings, name: name, look: look, ids: ids, adapt: adapt)
                 o["applied_to"] = ids.count
                 o["fitted_to_each_photo"] = adapt
-                o["tip"] = "Check the result with view_photo; adjust with edit_photo, or call save_preset again with the same name to update it."
+                o["tip"] = "Ask the photographer how it looks; adjust with edit_photo, or call save_preset again with the same name to update it."
             }
             flash("Claude made the preset “\(name)”")
             objectWillChange.send()
@@ -56,7 +56,7 @@ extension AppState {
 
         case "view_image_file":
             guard let path = a["path"] as? String else { return toolFail("Pass the path of the image.") }
-            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard let url = allowedReference(path) else { return toolFail(Self.referenceRule) }
             guard let img = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return toolFail("Could not open \(path).") }
             let size = Double(min(max(a["size"] as? Int ?? 1024, 256), 1568))
             let jpeg: Data? = await Task.detached(priority: .userInitiated) {
@@ -70,7 +70,7 @@ extension AppState {
 
         case "match_look":
             guard let path = a["reference_path"] as? String else { return toolFail("Pass reference_path (see find_screenshots).") }
-            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard let url = allowedReference(path) else { return toolFail(Self.referenceRule) }
             guard let refImg = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else { return toolFail("Could not open \(path).") }
             var crop: CGRect? = nil
             if let c = a["crop"] as? [String: Any], let x = c["x"] as? Double, let y = c["y"] as? Double, let w = c["w"] as? Double, let h = c["h"] as? Double {
@@ -111,7 +111,7 @@ extension AppState {
             flash("Matched the look of \(url.lastPathComponent) on \(results.count) photo\(results.count == 1 ? "" : "s")")
             objectWillChange.send()
             return toolJSON(["matched": results.count, "preset_saved": name, "settings_first_photo": firstLook,
-                             "tip": "Compare with view_photo against the reference and fine-tune with edit_photo (e.g. skin, HSL, curve)."])
+                             "tip": "Ask the photographer to compare it with the reference and fine-tune with edit_photo (e.g. skin, HSL, curve)."])
 
         default:
             return nil
@@ -168,16 +168,37 @@ extension AppState {
         return d.filter { known.contains($0.key) }
     }
 
-    /// Recent pictures where screenshots and downloads land.
-    func recentImageFiles(limit: Int) -> [(url: URL, date: Date)] {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+    static let referenceRule = "For privacy Frameline only opens reference pictures that sit directly on the Desktop, in Downloads or in the screenshot folder (see find_screenshots) – never photos from the Frameline library or other folders."
+
+    /// Folders a reference screenshot may come from (not the library, not sub-folders).
+    func referenceDirs() -> [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
         var dirs = [home.appendingPathComponent("Desktop"), home.appendingPathComponent("Downloads"),
                     home.appendingPathComponent("Pictures/Screenshots"), home.appendingPathComponent("Documents/Screenshots")]
         if let loc = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location") {
             dirs.insert(URL(fileURLWithPath: (loc as NSString).expandingTildeInPath), at: 0)
         }
-        let exts: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "webp"]
+        return dirs.map { $0.standardizedFileURL.resolvingSymlinksInPath() }
+    }
+    static let referenceExts: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "webp"]
+
+    /// A reference picture Claude may open: an image file directly inside one of the screenshot folders,
+    /// after resolving links, and never inside the Frameline library.
+    func allowedReference(_ path: String) -> URL? {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.resolvingSymlinksInPath()
+        guard Self.referenceExts.contains(url.pathExtension.lowercased()) else { return nil }
+        let parent = url.deletingLastPathComponent().path
+        guard referenceDirs().contains(where: { $0.path == parent }) else { return nil }
+        if let lib = library, Library.isInside(url, lib.root.resolvingSymlinksInPath()) { return nil }
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        return url
+    }
+
+    /// Recent pictures where screenshots and downloads land.
+    func recentImageFiles(limit: Int) -> [(url: URL, date: Date)] {
+        let fm = FileManager.default
+        let dirs = referenceDirs()
+        let exts = Self.referenceExts
         var seen = Set<String>()
         var out: [(URL, Date)] = []
         for d in dirs {

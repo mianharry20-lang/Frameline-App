@@ -18,6 +18,8 @@ enum PresetImport {
     private static func collect(_ url: URL, parentGroup: String?, into out: inout Outcome) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
+        // never follow links: a preset zip could point a link at private files elsewhere on the Mac
+        if parentGroup != nil, let v = try? url.resourceValues(forKeys: [.isSymbolicLinkKey]), v.isSymbolicLink == true { return }
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
         if isDir.boolValue {
             let items = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
@@ -29,12 +31,15 @@ enum PresetImport {
         let ext = url.pathExtension.lowercased()
         guard fileExtensions.contains(ext) else { return }
         if ext == "zip" {
+            // zips are only opened at the top level (no zip-in-zip bombs) and only when reasonably small
+            guard parentGroup == nil || !url.path.hasPrefix(fm.temporaryDirectory.path),
+                  ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) < 200_000_000 else { out.skipped.append(url.lastPathComponent); return }
             let tmp = fm.temporaryDirectory.appendingPathComponent("frameline-presets-\(UUID().uuidString)")
             try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
             p.arguments = ["-x", "-k", url.path, tmp.path]
-            do { try p.run(); p.waitUntilExit() } catch { out.skipped.append(url.lastPathComponent); return }
+            do { try p.run(); p.waitUntilExit() } catch { try? fm.removeItem(at: tmp); out.skipped.append(url.lastPathComponent); return }
             let before = out.presets.count
             collect(tmp, parentGroup: url.deletingPathExtension().lastPathComponent, into: &out)
             // the zip's own name is the better group than the temp folder
@@ -44,7 +49,8 @@ enum PresetImport {
             try? fm.removeItem(at: tmp)
             return
         }
-        guard let data = try? Data(contentsOf: url) else { out.skipped.append(url.lastPathComponent); return }
+        guard ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) < 120_000_000,
+              let data = try? Data(contentsOf: url) else { out.skipped.append(url.lastPathComponent); return }
         // DNG files carry their XMP as plain text inside the binary; only the text matters here
         let text = ext == "dng" ? String(decoding: data.prefix(4_000_000), as: UTF8.self) : String(decoding: data, as: UTF8.self)
         let fallback = url.deletingPathExtension().lastPathComponent

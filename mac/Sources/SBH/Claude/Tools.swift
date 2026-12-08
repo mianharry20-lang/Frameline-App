@@ -3,6 +3,10 @@ import AppKit
 
 /// What Claude can do in SBH. Every call runs inside the app on the main thread, exactly like a click,
 /// so edits show up live, go into the photo's history and can be undone. Nothing here deletes files.
+///
+/// CLIENT PRIVACY: Claude never receives a client's photo (no pixels, previews or files), file names,
+/// camera / lens / GPS details, capture dates, keywords, captions or folder paths. It works only with
+/// anonymous photo ids, the develop sliders, ratings / flags and AI-cull scores. See PrivacyTests in FullTest.
 extension AppState {
     typealias ToolResult = (content: [[String: Any]], isError: Bool)
 
@@ -12,7 +16,8 @@ extension AppState {
         case "sbh_status":
             let act = active
             var o: [String: Any] = [
-                "library": lib.root.path, "module": module == .develop ? "develop" : "library",
+                "module": module == .develop ? "develop" : "library",
+                "privacy": Self.privacyNote,
                 "photos_total": lib.photos.count, "photos_in_view": visible.count, "selected": selection.count,
                 "view_filter": filter.source, "presets": userPresetNames().count + Presets.builtin.count,
             ]
@@ -38,28 +43,14 @@ extension AppState {
         case "get_photo":
             guard let p = resolveOne(a["id"]) else { return fail("Photo not found. Use list_photos to get ids.") }
             var o = brief(p)
-            o["exif"] = ["camera": p.exif.camera, "lens": p.exif.lens]
             o["develop_settings"] = SettingsDict.encode(p.id == activeID ? settings : p.settings)
             let h = p.id == activeID ? history.map(\.label) : lib.history(for: p.id).map(\.label)
             o["history"] = Array(h.suffix(15))
             return json(o)
 
         case "view_photo":
-            guard let p = resolveOne(a["id"]) else { return fail("Photo not found. Use list_photos to get ids.") }
-            let size = min(max(a["size"] as? Int ?? 1024, 256), 1568)
-            let original = (a["version"] as? String) == "original"
-            var ph = p
-            if p.id == activeID { ph.settings = settings }
-            if original { ph.settings = DevelopSettings() }
-            let url = lib.url(for: p), masks = lib.masksDir
-            let jpeg: Data? = await Task.detached(priority: .userInitiated) {
-                guard let img = Engine.shared.thumbnail(for: ph, url: url, maskDir: masks, size: size),
-                      let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
-                return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.82])
-            }.value
-            guard let jpeg else { return fail("Could not render \(p.name).") }
-            return ([["type": "image", "data": jpeg.base64EncodedString(), "mimeType": "image/jpeg"],
-                     ["type": "text", "text": "\(p.name) (\(original ? "original, no edits" : "with current edits")), id \(p.id.uuidString)"]], false)
+            // Client photos never leave this Mac: Claude cannot see them.
+            return fail(Self.privacyNote)
 
         case "edit_photo":
             let ids = resolveMany(a["ids"])
@@ -120,7 +111,7 @@ extension AppState {
             NSApp.activate(ignoringOtherApps: true)
             setActive(p.id)
             setModule((a["module"] as? String) == "library" ? .library : .develop)
-            return json(["showing": p.name])
+            return json(["showing": p.id.uuidString])
 
         case "select_photos":
             let ids = resolveMany(a["ids"], fallback: false)
@@ -158,13 +149,15 @@ extension AppState {
     }
     private func userPresetNames() -> [String] { library?.presets.map(\.name) ?? [] }
 
+    static let privacyNote = "Client privacy: Frameline never shows Claude the photographer's photos, file names, camera or location details, dates, keywords or captions. Work with the photo ids, the develop settings, ratings / flags and AI-cull scores, and ask the photographer how the photo looks."
+
     func brief(_ p: Photo) -> [String: Any] {
-        var o: [String: Any] = ["id": p.id.uuidString, "name": p.name, "rating": p.rating,
+        // anonymous on purpose: no file name, date, size, keywords, caption or camera details
+        var o: [String: Any] = ["id": p.id.uuidString, "rating": p.rating,
                                 "flag": p.flag == 1 ? "pick" : p.flag == -1 ? "reject" : "none",
-                                "edited": p.edited, "raw": p.isRaw, "size": "\(p.width)x\(p.height)",
-                                "captured": ISO8601DateFormatter().string(from: p.captured)]
+                                "edited": p.edited, "raw": p.isRaw,
+                                "orientation": p.width >= p.height ? "landscape" : "portrait"]
         if !p.label.isEmpty { o["label"] = p.label }
-        if !p.keywords.isEmpty { o["keywords"] = p.keywords }
         if p.id == activeID { o["active"] = true }
         if let c = p.cull {
             o["ai"] = ["score": Int(c.score), "issues": c.issues, "faces": c.faces, "eyes_closed": c.eyesClosed,
@@ -173,12 +166,12 @@ extension AppState {
         return o
     }
 
-    /// Accepts an id (UUID) or a file name; nil means the photo open in SBH.
+    /// Accepts an id (UUID); nil means the photo open in SBH. (No look-up by file name: names are private.)
     func resolveOne(_ v: Any?) -> Photo? {
         guard let lib = library else { return nil }
         if let s = v as? String, !s.isEmpty {
             if let u = UUID(uuidString: s), let p = lib.photo(u) { return p }
-            return lib.photos.first { $0.name.caseInsensitiveCompare(s) == .orderedSame }
+            return nil
         }
         return active
     }

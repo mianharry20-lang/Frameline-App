@@ -108,8 +108,9 @@ enum MCPServer {
     // MARK: - What Claude sees
 
     static let instructions = """
-    Frameline is a photo editor (Lightroom-style) running on this Mac. Use these tools to look at and edit the photographer's photos.
-    Workflow: sbh_status → list_photos → view_photo (look at it before and after editing) → edit_photo → view_photo again to check.
+    Frameline is a photo editor (Lightroom-style) running on this Mac. Use these tools to edit the photographer's photos.
+    CLIENT PRIVACY: the photos belong to the photographer's clients. Frameline never sends you the photos themselves, their file names, camera or location details, dates, keywords or captions – only anonymous ids, develop settings, ratings / flags and AI-cull scores. Do not ask for them; ask the photographer how a photo looks instead.
+    Workflow: sbh_status → list_photos → get_photo (current settings) → edit_photo → ask the photographer how it looks.
     Edits are non-destructive, appear live in Frameline, are added to the photo's history ("Claude: …") and can be undone.
     Prefer subtle, natural edits unless asked otherwise, and explain in plain words what you changed.
     Settings keys and ranges for edit_photo:
@@ -134,18 +135,18 @@ enum MCPServer {
        Then call save_preset with a good name and ALL values in one go, applied to the photos the photographer means (scope "selected" by default, or "all" / "picks" / ids).
        Several screenshots of one preset (Basic, then HSL, then Color Grading …): collect all values first, then call save_preset once.
        If a panel is cut off or unreadable, say which values you could not read instead of guessing them.
-    2. If it shows an edited PHOTO (a look, no sliders): if the picture is a file on this Mac, find it with find_screenshots, check it with view_image_file and call match_look (crop = the photo area if the screenshot shows app chrome) – Frameline measures the look and applies it to each photo. Otherwise estimate the look from what you see and use save_preset.
-    3. Always check: view_photo on one or two of the photos, compare with the screenshot, and fine-tune with edit_photo (skin, HSL, curve) or save_preset again with the same name.
+    2. If it shows an edited PHOTO (a look, no sliders): if the picture is a screenshot on the Desktop, in Downloads or in the screenshot folder, find it with find_screenshots, check it with view_image_file and call match_look (crop = the photo area if the screenshot shows app chrome) – Frameline measures the look and applies it to each photo. Otherwise estimate the look from what you see and use save_preset.
+    3. Then ask the photographer to compare with the screenshot, and fine-tune with edit_photo (skin, HSL, curve) or save_preset again with the same name.
     Presets are fitted to each photo afterwards (highlights, shadows, faces) unless fit_each_photo is false; mention that to the photographer.
 
     Ratings, flags (pick/reject), colour labels, keywords and captions are set with set_metadata. ai_cull runs Frameline's on-device culling.
     """
 
     static let ids: [String: Any] = ["type": "array", "items": ["type": "string"],
-                                      "description": "Photo ids (or file names). Leave out to use the photos selected in Frameline."]
+                                      "description": "Photo ids (from list_photos). Leave out to use the photos selected in Frameline."]
     static let scope: [String: Any] = ["type": "string", "enum": ["selected", "view", "all", "picks", "edited", "unflagged", "active"],
                                         "description": "Which photos when ids are not given: selected (default), view (the grid now), all, picks, edited, unflagged, active (the open photo)."]
-    static let one: [String: Any] = ["type": "string", "description": "Photo id or file name. Leave out for the photo open in Frameline."]
+    static let one: [String: Any] = ["type": "string", "description": "Photo id (from list_photos). Leave out for the photo open in Frameline."]
 
     static func tool(_ name: String, _ title: String, _ desc: String, _ props: [String: Any] = [:], required: [String] = [], readOnly: Bool) -> [String: Any] {
         ["name": name, "title": title, "description": desc,
@@ -155,16 +156,13 @@ enum MCPServer {
 
     static let tools: [[String: Any]] = [
         tool("sbh_status", "Frameline status", "What is open in Frameline: library, module, the active photo, selection and counts.", readOnly: true),
-        tool("list_photos", "List photos", "Lists photos with id, name, rating, flag, edit state and AI cull scores.",
+        tool("list_photos", "List photos", "Lists photos with anonymous id, rating, flag, edit state and AI cull scores (no names or details: client privacy).",
              ["scope": ["type": "string", "enum": ["view", "all", "selected", "picks", "rejected", "unflagged", "edited"],
                         "description": "Which photos. view = what the grid shows now (default)."],
               "limit": ["type": "integer", "description": "Max photos (default 60, up to 500)."],
               "offset": ["type": "integer", "description": "Skip this many (paging)."]], readOnly: true),
-        tool("get_photo", "Photo details", "Details of one photo: metadata, camera, AI cull result, full develop settings and recent history.",
+        tool("get_photo", "Photo details", "One photo's develop settings, rating / flag, AI cull result and recent history (no names, camera or location: client privacy).",
              ["id": one], readOnly: true),
-        tool("view_photo", "View photo", "Returns a JPEG preview so you can see the photo, with its current edits or as the original.",
-             ["id": one, "size": ["type": "integer", "description": "Long edge in pixels, 256…1568 (default 1024)."],
-              "version": ["type": "string", "enum": ["edited", "original"]]], readOnly: true),
         tool("edit_photo", "Edit photo", "Changes develop settings. Only the keys you pass change (mode adjust); mode replace starts from default settings but keeps crop, masks and spot removal. See the server instructions for keys and ranges.",
              ["ids": ids,
               "settings": ["type": "object", "description": "Partial develop settings, e.g. {\"exposure\": 0.35, \"shadows\": 20}."],
@@ -182,9 +180,9 @@ enum MCPServer {
               "mode": ["type": "string", "enum": ["replace", "adjust"], "description": "replace (default) = the preset is the whole look, other settings reset (crop, masks, spots kept); adjust = only the given sliders change."],
               "fit_each_photo": ["type": "boolean", "description": "After applying, fit highlights, shadows and faces to each photo (default: the photographer's setting, normally on)."]],
              required: ["name", "settings"], readOnly: false),
-        tool("find_screenshots", "Find screenshots", "Lists the newest pictures on the Desktop, in Downloads and in the screenshot folder of this Mac (path and date).",
+        tool("find_screenshots", "Find screenshots", "Lists the newest pictures directly on the Desktop, in Downloads and in the screenshot folder of this Mac (path and date). Photos in the Frameline library are never listed.",
              ["limit": ["type": "integer", "description": "How many (default 12)."]], readOnly: true),
-        tool("view_image_file", "View image file", "Shows a picture file from this Mac (e.g. a screenshot of a reference look).",
+        tool("view_image_file", "View reference screenshot", "Shows a reference screenshot from the Desktop, Downloads or the screenshot folder (only there – never library photos).",
              ["path": ["type": "string"], "size": ["type": "integer", "description": "Long edge 256…1568 (default 1024)."]], required: ["path"], readOnly: true),
         tool("match_look", "Match look", "Measures the look of a reference picture on this Mac (brightness, contrast, matte blacks, colour cast, colour in shadows and highlights, saturation, vignette) and gives the photos the same look – each photo measured on its own. Also saves it as a preset.",
              ["reference_path": ["type": "string", "description": "Path of the reference picture (see find_screenshots)."],

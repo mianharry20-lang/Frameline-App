@@ -868,7 +868,7 @@ final class Engine {
         var watermarkSize: Double = 3   // % of long edge
         var watermarkOpacity: Double = 70
         var copyright = "Shot by Haris"
-        var keepMetadata = true
+        var keepMetadata = false   // privacy: client photos leave without camera/GPS data unless asked
         var outputSharpen = 0           // 0 none, 1 screen, 2 print
     }
 
@@ -922,7 +922,7 @@ final class Engine {
         guard let d = CGImageDestinationCreateWithURL(dest as CFURL, type.identifier as CFString, 1, nil) else { throw SBHError("Cannot write \(dest.lastPathComponent)") }
         var props: [CFString: Any] = [:]
         if x.keepMetadata, let s = CGImageSourceCreateWithURL(sourceURL as CFURL, nil), let meta = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any] {
-            for k in [kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary] { if let v = meta[k] { props[k] = v } }
+            for k in [kCGImagePropertyExifDictionary, kCGImagePropertyIPTCDictionary] { if let v = meta[k] { props[k] = v } }
             var tiff = meta[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
             tiff[kCGImagePropertyTIFFOrientation] = 1
             if !x.copyright.isEmpty { tiff[kCGImagePropertyTIFFCopyright] = x.copyright }

@@ -1,0 +1,62 @@
+name: Build Frameline for Windows
+
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Engine tests
+        run: |
+          dotnet build tests/Frameline.Tests -c Release -p:WindowsTests=true 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet run --project tests/Frameline.Tests -c Release --no-build 2>&1 | Tee-Object enginetest.txt
+      - name: Publish app
+        run: |
+          dotnet publish src/Frameline.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish 2>&1 | Tee-Object -Append build.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: App self-test
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath publish/Frameline.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
+          "exit $($p.ExitCode)" | Out-File -Append selftest.txt
+          Get-Content selftest.txt
+      - name: Installer
+        run: |
+          $ver = ([xml](Get-Content src/Frameline.App/Frameline.App.csproj)).Project.PropertyGroup.Version | Select-Object -First 1
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" installer/Frameline.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path publish/* -DestinationPath dist/Frameline-Windows-portable.zip
+      - name: Publish build (release "windows-latest")
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path dist/Frameline-Setup.exe) { "success $env:GITHUB_SHA" | Out-File status.txt } else { "failure $env:GITHUB_SHA" | Out-File status.txt }
+          foreach ($f in 'build.log','enginetest.txt','selftest.txt') { if (-not (Test-Path $f)) { '' | Out-File $f } }
+          gh release view windows-latest *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create windows-latest --title "Frameline for Windows – latest build" --notes "Automatic build of the Windows app." --prerelease --target $env:GITHUB_SHA }
+          gh release upload windows-latest build.log status.txt enginetest.txt selftest.txt --clobber
+          if (Test-Path dist/Frameline-Setup.exe) { gh release upload windows-latest dist/Frameline-Setup.exe dist/Frameline-Windows-portable.zip --clobber }
+          exit 0

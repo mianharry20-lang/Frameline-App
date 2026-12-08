@@ -7,8 +7,8 @@
     <RootNamespace>Frameline.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
-    <PackageReference Include="Sdcb.LibRaw.runtime.linux64" Version="0.21.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" Condition="'$(WindowsTests)' != 'true'" />
+    <PackageReference Include="Sdcb.LibRaw.runtime.linux64" Version="0.21.1" Condition="'$(WindowsTests)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Frameline.Core/Frameline.Core.csproj" />

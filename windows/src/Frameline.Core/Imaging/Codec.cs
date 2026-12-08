@@ -107,6 +107,29 @@ public static class Codec
         return outImg;
     }
 
+    /// The colour temperature the camera recorded for a RAW photo (kelvin), from its white balance multipliers.
+    public static double? AsShotKelvin(string path)
+    {
+        try
+        {
+            using var ctx = RawContext.OpenFile(path);
+            double[] cam = { ctx.CameraMultipler[0], ctx.CameraMultipler[1], ctx.CameraMultipler[2] };
+            double[] pre = { ctx.PreMultipler[0], ctx.PreMultipler[1], ctx.PreMultipler[2] };
+            if (cam.Any(v => v <= 0) || pre.Any(v => v <= 0)) return null;
+            // illuminant in white-balanced camera space, then in linear sRGB
+            double[] n = { pre[0] / cam[0], pre[1] / cam[1], pre[2] / cam[2] };
+            double r = 0, g = 0, b = 0;
+            for (int j = 0; j < 3; j++) { r += ctx.RgbCamera[0, j] * n[j]; g += ctx.RgbCamera[1, j] * n[j]; b += ctx.RgbCamera[2, j] * n[j]; }
+            if (r <= 0 || g <= 0 || b <= 0) return null;
+            double X = 0.4124 * r + 0.3576 * g + 0.1805 * b, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+            double sum = X + Y + Z, x = X / sum, y = Y / sum;
+            double m = (x - 0.3320) / (0.1858 - y);
+            double k = 449 * m * m * m + 3525 * m * m + 6823.3 * m + 5520.33;   // McCamy
+            return k > 1500 && k < 50000 ? Math.Round(k / 50) * 50 : null;
+        }
+        catch { return null; }
+    }
+
     static ImageF? DecodeRaw(string path, int? maxPixels)
     {
         using var ctx = RawContext.OpenFile(path);

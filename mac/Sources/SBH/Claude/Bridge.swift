@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Security
 
 /// Where the running app tells the Claude connector how to reach it (port + one-time secret).
 /// Folder and file are private to this Mac user (0700 / 0600).
@@ -31,7 +32,11 @@ enum BridgeFile {
 final class ClaudeBridge {
     static let shared = ClaudeBridge()
     private var listener: NWListener?
-    private let token = (0..<4).map { _ in String(format: "%08x", UInt32.random(in: 0...UInt32.max)) }.joined()
+    private let token: String = {
+        var b = [UInt8](repeating: 0, count: 32)
+        if SecRandomCopyBytes(kSecRandomDefault, b.count, &b) != errSecSuccess { b = (0..<32).map { _ in UInt8.random(in: 0...255) } }
+        return b.map { String(format: "%02x", $0) }.joined()
+    }()
     weak var state: AppState?
 
     func start(state: AppState) {
@@ -84,10 +89,19 @@ final class ClaudeBridge {
         }
     }
 
+    /// Constant-time comparison, so the secret cannot be guessed from response times.
+    nonisolated static func same(_ a: String, _ b: String) -> Bool {
+        let x = Array(a.utf8), y = Array(b.utf8)
+        guard x.count == y.count else { return false }
+        var d: UInt8 = 0
+        for i in 0..<x.count { d |= x[i] ^ y[i] }
+        return d == 0
+    }
+
     private func handle(_ line: Data, _ c: NWConnection) async {
         var reply: [String: Any]
         if let req = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-           let t = req["token"] as? String, t == token, let tool = req["tool"] as? String, let state {
+           let t = req["token"] as? String, Self.same(t, token), let tool = req["tool"] as? String, let state {
             let r = await state.claudeTool(tool, req["args"] as? [String: Any] ?? [:])
             reply = ["content": r.content, "isError": r.isError]
         } else {
