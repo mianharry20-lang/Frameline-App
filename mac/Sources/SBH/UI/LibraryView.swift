@@ -99,8 +99,33 @@ struct LibrarySidebar: View {
                                 }
                         }
                         SmallButton("+ New Collection (with selected)") { adding = true }
+                        SmallButton("Client Gallery (with selected)…") { state.showProofing = true }
+                            .help("A page your client opens on any phone to heart the photos they want – no internet or account needed.")
+                        SmallButton("Import Client Picks…") { state.showImportPicks = true }
                     }
                 }
+                Panel("Albums") {
+                    ForEach(state.albums) { a in
+                        HStack {
+                            Text(a.name).font(.system(size: 12)).lineLimit(1)
+                            Spacer()
+                            Text("\(a.spreads.count) spreads").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { state.album = a }
+                        .contextMenu {
+                            Button("Open") { state.album = a }
+                            Button("Delete Album…") {
+                                let al = NSAlert(); al.messageText = "Delete the album “\(a.name)”?"; al.informativeText = "Your photos stay in the library."
+                                al.addButton(withTitle: "Delete"); al.addButton(withTitle: "Cancel")
+                                if al.runModal() == .alertFirstButtonReturn, let lib = state.library { Album.delete(lib, a); state.refreshAlbums() }
+                            }
+                        }
+                    }
+                    SmallButton("+ New Album (with selected)") { state.newAlbum() }
+                        .help("Lays the selected photos out on album spreads automatically. Swap photos, try other layouts, export for print.")
+                }
+                .onAppear { state.refreshAlbums() }
                 Panel("Keywords") {
                     let counts = n.keywords
                     let words = counts.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -390,6 +415,8 @@ struct GridCell: View {
             Button("Auto Tone") { ensureSelected(); state.autoTone() }
             Button("Portrait Retouch…") { ensureSelected(); state.showRetouch = true }
             Button("Multi-Camera Sync…") { state.showCameraSync = true }
+            Button("Client Gallery…") { ensureSelected(); state.showProofing = true }
+            Button("Make Album…") { ensureSelected(); state.newAlbum() }
             Button("AI Cull Selected…") { ensureSelected(); UserDefaults.standard.set("selected", forKey: "cull.scope"); state.showCull = true }
             if photo.cull != nil { Button("Clear AI Cull Results") { ensureSelected(); state.clearCull(state.targets) } }
             Button("Reset Settings") { ensureSelected(); state.resetSettings() }

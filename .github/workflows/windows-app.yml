@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'windows/**'
+      - 'shared/**'
       - '.github/workflows/windows-app.yml'
       - 'tools/**'
       - 'legal/**'

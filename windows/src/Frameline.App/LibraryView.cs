@@ -179,6 +179,36 @@ public sealed class LibraryView : Grid
         });
         add.Margin = new Thickness(12, 6, 12, 0); add.FontSize = 11;
         sources.Children.Add(add);
+        var gal = Ui.Button("Client Gallery (with selected)…", () => _ = ProofingDialog.Show());
+        ToolTip.SetTip(gal, "A page your client opens on any phone to heart the photos they want – no internet or account needed.");
+        gal.Margin = new Thickness(12, 4, 12, 0); gal.FontSize = 11;
+        sources.Children.Add(gal);
+        var picks = Ui.Button("Import Client Picks…", () => _ = ProofingDialog.ImportPicks());
+        picks.Margin = new Thickness(12, 4, 12, 0); picks.FontSize = 11;
+        sources.Children.Add(picks);
+
+        header("ALBUMS");
+        foreach (var al in Album.List(lib))
+        {
+            var row = new DockPanel { Height = 24, Cursor = new Cursor(StandardCursorType.Hand), Background = Brushes.Transparent };
+            var c = Ui.Label($"{al.spreads.Count} spreads", 11, Ui.Dim); c.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(c, Dock.Right); row.Children.Add(c);
+            var t = Ui.Label(al.name, 12); t.Margin = new Thickness(16, 0, 0, 0); row.Children.Add(t);
+            var a = al;
+            row.PointerPressed += (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) AlbumWindow.Open(existing: a); };
+            var menu = new ContextMenu();
+            menu.Items.Add(MenuItem("Open", () => AlbumWindow.Open(existing: a)));
+            menu.Items.Add(MenuItem("Delete Album", async () =>
+            {
+                if (await Dialogs.Choose("Delete Album", $"Delete the album “{a.name}”? Your photos stay in the library.", "Delete", "Cancel") == 0) { Album.Delete(lib, a); Reload(); }
+            }));
+            row.ContextMenu = menu;
+            sources.Children.Add(row);
+        }
+        var newAlbum = Ui.Button("+ New Album (with selected)", () => { AlbumWindow.Open(); Reload(); });
+        ToolTip.SetTip(newAlbum, "Lays the selected photos out on album spreads automatically. Swap photos, try other layouts, export for print.");
+        newAlbum.Margin = new Thickness(12, 6, 12, 0); newAlbum.FontSize = 11;
+        sources.Children.Add(newAlbum);
 
         header("KEYWORDS");
         var words = lib.Photos.SelectMany(p => p.keywords).GroupBy(k => k).OrderBy(g => g.Key).ToList();
@@ -345,6 +375,8 @@ public sealed class LibraryView : Grid
         m.Items.Add(MenuItem("Balance Tone", () => S.BalanceTone()));
         if (Ai.Instance != null) m.Items.Add(MenuItem("Portrait Retouch…", () => _ = RetouchDialog.Show()));
         m.Items.Add(MenuItem("Multi-Camera Sync…", () => _ = CameraSyncDialog.Show()));
+        m.Items.Add(MenuItem("Client Gallery…", () => _ = ProofingDialog.Show()));
+        m.Items.Add(MenuItem("Make Album…", () => { AlbumWindow.Open(); Reload(); }));
         m.Items.Add(MenuItem("Copy Settings…", async () => { var g = await Dialogs.Groups("Copy Settings", "Copy"); if (g != null) S.CopySettings(g.Value.groups); }));
         m.Items.Add(MenuItem("Paste Settings", () => S.PasteSettings()));
         m.Items.Add(MenuItem("Sync Settings…", async () => { var g = await Dialogs.Groups("Sync Settings from the active photo", "Synchronize"); if (g != null) S.SyncSettings(g.Value.groups); }));

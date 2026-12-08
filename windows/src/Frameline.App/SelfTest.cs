@@ -117,6 +117,41 @@ public static class SelfTest
                 check("Find People scans every photo", await until(() => scanned, 60) && S.Library.Photos.All(p => p.faces != null));
             }
 
+            // client gallery: one page with the photos inside, then the client's code comes back as Picks
+            {
+                var galDir = Path.Combine(root, "gallery"); Directory.CreateDirectory(galDir);
+                string? page = null; var all = S.Library.Photos.Select(p => p.id).ToList();
+                ProofingDialog.Make(S.Library, all, galDir, "Self test", "Studio", true, new ExportOptions { Resize = true, LongEdge = 800, Quality = 80 }, f => page = f);
+                bool made = await until(() => page != null, 60);
+                var html = made ? File.ReadAllText(page!) : "";
+                int imgs = System.Text.RegularExpressions.Regex.Matches(html, "data:image/jpeg;base64,").Count;
+                check("client gallery page has every photo inside", made && imgs == all.Count, $"{imgs} of {all.Count}");
+                var gal = S.Library.Collections.Last(c => c.name.StartsWith(Proofing.CollectionPrefix));
+                foreach (var p in S.Library.Photos) p.flag = 0;
+                var res = Proofing.Apply(S.Library, $"Selection\n[BILDFANG-PICKS|{gal.id}|Client|1,2]");
+                check("client picks come back as Picks", res.Count == 1 && res[0].Found == Math.Min(2, all.Count) && S.Library.Photo(all[0])!.flag == 1);
+            }
+
+            // album: auto layout, window opens, a spread renders with the photos
+            {
+                int albumsBefore = Album.List(S.Library).Count;
+                S.Module = Module.Library; S.Selection = S.Library.Photos.Select(p => p.id).ToHashSet();
+                AlbumWindow.Open();
+                await Task.Delay(800);
+                var al = Album.List(S.Library);
+                check("album is laid out and saved", al.Count == albumsBefore + 1 && al.Any(a => a.spreads.Sum(x => x.photos.Count) == S.Library.Photos.Count));
+                var aw = w.OwnedWindows.OfType<AlbumWindow>().FirstOrDefault();
+                check("album window opens", aw != null);
+                var a0 = al.Last(a => a.spreads.Count > 0);
+                sw.Restart();
+                var (aw2, ah2) = Album.Pixels(a0, 100);
+                var spread = Album.Render(a0, a0.spreads[0], aw2, ah2, (id, le) => AlbumWindow.RenderPhoto(S.Library, id, le));
+                time("album spread render (100 dpi)", sw.Elapsed.TotalMilliseconds, 15000);
+                var mid = spread.Average(0, 0, aw2, ah2);
+                check("album spread has the photos on it", spread.W == aw2 && (mid.r + mid.g + mid.b) / 3 < 0.9, $"{aw2}×{ah2}");
+                aw?.Close();
+            }
+
             // export: no camera metadata, no GPS
             var outDir = Path.Combine(root, "export"); Directory.CreateDirectory(outDir);
             bool exported = false;

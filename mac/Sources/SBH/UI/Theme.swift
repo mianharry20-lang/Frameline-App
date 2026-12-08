@@ -295,13 +295,14 @@ struct ThumbView: View {
     let url: URL
     let maskDir: URL
     var size: Int = 480
+    var fill = false
     @State private var image: NSImage?
     @State private var loadedKey = ""
 
     var body: some View {
         let key = Engine.thumbKey(photo, size: size)
         ZStack {
-            if let img = Engine.shared.cachedThumbnail(key: key) ?? image { Image(nsImage: img).resizable().aspectRatio(contentMode: .fit) }
+            if let img = Engine.shared.cachedThumbnail(key: key) ?? image { Image(nsImage: img).resizable().aspectRatio(contentMode: fill ? .fill : .fit) }
             else { ProgressView().controlSize(.small).opacity(0.5) }
         }
         .task(id: key) {

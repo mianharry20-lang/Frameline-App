@@ -80,6 +80,10 @@ final class AppState: ObservableObject {
     @Published var showExport = false
     @Published var showRetouch = false
     @Published var showCameraSync = false
+    @Published var showProofing = false
+    @Published var showImportPicks = false
+    @Published var album: Album.Design? { didSet { if album == nil { refreshAlbums() } } }
+    @Published var albums: [Album.Design] = []
     @Published var showHelp = false
     @Published var showSlideshow = false
     @Published var groupDialog: GroupDialog?
@@ -1105,7 +1109,7 @@ final class AppState: ObservableObject {
             return true
         }
         if let r = NSApp.keyWindow?.firstResponder, r is NSTextView { return false }
-        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showCameraSync || showShortcuts || showCull || showClaudeConnect { return false }
+        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showCameraSync || showProofing || showImportPicks || album != nil || showShortcuts || showCull || showClaudeConnect { return false }
         guard let sc = Shortcut(event: e) else { return false }
         return KeyMap.handle(sc, self)
     }
@@ -1202,4 +1206,20 @@ enum AppearanceMode: String, CaseIterable {
     static var current: AppearanceMode { AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system }
     var scheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
     var nsAppearance: NSAppearance? { self == .light ? NSAppearance(named: .aqua) : self == .dark ? NSAppearance(named: .darkAqua) : nil }
+}
+
+extension AppState {
+    func refreshAlbums() { albums = library.map { Album.list($0) } ?? [] }
+
+    /// Lays the chosen photos out on album spreads (in the order they were taken) and opens the album.
+    func newAlbum(_ ids: [UUID]? = nil) {
+        guard let lib = library else { return }
+        let photos = (ids ?? targets).compactMap { lib.photo($0) }.sorted { $0.captured < $1.captured }
+        if photos.isEmpty { flash("Choose the photos for the album first"); return }
+        let per = UserDefaults.standard.object(forKey: "album.per") as? Double ?? 3
+        let d = Album.autoLayout(photos, size: UserDefaults.standard.integer(forKey: "album.size"), perSpread: per,
+                                 name: "Album " + Date().formatted(date: .abbreviated, time: .omitted))
+        Album.save(lib, d); refreshAlbums()
+        album = d
+    }
 }

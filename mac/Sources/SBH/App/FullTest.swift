@@ -504,6 +504,54 @@ extension AppState {
             log.check("colour match warms and brightens a cool, dark camera", d.temp > 0 && d.exposure > 0, "temp \(d.temp), exp \(d.exposure)")
         }
 
+        // ───────── Client gallery (proofing)
+        do {
+            let tpl = Proofing.template()
+            log.check("client gallery page is in the app", tpl?.contains("/*DATA*/") == true)
+            let order = lib.photos.map(\.id)
+            let g = Proofing.remember(lib, title: "Self test", ids: order)
+            let page = tpl.flatMap { Proofing.page(template: $0, id: g.id.uuidString, title: "A </script> B", by: "Studio", srcs: order.indices.map { String(format: "photos/%03d.jpg", $0 + 1) }) }
+            log.check("client gallery page carries its data safely", page?.contains("\"photos/001.jpg\"") == true && page?.contains("A </script> B") == false)
+            log.check("number ranges are written compactly", Proofing.ranges([1, 2, 3, 5, 7, 8]) == "1-3,5,7,8")
+            let parsed = Proofing.parse("hi\n[BILDFANG-PICKS|\(g.id.uuidString)|Ayesha|1,3-3]")
+            log.check("client selection code is read back", parsed.count == 1 && parsed[0].who == "Ayesha" && parsed[0].numbers == [1, 3])
+            for id in order { lib.update(id) { $0.flag = 0 } }
+            let res = Proofing.apply(lib, text: "[BILDFANG-PICKS|\(g.id.uuidString)|Ayesha|1,2,999]")
+            log.check("client picks become Picks and a collection", res.count == 1 && res[0].found == min(2, order.count) && res[0].missing >= 1 && lib.photo(order[0])?.flag == 1 && res[0].collection != nil,
+                      "\(res.first?.found ?? 0) found")
+            log.check("unknown gallery codes change nothing", Proofing.apply(lib, text: "[BILDFANG-PICKS|nope|x|1]").first?.collection == nil)
+        }
+
+        // ───────── Album design
+        do {
+            var shapes: [Photo] = []
+            for (w, h) in [(6000, 4000), (4000, 6000), (4000, 6000), (6000, 4000), (6000, 4000), (4000, 6000), (6000, 4000), (6000, 4000), (4000, 6000), (6000, 2000), (6000, 4000)] {
+                var p = Photo(file: "x.jpg", name: "x"); p.width = w; p.height = h; shapes.append(p)
+            }
+            let d = Album.autoLayout(shapes, size: 0, perSpread: 3)
+            let placed = d.spreads.flatMap(\.photos)
+            log.check("album: every photo is placed once", placed.count == shapes.count && Set(placed).count == shapes.count && d.spreads.allSatisfy { Album.templates[$0.template].count == $0.photos.count },
+                      d.spreads.map { "\($0.photos.count)" }.joined(separator: " "))
+            let worst = d.spreads.map { s in Album.score(s.template, s.photos.map { id in Album.photoAspect(shapes.first { $0.id.uuidString == id }!) }, d.aspect) }.max() ?? 9
+            log.check("album: photos keep their shape", worst < 0.45, String(format: "worst %.2f", worst))
+            let px = Album.pixels(d, dpi: 300)
+            log.check("album: 12×36 at 300 dpi is 10800×3600", px.w == 10800 && px.h == 3600)
+            if let p = lib.photo(a.id) {
+                var real = Album.Design(); real.spreads = [Album.Spread(template: 2, photos: [p.id.uuidString, p.id.uuidString])]
+                let img = Album.render(real, real.spreads[0], W: 900, H: 300) { _, le in Album.photoImage(p, url: lib.url(for: p), maskDir: lib.masksDir, longEdge: le) }
+                let dest = outDir.appendingPathComponent("spread.jpg")
+                do {
+                    try Album.writeJPEG(img, to: dest, dpi: 25)
+                    let cg = CGImageSourceCreateWithURL(dest as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+                    log.check("album spread renders and saves", cg?.width == 900 && cg?.height == 300, "\(cg?.width ?? 0)×\(cg?.height ?? 0)")
+                } catch { log.check("album spread renders and saves", false, error.localizedDescription) }
+            }
+            newAlbum(lib.photos.map(\.id))
+            log.check("album opens from the library", album != nil && albums.contains { $0.id == album?.id })
+            if let al = album { Album.delete(lib, al) }
+            album = nil
+        }
+
         // ───────── Thumbnails
         if let p = lib.photo(c.id) {
             Engine.shared.forget(url: lib.url(for: p))

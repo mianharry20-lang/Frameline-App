@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'mac/**'
+      - 'shared/**'
       - '.github/workflows/mac-app.yml'
       - 'tools/**'
       - 'legal/**'

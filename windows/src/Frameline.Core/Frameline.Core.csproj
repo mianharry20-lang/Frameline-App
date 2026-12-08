@@ -19,4 +19,8 @@
     <!-- on-device AI models (licences in THIRD-PARTY-NOTICES) -->
     <None Include="../../models/*.onnx;../../models/LICENSES.txt" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- client proofing page, shared with the Mac app -->
+    <EmbeddedResource Include="../../../shared/proofing.html" LogicalName="proofing.html" />
+  </ItemGroup>
 </Project>

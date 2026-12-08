@@ -23,6 +23,15 @@ public sealed class ExportOptions
     public string LogoPath = "";          // PNG logo ("" = none)
     public double LogoSize = 12;          // width, % of the long edge
     public int Social, SocialFit;         // see Social.Sizes / Social.Fits
+    public static ExportOptions FromPrefs() => new()
+    {
+        Format = Prefs.Str("export.format") ?? "JPEG", Quality = Prefs.Num("export.quality", 90), Resize = Prefs.Bool("export.resize", false),
+        LongEdge = (int)Prefs.Num("export.long", 2048), Sharpen = (int)Prefs.Num("export.sharpen", 0), Naming = (int)Prefs.Num("export.naming", 0),
+        Watermark = Prefs.Bool("export.wm", false), WatermarkText = Prefs.Str("export.wmText") ?? "", WatermarkSize = Prefs.Num("export.wmSize", 3), WatermarkOpacity = Prefs.Num("export.wmOpacity", 60),
+        WatermarkPos = (int)Prefs.Num("export.wmPos", 0), LogoPath = Prefs.Str("export.logo") ?? "", LogoSize = Prefs.Num("export.logoSize", 12),
+        Social = (int)Prefs.Num("export.social", 0), SocialFit = (int)Prefs.Num("export.socialFit", 0),
+    };
+
     public string Ext => Format switch { "PNG" => "png", "TIFF" => "tif", _ => "jpg" };
 }
 
@@ -34,14 +43,7 @@ public static class ExportDialog
         var S = AppState.Current; var lib = S.Library;
         if (lib == null) return;
         var ids = S.Targets; if (ids.Count == 0) { S.Flash("Choose photos to export first"); return; }
-        var o = new ExportOptions
-        {
-            Format = Prefs.Str("export.format") ?? "JPEG", Quality = Prefs.Num("export.quality", 90), Resize = Prefs.Bool("export.resize", false),
-            LongEdge = (int)Prefs.Num("export.long", 2048), Sharpen = (int)Prefs.Num("export.sharpen", 0), Naming = (int)Prefs.Num("export.naming", 0),
-            Watermark = Prefs.Bool("export.wm", false), WatermarkText = Prefs.Str("export.wmText") ?? "", WatermarkSize = Prefs.Num("export.wmSize", 3), WatermarkOpacity = Prefs.Num("export.wmOpacity", 60),
-            WatermarkPos = (int)Prefs.Num("export.wmPos", 0), LogoPath = Prefs.Str("export.logo") ?? "", LogoSize = Prefs.Num("export.logoSize", 12),
-            Social = (int)Prefs.Num("export.social", 0), SocialFit = (int)Prefs.Num("export.socialFit", 0),
-        };
+        var o = ExportOptions.FromPrefs();
         var p = new StackPanel { Spacing = 6 };
         p.Children.Add(Ui.Label($"Export {ids.Count} Photo{(ids.Count == 1 ? "" : "s")}", 18, Ui.Text, FontWeight.SemiBold));
         var naming = Ui.Combo(new[] { ("0", "Original file name"), ("1", "File name + “-edit”"), ("2", "Custom name + sequence") }, o.Naming.ToString(), v => o.Naming = int.Parse(v), 240);
@@ -145,6 +147,14 @@ public static class ExportDialog
 
     public static void Export(Library lib, Photo p, string file, ExportOptions o)
     {
+        var bytes = Render(lib, p, o);
+        var tmp = file + ".part";
+        File.WriteAllBytes(tmp, bytes);
+        File.Move(tmp, file, true);
+    }
+
+    public static byte[] Render(Library lib, Photo p, ExportOptions o)
+    {
         var src = Codec.Decode(lib.PathFor(p)) ?? throw new IOException("unreadable");
         var img = Eng.Shared.Output(src, p.settings, new Eng.Options { FullScale = 1, MaskDir = lib.MasksDir });
         if (o.Social > 0) img = Social.Frame(img, o.Social, o.SocialFit);
@@ -164,9 +174,7 @@ public static class ExportDialog
                 bytes = data.ToArray();
             }
         }
-        var tmp = file + ".part";
-        File.WriteAllBytes(tmp, bytes);
-        File.Move(tmp, file, true);
+        return bytes;
     }
 
     /// Logo and / or text, stacked (logo above the text), at the chosen position.

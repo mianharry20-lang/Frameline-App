@@ -83,6 +83,9 @@ struct RootView: View {
         .sheet(isPresented: $state.showExport) { ExportSheet().environmentObject(state) }
         .sheet(isPresented: $state.showRetouch) { RetouchSheet().environmentObject(state) }
         .sheet(isPresented: $state.showCameraSync) { CameraSyncSheet().environmentObject(state) }
+        .sheet(isPresented: $state.showProofing) { ProofingSheet().environmentObject(state) }
+        .sheet(isPresented: $state.showImportPicks) { ImportPicksSheet().environmentObject(state) }
+        .sheet(item: $state.album) { AlbumView(design: $0).environmentObject(state) }
         .sheet(isPresented: $state.showCull) { CullSheet().environmentObject(state) }
         .sheet(isPresented: $state.showClaudeConnect, onDismiss: { state.claudeConnected = ClaudeDesktopConfig.isConnected() }) { ClaudeConnectSheet() }
         .sheet(isPresented: $state.showHelp) { HelpSheet().environmentObject(state) }

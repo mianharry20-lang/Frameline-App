@@ -263,6 +263,20 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     var re = new Library(root);
     Check("catalog saves and loads (rating, edit, virtual copy)", re.Photo(added[0])?.rating == 4 && re.Photo(added[0])?.settings.exposure == 0.7 && re.Photo(vc)?.virtualCopy != null && re.Photos.Count == 3);
     Check("unsafe catalog paths never leave the library", !Library.IsSafeRelativePath("../x.jpg") && !Library.IsSafeRelativePath("C:/x.jpg") && !Library.IsSafeRelativePath("a\\b.jpg") && Library.IsSafeRelativePath("2024/05-01/a.jpg"));
+    {   // client proofing gallery: page data, code round trip, picks come back as flags + collection
+        var order = re.Photos.Select(p => p.id).ToList();
+        var g = Proofing.Remember(re, "Mehndi <Night>", order);
+        var page = Proofing.Page(g.id, "Mehndi </script> Night", "Studio", order.Select((_, i) => $"photos/{i + 1:000}.jpg").ToList());
+        Check("proofing page carries its data safely", page.Contains("\"photos/001.jpg\"") && page.Contains(g.id) && !page.Contains("Mehndi </script>") && page.Contains("/*END*/"));
+        var parsed = Proofing.Parse("hi!\nMy selection: 2 photos\n[BILDFANG-PICKS|" + g.id + "|Ayesha|1,3-3]\nthanks");
+        Check("client selection code is read back", parsed.Count == 1 && parsed[0].Who == "Ayesha" && parsed[0].Numbers.SequenceEqual(new[] { 1, 3 }));
+        Check("number ranges are written compactly", Proofing.Ranges(new[] { 1, 2, 3, 5, 7, 8 }) == "1-3,5,7,8");
+        var res = Proofing.Apply(re, "[BILDFANG-PICKS|" + g.id + "|Ayesha|1,3,9]");
+        var col = res[0].Collection;
+        Check("client picks become Picks and a collection", res[0].Found == 2 && res[0].Missing == 1 && re.Photo(order[0])!.flag == 1 && re.Photo(order[2])!.flag == 1 && col != null && col.photoIDs.Count == 2 && col.name.Contains("Ayesha"),
+            $"{res[0].Found} found, {res[0].Missing} missing");
+        Check("unknown gallery codes are reported, not guessed", Proofing.Apply(re, "[BILDFANG-PICKS|nope|x|1]")[0].Collection == null);
+    }
     re.Remove(new HashSet<string> { added[1] }, true);
     Check("remove deletes the photo and its file", re.Photo(added[1]) == null && re.Photos.Count == 2);
     Directory.Delete(root, true); Directory.Delete(inbox, true);
@@ -392,6 +406,35 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("whole photo with white border: border is white, photo in the middle", top.r > 0.95 && top.g > 0.95 && Math.Abs(white.Average(500, 640, 580, 710).r - land.Average(1460, 960, 1540, 1040).r) < 0.05);
     var blur = Social.Frame(land, 2, 1);
     Check("blurred border is darker than the photo", blur.Average(0, 0, 1080, 100).g < land.Average(0, 0, 3000, 2000).g);
+}
+
+// ── album design ──
+{
+    var ps = new List<Photo>();
+    var shapes = new[] { (6000, 4000), (4000, 6000), (4000, 6000), (6000, 4000), (6000, 4000), (4000, 6000), (6000, 4000), (6000, 4000), (4000, 6000), (6000, 2000), (6000, 4000) };
+    foreach (var (w, h) in shapes) ps.Add(new Photo { width = w, height = h });
+    var d = Album.AutoLayout(ps, 0, 3);
+    var placed = d.spreads.SelectMany(s => s.photos).ToList();
+    Check("album: every photo is placed once, in story order per spread", placed.Count == ps.Count && placed.Distinct().Count() == ps.Count
+        && d.spreads.All(s => Album.Templates[s.template].Length == s.photos.Count), $"{d.spreads.Count} spreads: {string.Join(" ", d.spreads.Select(s => s.photos.Count))}");
+    double worst = d.spreads.Max(s => Album.Score(s.template, s.photos.Select(id => Album.PhotoAspect(ps.First(p => p.id == id))).ToList(), d.Aspect));
+    Check("album: photos keep their shape (little cropping)", worst < 0.45, $"worst {worst:0.00}; " + string.Join(" ", d.spreads.Select(s => $"t{s.template}[" + string.Join(",", s.photos.Select(id => Album.PhotoAspect(ps.First(p => p.id == id)).ToString("0.0"))) + "]")));
+    var (W, H) = Album.Pixels(d, 300);
+    Check("album: 12×36 spread at 300 dpi is 10800×3600", W == 10800 && H == 3600);
+    bool inside = true, gutter = true;
+    for (int t = 0; t < Album.Templates.Length; t++)
+        foreach (var (x, y, w, h) in Album.Cells(d, t, 3600, 1200))
+        {
+            inside &= x >= 0 && y >= 0 && x + w <= 3600 && y + h <= 1200;
+            if (t != 0) gutter &= x + w <= 1800 || x >= 1800;
+        }
+    Check("album: cells stay inside the page and off the fold", inside && gutter);
+    var s0 = d.spreads[0];
+    var img = Album.Render(d, s0, 900, 300, (id, le) => ImageF.Solid(300, 200, 0.2f, 0.4f, 0.6f));
+    var edge = img.Average(0, 0, 900, 4); var mid = img.Average(440, 140, 460, 160);
+    Check("album: spread renders with white margins and photos", img.W == 900 && edge.r > 0.95 && (mid.r < 0.95 || s0.photos.Count == 2), $"edge {edge.r:0.00}");
+    int next = Album.NextTemplate(s0.template, s0.photos.Count);
+    Check("album: another layout for the same photos", Album.Templates[next].Length == s0.photos.Count && (Album.TemplatesFor(s0.photos.Count).Count() == 1 || next != s0.template));
 }
 
 // ── on-device AI (ONNX models in the Models folder) ──

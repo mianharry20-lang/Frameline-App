@@ -16,6 +16,7 @@ cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
 xcrun coremlcompiler compile Resources/SFace.mlpackage "$APP/Contents/Resources/"
 test -d "$APP/Contents/Resources/SFace.mlmodelc"
 cp ../windows/models/LICENSES.txt "$APP/Contents/Resources/MODEL-LICENSES.txt"
+cp ../shared/proofing.html "$APP/Contents/Resources/proofing.html"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 ICONSET=dist/AppIcon.iconset
 mkdir -p "$ICONSET"
