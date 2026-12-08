@@ -1,0 +1,31 @@
+FRAMELINE — END-USER LICENCE AGREEMENT
+=====================================
+
+By installing or using Frameline you agree to these terms.
+
+1. Licence. Haris ("the author") grants you a personal, non-exclusive, non-transferable licence to
+   use Frameline on the computer(s) your licence key was made for. You pay once; there is no
+   subscription. Updates of the same major version are free.
+
+2. What you may not do. You may not copy, share, sell, rent or publish Frameline or your keys; get
+   around or remove the activation; or decompile or modify the program, except where the law
+   allows it regardless of this agreement. The open-source parts listed in
+   THIRD-PARTY-NOTICES.txt stay under their own licences.
+
+3. Your photos. Your photos, edits and catalog stay on your computer or in the storage you choose
+   (for example your own Google Drive). Frameline does not upload, collect, sell or share them, and
+   activation works offline. The optional Claude connector (Mac) never receives your photos, file
+   names or camera / location data.
+
+4. Moving to a new computer. A licence key works on one computer. If you replace your computer,
+   contact support with your old and new Computer ID for a new key.
+
+5. No warranty. Frameline is provided "as is". Keep backups of your photos: the author is not
+   liable for lost data, lost income or other damage, to the extent the law allows.
+
+6. Ending. This licence ends automatically if you break these terms. Time-limited licences end on
+   the date shown when you activated.
+
+7. Law. These terms are governed by the laws of Pakistan.
+
+© Haris. All rights reserved.

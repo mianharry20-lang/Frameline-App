@@ -26,6 +26,7 @@ UninstallDisplayIcon={app}\Frameline.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=..\..\legal\EULA.txt
 MinVersion=10.0
 
 [Languages]
@@ -36,6 +37,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\legal\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\legal\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Frameline"; Filename: "{app}\Frameline.exe"

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frameline Photo Editor</title>
+<meta name="claude:search" content="Sales website for Frameline, a one-time-purchase photo editor and AI culling app for Mac and Windows made for wedding and event photographers. Visitors compare the before and after of a photo, read features, see a three-year cost comparison with subscriptions, choose a plan, order, ask for support or leave feedback. Dark navy and ice-blue product landing page like a software launch site.">
+<meta name="description" content="Frameline: cull, edit and deliver a whole wedding on your own computer. AI culling, wedding presets, masks, Lightroom preset import. Mac and Windows. Pay once, no subscription. Your clients' photos never leave your computer.">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE occasion: a product launch for working photographers, confident and calm
+   IDEA a photographer's light table: real photos laid out, a loupe line you drag across one
+   PICTURE a large before/after of a wedding portrait edited by Frameline, a strip of looks under it
+   COLOUR Frameline's own crystal palette: night navy ground, ice blue lead, violet support, gold for stars
+   TYPE Manrope 800 display + Inter text
+   LAYOUT laptop: title column left, photo right running full height; phone: title, photo, buttons */
+:root{color-scheme:dark;--bg:#0d111b;--bg2:#141127;--panel:#171b28;--panel2:#1d2233;--ink:#eceef3;--dim:#a3a8b6;--edge:rgba(255,255,255,.12);--a1:#6bc7ff;--a2:#9e8fff;--gold:#f2bd4d;--ok:#5fd39a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+a{color:var(--a1)}
+h1,h2,h3{font-family:Manrope,Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(36px,5vw,58px);font-weight:800;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,42px);font-weight:800;text-wrap:balance}
+h3{font-size:20px;font-weight:700}
+p{margin:0}
+.band{padding:clamp(48px,7vw,104px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:18px;color:var(--dim);max-width:60ch}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:999px;border:0;font:600 15px Inter,sans-serif;color:var(--ink);background:rgba(255,255,255,.1);cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.17)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
+.btn.go{background:linear-gradient(90deg,var(--a1),var(--a2));color:#0b0f1a}
+.btn.go:hover{filter:brightness(1.08)}
+nav{position:sticky;top:0;z-index:20;background:rgba(13,17,27,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--edge)}
+nav .wrap{display:flex;align-items:center;gap:20px;padding:10px max(5vw,16px);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:800 19px Manrope,sans-serif;color:var(--ink);text-decoration:none;margin-right:auto}
+.brand img{width:34px;height:34px;border-radius:9px}
+.brand small{display:block;font:500 11px Inter,sans-serif;color:var(--dim);letter-spacing:0}
+nav .links{display:flex;gap:18px;flex-wrap:wrap}
+nav .links a{color:var(--dim);text-decoration:none;font-size:15px}
+nav .links a:hover{color:var(--ink)}
+.hero{background:radial-gradient(1200px 600px at 75% 20%,rgba(107,199,255,.16),transparent 60%),linear-gradient(135deg,var(--bg),var(--bg2));padding-top:clamp(32px,5vw,72px)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero .lead{margin:18px 0 26px}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.price-hint{color:var(--dim);font-size:14px}
+.facts{display:flex;gap:22px;flex-wrap:wrap;margin-top:28px;color:var(--dim);font-size:14px}
+.facts b{display:block;color:var(--ink);font:800 22px Manrope,sans-serif}
+.compare{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);border:1px solid var(--edge);aspect-ratio:3/2;background:#111;touch-action:pan-y;user-select:none;cursor:ew-resize}
+.compare img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.compare .after{clip-path:inset(0 0 0 var(--cut,50%))}
+.compare .line{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:2px;background:#fff;transform:translateX(-1px)}
+.compare .knob{position:absolute;top:50%;left:var(--cut,50%);width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;font:700 16px Inter;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.compare .tag{position:absolute;bottom:12px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.55);font-size:13px;color:#fff}
+.compare .tag.l{left:12px}.compare .tag.r{right:12px}
+.cap{color:var(--dim);font-size:13px;margin-top:10px}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.look{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--edge);aspect-ratio:3/2;cursor:pointer;background:#111}
+.look img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s}
+.look .b{opacity:0}
+.look:hover .b,.look.show .b{opacity:1}
+.look span{position:absolute;left:8px;bottom:8px;font-size:12.5px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff}
+.pain{background:#0a0d15}
+.cost{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.bars{display:grid;gap:14px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 6.5em;gap:12px;align-items:center;font-size:15px}
+.bar .t{height:28px;border-radius:7px;background:rgba(255,255,255,.14)}
+.bar .t i{display:block;height:100%;border-radius:7px;background:#5b6175}
+.bar.us .t i{background:linear-gradient(90deg,var(--a1),var(--a2))}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.bar.us{font-weight:600}
+.src{color:var(--dim);font-size:13px;margin-top:14px}
+.feature{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center;padding:clamp(28px,4vw,48px) 0;border-top:1px solid var(--edge)}
+.feature:nth-of-type(even) .shot{order:-1}
+.feature ul{margin:14px 0 0;padding-left:20px;color:var(--dim)}
+.feature li{margin:6px 0}
+.shot{border-radius:14px;overflow:hidden;border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.chip{display:inline-block;font-size:12.5px;padding:3px 10px;border-radius:999px;background:rgba(107,199,255,.14);color:var(--a1);margin-top:12px}
+.privacy{background:linear-gradient(135deg,#10162a,#1a1430)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:26px;margin-top:30px}
+.pgrid h3{font-size:18px;margin-bottom:6px}
+.pgrid p{color:var(--dim)}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:30px;max-width:900px}
+.plan{background:var(--panel);border:1px solid var(--edge);border-radius:18px;padding:28px;display:flex;flex-direction:column;gap:14px}
+.plan.best{border-color:rgba(107,199,255,.5);background:linear-gradient(180deg,#1a2238,var(--panel))}
+.amount{font:800 clamp(40px,5vw,54px) Manrope,sans-serif;letter-spacing:-.03em;white-space:nowrap}
+.amount small{font:500 15px Inter;color:var(--dim);letter-spacing:0;margin-left:6px}
+.plan ul{margin:0;padding-left:20px;color:var(--dim);flex:1}
+.plan li{margin:5px 0}
+.cur{display:inline-flex;border:1px solid var(--edge);border-radius:999px;padding:3px;margin-top:18px}
+.cur button{border:0;background:none;color:var(--dim);font:600 14px Inter;padding:8px 16px;border-radius:999px;cursor:pointer;min-height:38px}
+.cur button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--ink)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:20px;margin-top:34px}
+.steps div{border-top:2px solid var(--a1);padding-top:14px}
+.steps b{font:800 34px Manrope;color:var(--a1);display:block;line-height:1}
+.steps p{color:var(--dim);margin-top:8px}
+.help{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:30px}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:24px}
+label{display:block;font-size:14px;color:var(--dim);margin:12px 0 5px}
+input,select,textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0f131e;border:1px solid var(--edge);border-radius:10px;padding:11px 12px;min-height:46px}
+textarea{min-height:110px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.stars{display:flex;gap:4px}
+.stars button{background:none;border:0;font-size:30px;line-height:1;color:#3b4052;cursor:pointer;min-width:44px;min-height:44px}
+.stars button.on{color:var(--gold)}
+.msg{margin-top:12px;font-size:14px;min-height:1.4em}
+.msg.ok{color:var(--ok)}.msg.err{color:#ff8a80}
+details{border-top:1px solid var(--edge);padding:16px 0}
+details summary{cursor:pointer;font-weight:600;font-size:17px;list-style:none}
+details summary::after{content:"+";float:right;color:var(--dim)}
+details[open] summary::after{content:"–"}
+details p{color:var(--dim);margin-top:10px;max-width:75ch}
+dialog{border:1px solid var(--edge);border-radius:18px;background:var(--panel2);color:var(--ink);padding:26px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(5,7,12,.7)}
+footer{border-top:1px solid var(--edge);color:var(--dim);font-size:14px}
+footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+.sample{font-size:12.5px;color:var(--dim)}
+@media(max-width:900px){.hero .wrap,.cost,.feature,.help{grid-template-columns:minmax(0,1fr)}.feature:nth-of-type(even) .shot{order:0}.plans{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){nav .links{display:none}.bar{grid-template-columns:minmax(0,7em) minmax(0,1fr) 5.5em;font-size:14px}.row2{grid-template-columns:minmax(0,1fr)}.looks{gap:8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.look img{transition:none}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#top"><img src="assets/icon.png" alt=""><span>Frameline<small>by Haris</small></span></a>
+  <div class="links"><a href="#features">Features</a><a href="#cost">Price</a><a href="#privacy">Privacy</a><a href="#support">Support</a></div>
+  <a class="btn go" href="#pricing">Buy Frameline</a>
+</div></nav>
+
+<header class="band hero" id="top"><div class="wrap">
+  <div>
+    <h1>Cull, edit and deliver a whole wedding on your own computer</h1>
+    <p class="lead">Frameline picks your best shots, edits them in your style with presets made for weddings, mehndi, baraat and walima, and exports them ready for the client. Pay once and keep it. Your clients' photos never leave your computer.</p>
+    <div class="ctas"><a class="btn go" href="#pricing">See plans</a><a class="btn" href="#features">What it does</a><span class="price-hint" id="heroPrice"></span></div>
+    <div class="facts">
+      <div><b>One payment</b>no subscription</div>
+      <div><b>Mac + Windows</b>same looks on both</div>
+      <div><b>Offline</b>no uploads, ever</div>
+    </div>
+  </div>
+  <div>
+    <div class="compare" id="compare" role="slider" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+      <img src="assets/hero-before.jpg" alt="Wedding portrait before editing">
+      <img class="after" src="assets/hero-after.jpg" alt="The same portrait after the Golden Hour Glow preset">
+      <div class="line"></div><div class="knob">⇆</div>
+      <span class="tag l">Original</span><span class="tag r">Frameline · Golden Hour Glow</span>
+    </div>
+    <div class="looks" id="looks">
+      <div class="look"><img src="assets/film-before.jpg" alt="Couple portrait, original"><img class="b" src="assets/film-after.jpg" alt="With Timeless Film"><span>Timeless Film</span></div>
+      <div class="look"><img src="assets/moody-before.jpg" alt="Couple portrait, original"><img class="b" src="assets/moody-after.jpg" alt="With Moody Matte"><span>Moody Matte</span></div>
+      <div class="look"><img src="assets/mono-before.jpg" alt="Bride and groom, original"><img class="b" src="assets/mono-after.jpg" alt="With Classic Mono"><span>Classic Mono</span></div>
+    </div>
+    <p class="cap">Drag across the photo, or touch a look. Every "after" here was made by Frameline itself, with one click.</p>
+  </div>
+</div></header>
+
+<section class="band pain" id="cost"><div class="wrap cost">
+  <div>
+    <h2>Three years of subscriptions, or one Frameline</h2>
+    <p class="lead" style="margin-top:16px">Editing and AI culling usually means two monthly bills that never stop. Frameline does both, and it is yours after one payment.</p>
+  </div>
+  <div>
+    <div class="bars" id="bars"></div>
+    <p class="src">Lightroom plan $14.99 a month (Adobe, 2026 price) and Aftershoot Select $10 a month billed yearly (Aftershoot's own pricing), over 36 months. Frameline Standard, one payment.</p>
+  </div>
+</div></section>
+
+<section class="band" id="features"><div class="wrap">
+  <h2>Everything between the memory card and the client</h2>
+  <div class="feature">
+    <div><h3>AI culling that knows a wedding</h3><p class="lead" style="margin-top:10px">Point it at 3,000 photos and come back to picks and rejects.</p>
+      <ul><li>Finds out-of-focus and shaken shots</li><li>Groups bursts and keeps the best frame of each</li><li>Flags exposure problems; on Mac also closed eyes</li><li>Nothing is deleted: change any decision with P or X</li></ul></div>
+    <img class="shot" src="assets/app-culling.jpg" alt="Frameline AI culling screen with picks and scores" loading="lazy">
+  </div>
+  <div class="feature">
+    <div><h3>Presets made for the events you shoot</h3><p class="lead" style="margin-top:10px">Baraat, Bridal Portraits, Haldi &amp; Mayun, Mehndi, Nikah, Walima, Pre-Wedding, plus event, studio and video looks.</p>
+      <ul><li>"Fit presets to each photo" balances every picture after the look</li><li>Dark suits stay navy, skin stays skin</li><li>Install your Lightroom presets: .xmp, .lrtemplate, DNG or a .zip pack</li></ul></div>
+    <img class="shot" src="assets/app-develop.jpg" alt="Frameline Develop screen with a wedding preset applied" loading="lazy">
+  </div>
+  <div class="feature">
+    <div><h3>A full editor, Lightroom-style</h3><p class="lead" style="margin-top:10px">If you know Lightroom, you already know Frameline: the same panels and the same shortcuts.</p>
+      <ul><li>Tone curve, colour mixer, colour grading, detail, lens, transform, effects</li><li>Masks: radial, linear, brush, colour, luminance; on Mac also subject, sky and people</li><li>Crop, healing, before / after, snapshots, history, virtual copies</li><li>Export JPEG, PNG or 16-bit TIFF with your watermark</li></ul></div>
+    <img class="shot" src="assets/app-masks.jpg" alt="Frameline radial mask on a portrait" loading="lazy">
+  </div>
+  <div class="feature">
+    <div><h3>Fast on the computer you already have</h3><p class="lead" style="margin-top:10px">Measured on our Windows test machine:</p>
+      <ul><li>Opens a photo in Develop in 0.35 seconds</li><li>Live preview while dragging a slider: 52 milliseconds</li><li>Three full-size JPEGs exported in 0.7 seconds</li></ul>
+      <span class="chip">Mac: make a preset from any screenshot with Claude</span></div>
+    <img class="shot" src="assets/app-library.jpg" alt="Frameline library grid of wedding photos" loading="lazy">
+  </div>
+</div></section>
+
+<section class="band privacy" id="privacy"><div class="wrap">
+  <h2>Your clients trusted you with their day. Frameline keeps it that way.</h2>
+  <div class="pgrid">
+    <div><h3>Nothing is uploaded</h3><p>Culling, editing and export all run on your computer. There is no account and no cloud.</p></div>
+    <div><h3>No camera or GPS data in exports</h3><p>Exported photos carry no location, camera serial or capture details unless you ask for camera info.</p></div>
+    <div><h3>Activation works offline</h3><p>Your licence is checked on your computer. Frameline never phones home.</p></div>
+    <div><h3>AI help without seeing photos</h3><p>The optional Claude connector on Mac edits by numbers. It never receives a photo, a name or a location.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="pricing"><div class="wrap">
+  <h2>Pay once. Edit forever.</h2>
+  <p class="lead" style="margin-top:14px">Every plan includes all features, all presets and free updates of version 1.</p>
+  <div class="cur" role="group" aria-label="Currency"><button id="cUSD" aria-pressed="true">US $</button><button id="cPKR" aria-pressed="false">Pakistani Rs</button></div>
+  <div class="plans">
+    <div class="plan"><h3>Standard</h3><div class="amount" id="pStd"></div>
+      <ul><li>1 computer, Mac or Windows</li><li>All presets, AI culling, masks, export</li><li>Free updates of version 1</li><li>Support by WhatsApp and email</li></ul>
+      <button class="btn go" data-plan="Standard">Buy Standard</button></div>
+    <div class="plan best"><h3>Studio</h3><div class="amount" id="pStu"></div>
+      <ul><li>2 computers, any mix of Mac and Windows</li><li>Everything in Standard</li><li>Move a licence to a new computer at any time</li><li>Priority support</li></ul>
+      <button class="btn go" data-plan="Studio">Buy Studio</button></div>
+  </div>
+  <div class="steps">
+    <div><b>1</b><h3>Order</h3><p>Choose a plan and send the order. You get payment details by WhatsApp or email.</p></div>
+    <div><b>2</b><h3>Install</h3><p>Download Frameline and open it. It shows your Computer ID.</p></div>
+    <div><b>3</b><h3>Activate</h3><p>Send the Computer ID; you receive your product key and licence key within hours.</p></div>
+  </div>
+</div></section>
+
+<section class="band pain" id="support"><div class="wrap">
+  <h2>Real help from the person who made it</h2>
+  <p class="lead" style="margin-top:14px">Something not working, or an idea for the next version? Write here and Haris answers personally.</p>
+  <div class="help">
+    <form class="card" id="supportForm" novalidate>
+      <h3>Get support</h3>
+      <div class="row2"><div><label for="sName">Your name</label><input id="sName" required autocomplete="name"></div>
+        <div><label for="sContact">WhatsApp or email</label><input id="sContact" required></div></div>
+      <div class="row2"><div><label for="sOS">Computer</label><select id="sOS"><option>Mac</option><option>Windows</option></select></div>
+        <div><label for="sTopic">Topic</label><select id="sTopic"><option>Activation / licence</option><option>Installing</option><option>Importing photos</option><option>Editing or presets</option><option>AI culling</option><option>Export</option><option>Something else</option></select></div></div>
+      <label for="sText">What happened?</label><textarea id="sText" required placeholder="What you did, what you expected and what you saw"></textarea>
+      <button class="btn go" style="margin-top:14px" type="submit">Send to support</button>
+      <div class="msg" id="sMsg" role="status"></div>
+    </form>
+    <form class="card" id="feedbackForm" novalidate>
+      <h3>Share feedback</h3>
+      <label>How do you like Frameline?</label>
+      <div class="stars" id="stars"></div>
+      <label for="fText">What should be better, or what do you love?</label><textarea id="fText" required></textarea>
+      <label for="fName">Name (optional)</label><input id="fName" autocomplete="name">
+      <button class="btn go" style="margin-top:14px" type="submit">Send feedback</button>
+      <div class="msg" id="fMsg" role="status"></div>
+    </form>
+  </div>
+  <div style="margin-top:40px;max-width:900px">
+    <h3 style="margin-bottom:6px">Questions</h3>
+    <details><summary>Does Frameline need internet?</summary><p>No. Installing, activating, editing, culling and exporting all work offline.</p></details>
+    <details><summary>Can I use my Lightroom presets?</summary><p>Yes. Drop .xmp, .lrtemplate, DNG presets or a whole .zip pack on Frameline. They appear in their own folders.</p></details>
+    <details><summary>Which computers does it run on?</summary><p>Mac with macOS 14 or newer (Apple silicon or Intel) and 64-bit Windows 10 or 11. 8 GB of memory is enough; 16 GB is comfortable for big RAW shoots.</p></details>
+    <details><summary>What happens when I change my computer?</summary><p>Send your old and new Computer ID and you get a new licence key for the new computer.</p></details>
+    <details><summary>Is it a subscription?</summary><p>No. You pay once. Updates of version 1 are free.</p></details>
+    <details><summary>Where are my photos kept?</summary><p>In a Frameline library folder you choose: on your computer, or in your own Google Drive folder if you want a backup.</p></details>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <div><b style="color:var(--ink)">Frameline</b> by Haris · version <span id="ver"></span><br>Mac and Windows photo editor and AI culling.</div>
+  <div id="contact"></div>
+  <div><a href="EULA.txt">Licence agreement</a> · <a href="THIRD-PARTY-NOTICES.txt">Open-source notices</a><br>Adobe and Lightroom are trademarks of Adobe Inc.; Frameline is not affiliated with Adobe.</div>
+</div></footer>
+
+<dialog id="order">
+  <form method="dialog" id="orderForm" novalidate>
+    <h3 id="oTitle">Order Frameline</h3>
+    <p class="sample" style="margin-top:6px">You pay after you receive the payment details; nothing is charged here.</p>
+    <label for="oName">Your name or studio</label><input id="oName" required autocomplete="name">
+    <label for="oContact">WhatsApp number or email</label><input id="oContact" required>
+    <div class="row2"><div><label for="oOS">Computer</label><select id="oOS"><option>Windows</option><option>Mac</option><option>Mac and Windows</option></select></div>
+      <div><label for="oPlan">Plan</label><select id="oPlan"><option>Standard</option><option>Studio</option></select></div></div>
+    <label for="oCid">Computer ID (if you already installed Frameline)</label><input id="oCid" placeholder="ABCD-EFGH-JKMN-PQRS" spellcheck="false">
+    <div class="ctas" style="margin-top:18px"><button class="btn go" id="oSend" type="button">Send order</button><button class="btn" value="cancel">Close</button></div>
+    <div class="msg" id="oMsg" role="status"></div>
+  </form>
+</dialog>
+
+<script src="site-config.js"></script>
+<script>
+{
+const C = Object.assign({ whatsapp: "", email: "", formEndpoint: "", prices: { USD: { standard: 89, studio: 149, symbol: "$" } }, downloads: {}, version: "1" }, window.FRAMELINE_SITE || {});
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let cur = "USD";
+try { if ((navigator.language || "").toLowerCase().endsWith("-pk")) cur = "PKR"; } catch (e) {}
+const fmt = (n, c) => (C.prices[c]?.symbol || "") + Number(n).toLocaleString("en-US");
+
+function prices() {
+  if (!C.prices[cur]) cur = "USD";
+  const p = C.prices[cur];
+  $("pStd").innerHTML = esc(fmt(p.standard, cur)) + "<small>once</small>";
+  $("pStu").innerHTML = esc(fmt(p.studio, cur)) + "<small>once</small>";
+  $("heroPrice").textContent = "From " + fmt(p.standard, cur) + ", once";
+  for (const c of ["USD", "PKR"]) { const b = $("c" + c); if (b) { b.setAttribute("aria-pressed", String(c === cur)); b.hidden = !C.prices[c]; } }
+  const usd = C.prices.USD?.standard || 89;
+  const rows = [["Lightroom plan", 14.99 * 36], ["Aftershoot culling", 10 * 36], ["Both together", 24.99 * 36], ["Frameline", usd]];
+  const max = rows[2][1];
+  $("bars").innerHTML = rows.map(([n, v], i) => `<div class="bar${i === 3 ? " us" : ""}"><span>${esc(n)}</span><span class="t"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><span class="v">$${Math.round(v).toLocaleString("en-US")}</span></div>`).join("");
+}
+$("cUSD").onclick = () => { cur = "USD"; prices(); };
+$("cPKR").onclick = () => { cur = "PKR"; prices(); };
+prices();
+$("ver").textContent = C.version;
+const contact = [];
+if (C.whatsapp) contact.push(`WhatsApp <a href="https://wa.me/${esc(C.whatsapp)}">+${esc(C.whatsapp)}</a>`);
+if (C.email) contact.push(`Email <a href="mailto:${esc(C.email)}">${esc(C.email)}</a>`);
+$("contact").innerHTML = contact.join("<br>");
+
+// before / after
+const cmp = $("compare");
+const setCut = x => { const v = Math.max(0, Math.min(100, x)); cmp.style.setProperty("--cut", v + "%"); cmp.setAttribute("aria-valuenow", Math.round(v)); };
+const fromEvent = e => { const r = cmp.getBoundingClientRect(); setCut((e.clientX - r.left) / r.width * 100); };
+let drag = false;
+cmp.addEventListener("pointerdown", e => { drag = true; cmp.setPointerCapture(e.pointerId); fromEvent(e); });
+cmp.addEventListener("pointermove", e => { if (drag) fromEvent(e); });
+cmp.addEventListener("pointerup", () => { drag = false; });
+cmp.addEventListener("keydown", e => { const v = parseFloat(cmp.getAttribute("aria-valuenow")); if (e.key === "ArrowLeft") setCut(v - 5); if (e.key === "ArrowRight") setCut(v + 5); });
+for (const l of document.querySelectorAll(".look")) l.addEventListener("click", () => l.classList.toggle("show"));
+
+// sending: the configured form service first, then a ready-written WhatsApp message, then email
+async function send(kind, fields, msgEl) {
+  const text = `Frameline ${kind}\n` + Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n");
+  msgEl.className = "msg"; msgEl.textContent = "Sending…";
+  if (C.formEndpoint) {
+    try {
+      const r = await fetch(C.formEndpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ kind, ...fields }) });
+      if (r.ok) { msgEl.className = "msg ok"; msgEl.textContent = "Sent. Haris will reply soon."; return true; }
+    } catch (e) {}
+  }
+  const wa = C.whatsapp ? `https://wa.me/${encodeURIComponent(C.whatsapp)}?text=${encodeURIComponent(text)}` : null;
+  const mail = C.email ? `mailto:${C.email}?subject=${encodeURIComponent("Frameline " + kind)}&body=${encodeURIComponent(text)}` : null;
+  const link = wa || mail;
+  if (!link) { msgEl.className = "msg err"; msgEl.textContent = "No contact is set up yet."; return false; }
+  window.open(link, "_blank", "noopener");
+  msgEl.className = "msg ok";
+  msgEl.innerHTML = `Your message is ready in ${wa ? "WhatsApp" : "your email app"}; press send there. If nothing opened, <a href="${esc(link)}" target="_blank" rel="noopener">open it here</a>.`;
+  return true;
+}
+const need = (ids, msgEl) => { for (const id of ids) if (!$(id).value.trim()) { $(id).focus(); msgEl.className = "msg err"; msgEl.textContent = "Please fill in the highlighted field."; return false; } return true; };
+
+// order
+const dlg = $("order");
+for (const b of document.querySelectorAll("[data-plan]")) b.addEventListener("click", () => {
+  $("oPlan").value = b.dataset.plan; $("oMsg").textContent = "";
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+});
+$("oSend").addEventListener("click", () => {
+  if (!need(["oName", "oContact"], $("oMsg"))) return;
+  const p = C.prices[cur], plan = $("oPlan").value;
+  send("order", { Name: $("oName").value.trim(), Contact: $("oContact").value.trim(), Plan: plan, Price: fmt(plan === "Studio" ? p.studio : p.standard, cur), Computer: $("oOS").value, "Computer ID": $("oCid").value.trim() || "(not yet)" }, $("oMsg"));
+});
+
+// support
+$("supportForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!need(["sName", "sContact", "sText"], $("sMsg"))) return;
+  send("support", { Name: $("sName").value.trim(), Contact: $("sContact").value.trim(), Computer: $("sOS").value, Topic: $("sTopic").value, Problem: $("sText").value.trim() }, $("sMsg"));
+});
+
+// feedback with stars
+let rating = 0;
+const stars = $("stars");
+stars.innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" aria-label="${i} star${i > 1 ? "s" : ""}" data-v="${i}">★</button>`).join("");
+const paint = () => stars.querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.v <= rating));
+stars.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { rating = +b.dataset.v; paint(); } });
+$("feedbackForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!rating) { $("fMsg").className = "msg err"; $("fMsg").textContent = "Choose 1 to 5 stars."; return; }
+  if (!need(["fText"], $("fMsg"))) return;
+  send("feedback", { Stars: rating + " / 5", Feedback: $("fText").value.trim(), Name: $("fName").value.trim() || "(not given)" }, $("fMsg"));
+});
+}
+</script>
+</body>
+</html>

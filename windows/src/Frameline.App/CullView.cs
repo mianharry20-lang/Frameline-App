@@ -60,7 +60,7 @@ public sealed class CullView : Grid
     {
         left.Children.Clear();
         left.Children.Add(Ui.Label("AI Cull", 18, Ui.Text, FontWeight.SemiBold));
-        left.Children.Add(new TextBlock { Text = "Finds blurry and shaken shots, closed eyes, exposure problems and the best of each burst. Runs on this computer: free, private, no internet.", FontSize = 11.5, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
+        left.Children.Add(new TextBlock { Text = Ai.Instance != null ? "Finds blurry and shaken shots, closed eyes, exposure problems and the best of each burst. Runs on this computer: free, private, no internet." : "Finds blurry and shaken shots, exposure problems and the best of each burst. Runs on this computer: free, private, no internet.", FontSize = 11.5, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
         int inView = S.Visible().Count, selected = S.Selection.Count;
         string scope = Prefs.Str("cull.scope") ?? "view";
         if (selected == 0) scope = "view";
@@ -68,10 +68,10 @@ public sealed class CullView : Grid
         left.Children.Add(scopeBox);
         left.Children.Add(new TextBlock { Text = "PICK", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         var pickBest = Opt("The best shot of each group of similar photos", "pickBest", true);
-        var pickGood = Opt("Other sharp, well-exposed photos with eyes open", "pickGood", true);
+        var pickGood = Opt(Ai.Instance != null ? "Other sharp, well-exposed photos with eyes open" : "Other sharp, well-exposed photos", "pickGood", true);
         left.Children.Add(new TextBlock { Text = "REJECT", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         var rBlur = Opt("Out of focus or shaken photos", "rejectBlur", true);
-        var rEyes = Opt("Closed eyes", "rejectEyes", true);
+        var rEyes = Opt("Closed eyes", "rejectEyes", true); rEyes.IsVisible = Ai.Instance != null;
         var rDupe = Opt("Similar shots that are not the best", "rejectDupes", true);
         var rExp = Opt("Badly under- or over-exposed photos", "rejectExposure", false);
         left.Children.Add(new Border { Height = 8 });
@@ -99,7 +99,7 @@ public sealed class CullView : Grid
         int culled = lib.Photos.Count(p => p.cull != null);
         left.Children.Add(new TextBlock { Text = "RESULTS", FontSize = 11, Foreground = Ui.Dim, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
         left.Children.Add(Ui.Label($"{culled} of {lib.Photos.Count} photos culled", 11.5));
-        foreach (var (k, t) in new[] { ("cull-all", "All culled, best first"), ("cull-best", "Best shots"), ("picks", "Picks"), ("rejects", "Rejected"), ("cull-groups", "Similar groups"), ("cull-blur", "Out of focus"), ("cull-shake", "Camera shake"), ("cull-eyes", "Closed eyes"), ("cull-exposure", "Exposure problems"), ("cull-none", "Not culled yet") })
+        foreach (var (k, t) in new[] { ("cull-all", "All culled, best first"), ("cull-best", "Best shots"), ("picks", "Picks"), ("rejects", "Rejected"), ("cull-groups", "Similar groups"), ("cull-blur", "Out of focus"), ("cull-shake", "Camera shake"), ("cull-exposure", "Exposure problems"), ("cull-none", "Not culled yet") })
         {
             int n = Filtered(k).Count;
             var row = new DockPanel { Background = show == k ? Ui.AccentSoft : Brushes.Transparent, Height = 26, Cursor = new Cursor(StandardCursorType.Hand) };

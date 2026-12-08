@@ -6,6 +6,7 @@ on:
       - 'mac/**'
       - '.github/workflows/mac-app.yml'
       - 'tools/**'
+      - 'legal/**'
   workflow_dispatch:
 
 permissions:

@@ -6,6 +6,7 @@ on:
       - 'windows/**'
       - '.github/workflows/windows-app.yml'
       - 'tools/**'
+      - 'legal/**'
   workflow_dispatch:
 
 permissions:
@@ -61,6 +62,7 @@ jobs:
           $ver = ([xml](Get-Content src/Frameline.App/Frameline.App.csproj)).Project.PropertyGroup.Version | Select-Object -First 1
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" installer/Frameline.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item ../legal/*.txt publish/
           Compress-Archive -Path publish/* -DestinationPath dist/Frameline-Windows-portable.zip
       - name: Publish build (release "windows-latest")
         if: always()

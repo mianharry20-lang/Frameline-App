@@ -11,6 +11,7 @@ rm -rf dist
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Frameline"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 ICONSET=dist/AppIcon.iconset
 mkdir -p "$ICONSET"
@@ -25,5 +26,6 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --verbose "$APP"
 lipo -info "$APP/Contents/MacOS/Frameline"
 cp Resources/INSTALL.txt "dist/How to install.txt"
-(cd dist && ditto -c -k --sequesterRsrc --keepParent "Frameline.app" "Frameline-mac.zip")
+cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt dist/
+(cd dist && mkdir -p pack && cp -R Frameline.app "How to install.txt" EULA.txt THIRD-PARTY-NOTICES.txt pack/ && cd pack && ditto -c -k --sequesterRsrc . ../Frameline-mac.zip) && rm -rf dist/pack
 ls -la dist

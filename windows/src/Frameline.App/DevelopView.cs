@@ -182,9 +182,12 @@ public sealed class DevelopView : Grid
         var sec = new Section("Masks");
         var add = new WrapPanel();
         void addBtn(string t, Action a, string tip) { var b = Ui.Button(t, a, tip); b.FontSize = 11; b.Margin = new Thickness(0, 0, 4, 4); add.Children.Add(b); }
-        addBtn("Subject", () => S.CreateAIMask(MaskKind.Subject), "AI: the main subject");
-        addBtn("Sky", () => S.CreateAIMask(MaskKind.Sky), "AI: the sky");
-        addBtn("People", () => _ = PeoplePicker(), "AI: each person, or parts like skin, eyes, hair, clothes");
+        if (Ai.Instance != null)   // AI masks appear only when the AI models are installed
+        {
+            addBtn("Subject", () => S.CreateAIMask(MaskKind.Subject), "AI: the main subject");
+            addBtn("Sky", () => S.CreateAIMask(MaskKind.Sky), "AI: the sky");
+            addBtn("People", () => _ = PeoplePicker(), "AI: each person, or parts like skin, eyes, hair, clothes");
+        }
         addBtn("Brush", () => S.AddShapeMask(MaskKind.Brush), "Paint the area");
         addBtn("Linear", () => S.AddShapeMask(MaskKind.Linear), "Linear gradient");
         addBtn("Radial", () => S.AddShapeMask(MaskKind.Radial), "Radial gradient");
