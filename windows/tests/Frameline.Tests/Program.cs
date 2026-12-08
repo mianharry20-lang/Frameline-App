@@ -293,6 +293,42 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Directory.Delete(dir, true);
 }
 
+// ── activation: the keys are found in a pasted email
+{
+    var rnd = new Random(7); var bytes = new byte[82]; rnd.NextBytes(bytes);
+    var lic = Frameline.Licensing.License.Group(Frameline.Licensing.License.Base32(bytes), 6);
+    // an email client may wrap the long key after any dash
+    var wrapped = string.Join("-\n", lic.Split('-').Chunk(7).Select(c => string.Join("-", c)));
+    var mail = "Hi Ali,\n\nThank you for buying Frameline.\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nfrml 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris";
+    var (p, l) = Frameline.Licensing.License.ExtractKeys(mail);
+    Check("product key is found in a pasted email", p == "FRML-7Q4KM-ABCDE-FGHJK-MNPQR", p ?? "none");
+    Check("license key is found in a pasted email, even wrapped", l == lic);
+    var (p2, l2) = Frameline.Licensing.License.ExtractKeys("Computer ID: TY02-B2NR-VJ1K-ZJQY");
+    Check("a Computer ID alone is not taken for a key", p2 == null && l2 == null);
+    Check("just the license key on its own is found", Frameline.Licensing.License.ExtractKeys(lic).license == lic);
+
+    // one email for two computers (Studio): each computer picks the key made for it
+    using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+    var pp = ec.ExportParameters(false);
+    var pub = Convert.ToBase64String(new byte[] { 4 }.Concat(pp.Q.X!).Concat(pp.Q.Y!).ToArray());
+    const string prod = "FRML-7Q4KM-ABCDE-FGHJK-MNPQR";
+    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("FRAMELINE-PRODUCT-v1|" + prod))).ToLowerInvariant();
+    string Make(byte[] machine)
+    {
+        var payload = new byte[18]; payload[0] = 1; payload[4] = 9; payload[7] = 3; machine.CopyTo(payload, 8);
+        var msg = System.Text.Encoding.UTF8.GetBytes("FRAMELINE-LICENSE-v1|" + prod + "|").Concat(payload).ToArray();
+        var sig = ec.SignData(msg, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        return Frameline.Licensing.License.Group(Frameline.Licensing.License.Base32(payload.Concat(sig).ToArray()), 6);
+    }
+    var m1 = Frameline.Licensing.License.MachineHash("PC-ONE"); var m2 = Frameline.Licensing.License.MachineHash("PC-TWO");
+    var k1 = Make(m1); var k2 = Make(m2);
+    var both = $"Product key: {prod}\n\nComputer 1 licence key:\n{k1}\n\nComputer 2 licence key:\n{k2}\n";
+    bool For(byte[] m, string pk, string lk) => Frameline.Licensing.License.Check(pk, lk, m, 2, DateTime.UtcNow, pub, hash).state == Frameline.Licensing.LicenseState.Valid;
+    var got1 = Frameline.Licensing.License.ExtractKeys(both, (pk, lk) => For(m1, pk, lk));
+    var got2 = Frameline.Licensing.License.ExtractKeys(both, (pk, lk) => For(m2, pk, lk));
+    Check("with two keys in one email, each computer takes its own", got1.license == k1 && got2.license == k2 && For(m2, got2.product!, got2.license!));
+}
+
 lines.Add(fails == 0 ? "RESULT PASS" : $"RESULT FAIL ({fails})");
 Console.WriteLine(lines[^1]);
 return fails == 0 ? 0 : 1;

@@ -137,6 +137,21 @@ enum EngineTest {
             log.check("Lightroom .lrtemplate preset is read", l?.name == "Lua Look" && ls?.clarity == 15 && ls?.temp == 12 && ls?.vibrance == 20 && ls?.curveRGB.count == 3)
         }
 
+        // ── Activation: both keys are found in a pasted email
+        do {
+            var rng = SystemRandomNumberGenerator()
+            let bytes = (0..<82).map { _ in UInt8.random(in: 0...255, using: &rng) }
+            let lic = License.group(License.base32(bytes), 6)
+            let parts = lic.split(separator: "-").map(String.init)
+            let wrapped = stride(from: 0, to: parts.count, by: 7).map { parts[$0..<min($0 + 7, parts.count)].joined(separator: "-") }.joined(separator: "-\n")
+            let mail = "Hi Ali,\n\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nfrml 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris"
+            let k = License.extractKeys(mail)
+            log.check("product key is found in a pasted email", k.product == "FRML-7Q4KM-ABCDE-FGHJK-MNPQR", k.product ?? "none")
+            log.check("license key is found in a pasted email, even wrapped", k.license == lic)
+            let n = License.extractKeys("Computer ID: TY02-B2NR-VJ1K-ZJQY")
+            log.check("a Computer ID alone is not taken for a key", n.product == nil && n.license == nil)
+        }
+
         // ── Match look (what Claude's match_look uses)
         do {
             var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30

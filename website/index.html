@@ -217,9 +217,9 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
       <button class="btn go" data-plan="Studio">Buy Studio</button></div>
   </div>
   <div class="steps">
-    <div><b>1</b><h3>Order</h3><p>Choose a plan and send the order. You get payment details by WhatsApp or email.</p></div>
-    <div><b>2</b><h3>Install</h3><p>Download Frameline and open it. It shows your Computer ID.</p></div>
-    <div><b>3</b><h3>Activate</h3><p>Send the Computer ID; you receive your product key and licence key within hours.</p></div>
+    <div><b>1</b><h3>Install</h3><p>Download Frameline and open it. The first screen shows your Computer ID and a Buy button that brings it here.</p></div>
+    <div><b>2</b><h3>Pay</h3><p>Pay with PayPal or card, or in rupees by bank transfer, JazzCash or Easypaisa. Your Computer ID goes with the order.</p></div>
+    <div><b>3</b><h3>Activate</h3><p>Your keys arrive by email. Copy the whole email and press <i>Paste keys from email</i> in Frameline. Done.</p></div>
   </div>
 </div></section>
 
@@ -254,6 +254,7 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
     <details><summary>Which computers does it run on?</summary><p>Mac with macOS 14 or newer (Apple silicon or Intel) and 64-bit Windows 10 or 11. 8 GB of memory is enough; 16 GB is comfortable for big RAW shoots.</p></details>
     <details><summary>What happens when I change my computer?</summary><p>Send your old and new Computer ID and you get a new licence key for the new computer.</p></details>
     <details><summary>Is it a subscription?</summary><p>No. You pay once. Updates of version 1 are free.</p></details>
+    <details id="faq-cid"><summary>Where do I find my Computer ID?</summary><p>Install Frameline and open it: the first screen shows it in big blue letters, with a Copy button. If you press <i>Buy Frameline</i> on that screen, this page opens with the ID already filled in.</p><img src="assets/activation.png" alt="Frameline activation screen with the Computer ID at the top" style="width:min(420px,100%);border-radius:12px;margin-top:10px;border:1px solid var(--edge)"></details>
     <details><summary>Can I see it before I pay, or get a refund?</summary><p>Ask on WhatsApp for a live video demo on your own photos before you buy. Because the licence key works offline and cannot be switched off, payments are not refunded once a key has been made; if Frameline does not work on your computer, we fix it or move your licence.</p></details>
     <details><summary>Where are my photos kept?</summary><p>In a Frameline library folder you choose: on your computer, or in your own Google Drive folder if you want a backup.</p></details>
   </div>
@@ -267,15 +268,29 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 
 <dialog id="order">
   <form method="dialog" id="orderForm" novalidate>
-    <h3 id="oTitle">Order Frameline</h3>
-    <p class="sample" style="margin-top:6px">You pay after you receive the payment details; nothing is charged here.</p>
+    <h3 id="oTitle">Buy Frameline</h3>
+    <p class="sample" id="oSub" style="margin-top:6px"></p>
+    <div class="row2"><div><label for="oPlan">Plan</label><select id="oPlan"><option>Standard</option><option>Studio</option></select></div>
+      <div><label for="oOS">Computer</label><select id="oOS"><option>Windows</option><option>Mac</option><option>Mac and Windows</option></select></div></div>
     <label for="oName">Your name or studio</label><input id="oName" required autocomplete="name">
-    <label for="oContact">WhatsApp number or email</label><input id="oContact" required>
-    <div class="row2"><div><label for="oOS">Computer</label><select id="oOS"><option>Windows</option><option>Mac</option><option>Mac and Windows</option></select></div>
-      <div><label for="oPlan">Plan</label><select id="oPlan"><option>Standard</option><option>Studio</option></select></div></div>
-    <label for="oCid">Computer ID (if you already installed Frameline)</label><input id="oCid" placeholder="ABCD-EFGH-JKMN-PQRS" spellcheck="false">
-    <div class="ctas" style="margin-top:18px"><button class="btn go" id="oSend" type="button">Send order</button><button class="btn" value="cancel">Close</button></div>
+    <label for="oEmail">Email (your keys are sent here)</label><input id="oEmail" type="email" required autocomplete="email">
+    <label for="oPhone">WhatsApp number (optional)</label><input id="oPhone" autocomplete="tel" inputmode="tel">
+    <label for="oCid">Computer ID</label><input id="oCid" placeholder="ABCD-EFGH-JKMN-PQRS" spellcheck="false" autocomplete="off">
+    <div class="sample" id="oCidNote" style="margin-top:4px">Open Frameline: the ID is on its first screen. <a href="#faq-cid" id="oCidHelp">Show me</a></div>
+    <div id="oCid2Box" hidden><label for="oCid2">Second computer's ID (optional, you can send it later)</label><input id="oCid2" placeholder="ABCD-EFGH-JKMN-PQRS" spellcheck="false" autocomplete="off"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" id="oLater" style="width:auto;min-height:0"> I have not installed Frameline yet; I will send the ID after paying</label>
+    <div class="ctas" style="margin-top:18px"><button class="btn go" id="oPay" type="button">Pay</button><button class="btn" value="cancel">Close</button></div>
     <div class="msg" id="oMsg" role="status"></div>
+  </form>
+</dialog>
+
+<dialog id="thanks">
+  <form method="dialog">
+    <h3>Thank you! 🎉</h3>
+    <p style="margin-top:10px">Your payment went through. Haris now makes your licence and emails you <b>two keys</b>, usually within a few hours.</p>
+    <ol style="margin:12px 0 0 18px;line-height:1.7"><li>Open Frameline (leave it on the activation screen).</li><li>When the email arrives, select all of it and copy it.</li><li>Press <b>Paste keys from email</b> in Frameline. That is all.</li></ol>
+    <p class="sample" style="margin-top:10px">Nothing arrived after a day? Check your spam folder, then write to support below.</p>
+    <div class="ctas" style="margin-top:18px"><button class="btn go" value="ok">OK</button></div>
   </form>
 </dialog>
 
@@ -342,17 +357,66 @@ async function send(kind, fields, msgEl) {
 }
 const need = (ids, msgEl) => { for (const id of ids) if (!$(id).value.trim()) { $(id).focus(); msgEl.className = "msg err"; msgEl.textContent = "Please fill in the highlighted field."; return false; } return true; };
 
-// order
+// order: PayPal checkout (US $) or a ready-written order message (rupees, or when PayPal is not set up)
 const dlg = $("order");
-for (const b of document.querySelectorAll("[data-plan]")) b.addEventListener("click", () => {
-  $("oPlan").value = b.dataset.plan; $("oMsg").textContent = "";
+const params = new URLSearchParams(location.search);
+// Computer ID: 16 letters and digits; look-alike letters are forgiven, shown in groups of 4
+const cleanCid = v => { const r = String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1").replace(/U/g, "V"); return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(r) ? r.match(/.{4}/g).join("-") : null; };
+const fromApp = cleanCid(params.get("cid"));
+if (fromApp) { $("oCid").value = fromApp; }
+const showCidNote = () => {
+  const ok = cleanCid($("oCid").value);
+  if (fromApp && ok === fromApp) $("oCidNote").innerHTML = "✓ Filled in by Frameline on your computer.";
+};
+$("oCidHelp").addEventListener("click", e => { e.preventDefault(); dlg.close(); const d = $("faq-cid"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "center" }); });
+showCidNote();
+const payPal = () => C.paypal && cur === "USD";
+function orderUi() {
+  const p = C.prices[cur], plan = $("oPlan").value, price = fmt(plan === "Studio" ? p.studio : p.standard, cur);
+  $("oTitle").textContent = `Buy Frameline ${plan}`;
+  $("oCid2Box").hidden = plan !== "Studio";
+  $("oPay").textContent = payPal() ? `Pay ${price} with PayPal` : `Send order · ${price}`;
+  $("oSub").textContent = payPal()
+    ? "One payment by PayPal or card. Your keys are emailed to you, usually within a few hours."
+    : cur === "PKR" ? `Pay ${price} by ${C.localPayment || "bank transfer"}: send the order and you get the payment details right away.`
+                    : "Send the order and you get the payment details right away.";
+}
+$("oPlan").addEventListener("change", orderUi);
+function openOrder(plan) {
+  if (plan) $("oPlan").value = plan;
+  $("oMsg").textContent = ""; orderUi();
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+}
+for (const b of document.querySelectorAll("[data-plan]")) b.addEventListener("click", () => openOrder(b.dataset.plan));
+$("oPay").addEventListener("click", async () => {
+  const msg = $("oMsg");
+  if (!need(["oName", "oEmail"], msg)) return;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("oEmail").value.trim())) { $("oEmail").focus(); msg.className = "msg err"; msg.textContent = "Please check your email address: your keys are sent there."; return; }
+  const later = $("oLater").checked;
+  const cid = cleanCid($("oCid").value), cid2 = cleanCid($("oCid2").value);
+  if (!later && !cid) { $("oCid").focus(); msg.className = "msg err"; msg.innerHTML = "Please enter your Computer ID (16 letters and digits from Frameline's first screen), or tick the box if you have not installed it yet."; return; }
+  const p = C.prices[cur], plan = $("oPlan").value, amount = plan === "Studio" ? p.studio : p.standard;
+  const ids = [cid, cid2].filter(Boolean).join(", ") || "(will send after paying)";
+  const fields = { Name: $("oName").value.trim(), Email: $("oEmail").value.trim(), WhatsApp: $("oPhone").value.trim() || "(not given)", Plan: plan, Price: fmt(amount, cur), Computer: $("oOS").value, "Computer ID": ids };
+  if (!payPal()) { send("order", fields, msg); return; }
+  // tell the order inbox first (if one is set up), then go to PayPal
+  if (C.formEndpoint) { try { await fetch(C.formEndpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ kind: "order (PayPal)", ...fields }) }); } catch (e) {} }
+  const here = location.origin + location.pathname;
+  const q = new URLSearchParams({
+    cmd: "_xclick", business: C.paypal, charset: "utf-8",
+    item_name: `Frameline ${plan} licence (${plan === "Studio" ? "2 computers" : "1 computer"}, ${$("oOS").value})`,
+    item_number: ids.slice(0, 127), amount: Number(amount).toFixed(2), currency_code: "USD", quantity: "1",
+    on0: "Computer ID", os0: ids.slice(0, 200), on1: "Keys go to", os1: fields.Email.slice(0, 200),
+    custom: `${fields.Name} | ${fields.Email} | ${fields.WhatsApp}`.slice(0, 255),
+    email: fields.Email, no_shipping: "1",
+    return: here + "?paid=1", cancel_return: here + (fromApp ? "?cid=" + encodeURIComponent(fromApp) : "") + "#pricing",
+  });
+  msg.className = "msg ok"; msg.textContent = "Opening PayPal…";
+  location.href = "https://www.paypal.com/cgi-bin/webscr?" + q.toString();
 });
-$("oSend").addEventListener("click", () => {
-  if (!need(["oName", "oContact"], $("oMsg"))) return;
-  const p = C.prices[cur], plan = $("oPlan").value;
-  send("order", { Name: $("oName").value.trim(), Contact: $("oContact").value.trim(), Plan: plan, Price: fmt(plan === "Studio" ? p.studio : p.standard, cur), Computer: $("oOS").value, "Computer ID": $("oCid").value.trim() || "(not yet)" }, $("oMsg"));
-});
+if (params.get("paid") === "1") { const t = $("thanks"); if (t.showModal) t.showModal(); else t.setAttribute("open", ""); history.replaceState(null, "", location.pathname); }
+else if (location.hash === "#buy") { document.getElementById("pricing").scrollIntoView(); openOrder("Standard"); }
+$("cUSD").addEventListener("click", orderUi); $("cPKR").addEventListener("click", orderUi);
 
 // support
 $("supportForm").addEventListener("submit", e => {

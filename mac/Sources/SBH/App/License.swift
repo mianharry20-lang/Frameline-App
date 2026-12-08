@@ -19,6 +19,16 @@ enum License {
     static let productHash = "d55bf819a119d8e5d6edd278a06977b8d8c45ed43073525e095c4230046272f2"
 
     static let platformMac: UInt8 = 1, platformWindows: UInt8 = 2
+    /// The order page of the Frameline website (e.g. "https://frameline.pk/"). When set, the activation screen
+    /// shows a Buy button that opens it with this Mac's ID already filled in. Empty: no Buy button.
+    static let storeURL = ""
+    static func buyLink(_ computerID: String) -> URL? {
+        guard !storeURL.isEmpty else { return nil }
+        var base = storeURL; while base.hasSuffix("/") { base.removeLast() }
+        let id = computerID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? computerID
+        return URL(string: base + "/?cid=" + id + "#buy")
+    }
+
     static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let epoch = Date(timeIntervalSince1970: 1_704_067_200)   // 2024-01-01 UTC
 
@@ -121,6 +131,30 @@ enum License {
     static func group(_ s: String, _ n: Int) -> String {
         let a = Array(s)
         return stride(from: 0, to: a.count, by: n).map { String(a[$0..<min($0 + n, a.count)]) }.joined(separator: "-")
+    }
+
+    // MARK: reading keys out of a pasted message
+    /// Finds the product key and the license key in any pasted text, such as the whole email from Haris,
+    /// so a customer never has to pick the keys out by hand. Either part is nil when it is not in the text.
+    /// When the text holds several license keys (one email for two computers), the first one `accept`
+    /// takes is chosen, so each computer picks its own key.
+    static func extractKeys(_ text: String, accept: ((String, String) -> Bool)? = nil) -> (product: String?, license: String?) {
+        var t = text
+        var product: String?
+        let productRx = try! NSRegularExpression(pattern: #"FRML[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})"#, options: .caseInsensitive)
+        if let m = productRx.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) {
+            product = normalizeProduct(String(t[r]))
+            t.replaceSubrange(r, with: " ")
+        }
+        let licenseRx = try! NSRegularExpression(pattern: #"[0-9A-Z]{6}(?:[ \t]*-\s*[0-9A-Z]{1,6}){12,}"#, options: .caseInsensitive)
+        let found = licenseRx.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { m -> String? in
+            guard let r = Range(m.range, in: t) else { return nil }
+            return group(String(t[r].uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }), 6)
+        }
+        var license: String?
+        if let accept, let product { license = found.first { accept(product, $0) } }
+        if license == nil { license = found.max { $0.count < $1.count } }
+        return (product, license)
     }
 }
 

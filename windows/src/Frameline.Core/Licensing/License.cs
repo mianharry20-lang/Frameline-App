@@ -21,6 +21,11 @@ public static class License
     // SHA-256 of the product key ("FRAMELINE-PRODUCT-v1|" + key); the key itself is not stored in the app.
     const string ProductHash = "d55bf819a119d8e5d6edd278a06977b8d8c45ed43073525e095c4230046272f2";
 
+    /// The order page of the Frameline website (e.g. "https://frameline.pk/"). When set, the activation window
+    /// shows a Buy button that opens it with this computer's ID already filled in. Empty: no Buy button.
+    public const string StoreUrl = "";
+    public static string BuyLink(string computerId) =>
+        StoreUrl.Length == 0 ? "" : StoreUrl.TrimEnd('/') + "/?cid=" + Uri.EscapeDataString(computerId) + "#buy";
     public const int PlatformMac = 1, PlatformWindows = 2;
     public const int PayloadLength = 18, SignatureLength = 64;
     static readonly DateTime Epoch = new(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -145,6 +150,32 @@ public static class License
             if (outp.Count > 200) return null;
         }
         return outp.ToArray();
+    }
+    // MARK: reading keys out of a pasted message
+    static readonly System.Text.RegularExpressions.Regex ProductRx =
+        new(@"FRML[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex LicenseRx =
+        new(@"[0-9A-Z]{6}(?:[ \t]*-\s*[0-9A-Z]{1,6}){12,}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// Finds the product key and the license key in any pasted text, such as the whole email from Haris,
+    /// so a customer never has to pick the keys out by hand. Either part is null when it is not in the text.
+    /// When the text holds several license keys (one email for two computers), the first one `accept`
+    /// takes is chosen, so each computer picks its own key.
+    public static (string? product, string? license) ExtractKeys(string? text, Func<string, string, bool>? accept = null)
+    {
+        var t = text ?? "";
+        string? product = null, license = null;
+        var pm = ProductRx.Match(t);
+        if (pm.Success)
+        {
+            product = NormalizeProduct(pm.Value);
+            t = t.Remove(pm.Index, pm.Length).Insert(pm.Index, " ");
+        }
+        var found = LicenseRx.Matches(t).Cast<System.Text.RegularExpressions.Match>()
+            .Select(m => Group(new string(m.Value.Where(char.IsAsciiLetterOrDigit).ToArray()).ToUpperInvariant(), 6)).ToList();
+        if (found.Count > 0)
+            license = (accept != null && product != null ? found.FirstOrDefault(l => accept(product, l)) : null) ?? found.OrderByDescending(l => l.Length).First();
+        return (product, license);
     }
     public static string Group(string s, int n) => string.Join("-", Enumerable.Range(0, (s.Length + n - 1) / n).Select(i => s.Substring(i * n, Math.Min(n, s.Length - i * n))));
 }
