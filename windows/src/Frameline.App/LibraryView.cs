@@ -313,6 +313,7 @@ public sealed class LibraryView : Grid
         m.Items.Add(MenuItem("Auto Tone", () => S.AutoTone()));
         m.Items.Add(MenuItem("Balance Tone", () => S.BalanceTone()));
         if (Ai.Instance != null) m.Items.Add(MenuItem("Portrait Retouch…", () => _ = RetouchDialog.Show()));
+        m.Items.Add(MenuItem("Multi-Camera Sync…", () => _ = CameraSyncDialog.Show()));
         m.Items.Add(MenuItem("Copy Settings…", async () => { var g = await Dialogs.Groups("Copy Settings", "Copy"); if (g != null) S.CopySettings(g.Value.groups); }));
         m.Items.Add(MenuItem("Paste Settings", () => S.PasteSettings()));
         m.Items.Add(MenuItem("Sync Settings…", async () => { var g = await Dialogs.Groups("Sync Settings from the active photo", "Synchronize"); if (g != null) S.SyncSettings(g.Value.groups); }));

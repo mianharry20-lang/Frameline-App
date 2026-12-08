@@ -79,6 +79,7 @@ final class AppState: ObservableObject {
     @Published var toast: String?
     @Published var showExport = false
     @Published var showRetouch = false
+    @Published var showCameraSync = false
     @Published var showHelp = false
     @Published var showSlideshow = false
     @Published var groupDialog: GroupDialog?
@@ -838,6 +839,60 @@ final class AppState: ObservableObject {
         }
     }
 
+    // MARK: Multi-camera sync
+    /// Sets each camera's clock shift and, when asked, matches its colours to the reference camera.
+    func cameraSyncApply(_ ids: [UUID], reference: String, shifts: [String: Double], matchColour: Bool) {
+        guard let lib = library else { return }
+        let photos = ids.compactMap { lib.photo($0) }
+        var moved = 0
+        for p in photos {
+            guard let sh = shifts[CameraSync.camera(p)], abs(sh - p.timeShift) >= 0.5 else { continue }
+            lib.update(p.id) { CameraSync.setShift(&$0, sh) }; moved += 1
+        }
+        objectWillChange.send()
+        guard matchColour else { flash(moved > 0 ? "Clock fixed on \(moved) photo\(moved == 1 ? "" : "s")" : "Nothing to change"); return }
+        let groups = CameraSync.groups(photos.compactMap { lib.photo($0.id) })
+        guard let refGroup = groups.first(where: { $0.camera == reference }), groups.count > 1 else { flash("Choose photos from at least two cameras"); return }
+        busyMessage = "Matching camera colours…"
+        let urls = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, lib.url(for: $0)) })
+        let movedN = moved
+        Task.detached(priority: .userInitiated) {
+            let e = Engine.shared
+            func samples(_ g: CameraSync.Group) -> [(CIImage, DevelopSettings)] {
+                let pick = g.photos.count <= 12 ? g.photos : (0..<12).map { g.photos[$0 * g.photos.count / 12] }
+                return pick.compactMap { p in
+                    guard let u = urls[p.id], let src = e.source(url: u, isRaw: p.isRaw, maxPixels: 400, settings: p.settings) else { return nil }
+                    return (src, p.settings)
+                }
+            }
+            func measure(_ smp: [(CIImage, DevelopSettings)], _ d: CameraSync.Delta) -> CameraSync.Stats {
+                CameraSync.measure(smp.map { src, s0 in
+                    var s = s0; s.temp += d.temp; s.tint += d.tint; s.exposure += d.exposure; s.saturation += d.saturation
+                    return e.linearPixels(e.output(src, s, Engine.Options()))
+                })
+            }
+            let refStats = measure(samples(refGroup), (0, 0, 0, 0))
+            var changes: [([UUID], CameraSync.Delta)] = []
+            for g in groups where g.camera != reference {
+                let smp = samples(g)
+                guard !smp.isEmpty else { continue }
+                let d = CameraSync.solve(refStats, measure(smp, (0, 0, 0, 0))) { measure(smp, $0) }
+                changes.append((g.photos.map(\.id), d))
+            }
+            let ch = changes
+            await MainActor.run {
+                self.busyMessage = nil
+                for (cids, d) in ch {
+                    self.apply(to: cids, label: "Match Camera Colours") { s in
+                        s.temp = min(100, max(-100, s.temp + d.temp)); s.tint = min(100, max(-100, s.tint + d.tint))
+                        s.exposure = min(5, max(-5, s.exposure + d.exposure)); s.saturation = min(100, max(-100, s.saturation + d.saturation))
+                    }
+                }
+                self.flash("Matched \(ch.count) camera\(ch.count == 1 ? "" : "s") to \(reference)" + (movedN > 0 ? " · clock fixed on \(movedN) photos" : ""))
+            }
+        }
+    }
+
     // MARK: Portrait retouch
     static let retouchPrefix = "Retouch · "
 
@@ -1014,7 +1069,7 @@ final class AppState: ObservableObject {
             return true
         }
         if let r = NSApp.keyWindow?.firstResponder, r is NSTextView { return false }
-        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showShortcuts || showCull || showClaudeConnect { return false }
+        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showCameraSync || showShortcuts || showCull || showClaudeConnect { return false }
         guard let sc = Shortcut(event: e) else { return false }
         return KeyMap.handle(sc, self)
     }

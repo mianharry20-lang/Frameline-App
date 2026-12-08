@@ -55,6 +55,7 @@ struct Photo: Codable, Hashable, Identifiable {
     var snapshots: [Snapshot] = []
     var virtualCopy: String? = nil
     var cull: CullInfo? = nil
+    var timeShift: Double = 0        // seconds added to the camera clock (multi-camera sync)
     var edited: Bool { !settings.isDefault }
 
     init(file: String, name: String) { self.file = file; self.name = name }
@@ -70,6 +71,7 @@ extension Photo {
         exif = c.v(.exif, ExifInfo()); settings = c.v(.settings, DevelopSettings()); snapshots = c.v(.snapshots, [])
         virtualCopy = c.v(.virtualCopy, nil as String?)
         cull = c.v(.cull, nil as CullInfo?)
+        timeShift = c.v(.timeShift, 0)
     }
 }
 

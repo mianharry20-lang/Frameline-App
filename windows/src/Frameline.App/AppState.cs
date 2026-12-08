@@ -674,6 +674,64 @@ public sealed class AppState
         });
     }
 
+    // MARK: multi-camera sync
+    /// Sets each camera's clock shift and, when asked, matches its colours to the reference camera.
+    public void CameraSyncApply(List<string> ids, string reference, Dictionary<string, double> shifts, bool matchColour)
+    {
+        var lib = Library; if (lib == null) return;
+        var photos = ids.Select(lib.Photo).Where(p => p != null).Select(p => p!).ToList();
+        int moved = 0;
+        foreach (var p in photos)
+        {
+            var cam = CameraSync.CameraOf(p);
+            if (!shifts.TryGetValue(cam, out var sh) || Math.Abs(sh - p.timeShift) < 0.5) continue;
+            lib.Update(p.id, q => CameraSync.SetShift(q, sh)); moved++;
+        }
+        lib.ScheduleSave(); LibraryChanged?.Invoke();
+        if (!matchColour) { Flash(moved > 0 ? $"Clock fixed on {moved} photo{(moved == 1 ? "" : "s")}" : "Nothing to change"); return; }
+        var groups = CameraSync.Groups(photos);
+        var refGroup = groups.FirstOrDefault(g => g.Camera == reference);
+        if (refGroup == null || groups.Count < 2) { Flash("Choose photos from at least two cameras"); return; }
+        SetBusy("Matching camera colours…");
+        Task.Run(() =>
+        {
+            var e = Eng.Shared; var o = new Eng.Options { FullScale = 1, MaskDir = lib.MasksDir };
+            List<(ImageF img, DevelopSettings s)> Samples(CameraSync.Group g)
+            {
+                var pick = g.Photos.Count <= 12 ? g.Photos : Enumerable.Range(0, 12).Select(i => g.Photos[i * g.Photos.Count / 12]).ToList();
+                var list = new List<(ImageF, DevelopSettings)>();
+                foreach (var p in pick) { try { if (Codec.Decode(lib.PathFor(p), 320) is { } im) list.Add((im.Fit(320), p.settings.Clone())); } catch { } }
+                return list;
+            }
+            CameraSync.Stats Measure(List<(ImageF img, DevelopSettings s)> smp, (double temp, double tint, double exposure, double saturation) d) =>
+                CameraSync.Measure(smp.Select(x =>
+                {
+                    var s = x.s.Clone(); s.temp += d.temp; s.tint += d.tint; s.exposure += d.exposure; s.saturation += d.saturation;
+                    return e.Output(x.img, s, o);
+                }));
+            var refStats = Measure(Samples(refGroup), (0, 0, 0, 0));
+            var changes = new List<(List<string> ids, (double temp, double tint, double exposure, double saturation) d, string cam)>();
+            foreach (var g in groups.Where(g => g.Camera != reference))
+            {
+                var smp = Samples(g); if (smp.Count == 0) continue;
+                var d = CameraSync.Solve(refStats, Measure(smp, (0, 0, 0, 0)), q => Measure(smp, q));
+                changes.Add((g.Photos.Select(p => p.id).ToList(), d, g.Camera));
+            }
+            Dispatcher.UIThread.Post(() =>
+            {
+                SetBusy(null);
+                foreach (var (cids, d, _) in changes)
+                    Apply(cids, "Match Camera Colours", s =>
+                    {
+                        s.temp = Math.Clamp(s.temp + d.temp, -100, 100); s.tint = Math.Clamp(s.tint + d.tint, -100, 100);
+                        s.exposure = Math.Clamp(s.exposure + d.exposure, -5, 5); s.saturation = Math.Clamp(s.saturation + d.saturation, -100, 100);
+                        return s;
+                    });
+                Flash($"Matched {changes.Count} camera{(changes.Count == 1 ? "" : "s")} to {reference}" + (moved > 0 ? $" · clock fixed on {moved} photos" : ""));
+            });
+        });
+    }
+
     // MARK: portrait retouch
     public const string RetouchPrefix = "Retouch · ";
 

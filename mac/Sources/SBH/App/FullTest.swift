@@ -485,6 +485,20 @@ extension AppState {
             } catch { log.check("story export", false, error.localizedDescription) }
         }
 
+        // ───────── Multi-camera sync
+        log.check("camera clock offsets are read", CameraSync.parse("+1:02:03") == 3723 && CameraSync.parse("-0:00:30") == -30 && CameraSync.parse("90") == 90 && CameraSync.parse("-5m") == -300 && CameraSync.parse("abc") == nil)
+        do {
+            let t0 = Date()
+            var pa = Photo(file: "a.jpg", name: "a"); pa.captured = t0
+            var pb = Photo(file: "b.jpg", name: "b"); pb.captured = t0.addingTimeInterval(-3715)
+            let sh = CameraSync.shiftFromPair(reference: pa, other: pb)
+            CameraSync.setShift(&pb, sh); CameraSync.setShift(&pb, sh)
+            log.check("two photos of the same moment line the clocks up", abs(pb.captured.timeIntervalSince(pa.captured)) < 0.5, CameraSync.format(sh))
+            let ref = CameraSync.Stats(r: 0.3, g: 0.3, b: 0.3, lum: 0.3, sat: 0.1), blue = CameraSync.Stats(r: 0.2, g: 0.25, b: 0.3, lum: 0.2, sat: 0.2)
+            let d = CameraSync.match(ref, blue)
+            log.check("colour match warms and brightens a cool, dark camera", d.temp > 0 && d.exposure > 0, "temp \(d.temp), exp \(d.exposure)")
+        }
+
         // ───────── Thumbnails
         if let p = lib.photo(c.id) {
             Engine.shared.forget(url: lib.url(for: p))

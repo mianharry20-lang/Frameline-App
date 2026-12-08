@@ -341,6 +341,7 @@ struct GridCell: View {
             Button("Compare in Survey") { ensureSelected(); state.startSurvey() }
             Button("Auto Tone") { ensureSelected(); state.autoTone() }
             Button("Portrait Retouch…") { ensureSelected(); state.showRetouch = true }
+            Button("Multi-Camera Sync…") { state.showCameraSync = true }
             Button("AI Cull Selected…") { ensureSelected(); UserDefaults.standard.set("selected", forKey: "cull.scope"); state.showCull = true }
             if photo.cull != nil { Button("Clear AI Cull Results") { ensureSelected(); state.clearCull(state.targets) } }
             Button("Reset Settings") { ensureSelected(); state.resetSettings() }

@@ -91,6 +91,7 @@ public sealed class Photo
     public DevelopSettings settings { get; set; } = new();
     public List<Snapshot> snapshots { get; set; } = new();
     public string? virtualCopy { get; set; }
+    public double timeShift { get; set; }              // seconds added to the camera clock (multi-camera sync)
     public CullInfo? cull { get; set; }
 
     [JsonIgnore] public bool Edited => !settings.IsDefault;

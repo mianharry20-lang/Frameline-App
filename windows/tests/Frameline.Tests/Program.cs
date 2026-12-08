@@ -356,6 +356,30 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("the earliest start found wins", T(5).DaysLeft == 2);
 }
 
+// ── multi-camera sync ──
+{
+    Check("time offsets are read: +1:02:03, -0:00:30, 90, -5m", CameraSync.ParseShift("+1:02:03") == 3723 && CameraSync.ParseShift("-0:00:30") == -30 && CameraSync.ParseShift("90") == 90 && CameraSync.ParseShift("-5m") == -300 && CameraSync.ParseShift("abc") == null);
+    var t0 = new DateTime(2026, 12, 8, 14, 0, 0, DateTimeKind.Utc);
+    var a = new Photo { captured = t0 }; var b = new Photo { captured = t0.AddMinutes(-62).AddSeconds(5) };
+    var shift = CameraSync.ShiftFromPair(a, b);
+    CameraSync.SetShift(b, shift);
+    Check("two photos of the same moment line the clocks up", Math.Abs((b.captured - a.captured).TotalSeconds) < 0.5, CameraSync.FormatShift(shift));
+    CameraSync.SetShift(b, shift); CameraSync.SetShift(b, 0);
+    Check("setting the shift again does not add up, and 0 undoes it", Math.Abs((b.captured - t0.AddMinutes(-62).AddSeconds(5)).TotalSeconds) < 0.5);
+    // camera B renders bluer and darker than camera A
+    var scene = Ramp(400, 260, (0.02f, 0.02f, 0.02f), (0.7f, 0.65f, 0.6f));
+    var camB = scene.Clone(); for (int i = 0; i < camB.P.Length; i += 3) { camB.P[i] *= 0.6f; camB.P[i + 1] *= 0.7f; camB.P[i + 2] *= 0.85f; }
+    var sa = CameraSync.Measure(new[] { scene }); var sb = CameraSync.Measure(new[] { camB });
+    ImageF Fix((double temp, double tint, double exposure, double saturation) q) => e.Output(camB, new DevelopSettings { temp = q.temp, tint = q.tint, exposure = q.exposure, saturation = q.saturation }, new Eng.Options { FullScale = 1 });
+    var d = CameraSync.Solve(sa, sb, q => CameraSync.Measure(new[] { Fix(q) }));
+    var fixedB = Fix(d);
+    var sf = CameraSync.Measure(new[] { fixedB });
+    double Gap(CameraSync.Stats s) => Math.Abs(Math.Log(s.B / s.R) - Math.Log(sa.B / sa.R)) + Math.Abs(Math.Log(s.G / Math.Sqrt(s.R * s.B)) - Math.Log(sa.G / Math.Sqrt(sa.R * sa.B)));
+    double before = Gap(sb), after = Gap(sf);
+    Check("colour match: the second camera gets warmer and brighter, close to the first", d.temp > 0 && d.exposure > 0 && after < before * 0.4 && Math.Abs(Math.Log(sf.Lum / sa.Lum)) < 0.25,
+        $"temp {d.temp:+0;-0}, tint {d.tint:+0;-0}, exp {d.exposure:+0.00}, sat {d.saturation:+0;-0}; cast gap {before:0.000} → {after:0.000}, lum {sb.Lum:0.000}→{sf.Lum:0.000} (ref {sa.Lum:0.000})");
+}
+
 // ── social sizes ──
 {
     var land = Ramp(3000, 2000, (0.1f, 0.2f, 0.3f), (0.9f, 0.8f, 0.7f));
