@@ -133,7 +133,7 @@ extension Engine {
         if parts.contains(.entire) { return m }
 
         var faceE = [UInt8](repeating: 0, count: n)
-        var eyes = faceE, brows = faceE, lips = faceE
+        var eyes = faceE, brows = faceE, lips = faceE, mouth = faceE
         var hairBoxBottom = Double.infinity       // bottom-left y above which hair can be
         var hairX: ClosedRange<Double> = 0...0
         if let f = p.face {
@@ -174,6 +174,10 @@ extension Engine {
                     }
                 }
             }
+            if parts.contains(.teeth), let r = f.landmarks?.innerLips {
+                let pts = r.pointsInImage(imageSize: CGSize(width: w, height: h))
+                if pts.count > 2 { mouth = raster(w, h) { c in c.addLines(between: pts); c.closePath(); c.fillPath() } }
+            }
             hairBoxBottom = Double(fb.minY + fb.height * 0.3)
             hairX = Double(fb.minX - fb.width * 0.55)...Double(fb.maxX + fb.width * 0.55)
         }
@@ -208,6 +212,12 @@ extension Engine {
             if parts.contains(.eyes) { on = max(on, eyes[i]) }
             if parts.contains(.eyebrows) { on = max(on, brows[i]) }
             if parts.contains(.lips) { on = max(on, lips[i]) }
+            if mouth[i] > 0 {
+                // teeth: light, not red (lips and tongue are left out)
+                let (ty, _, tcr) = ycc(a.rgba, i)
+                let t = min(1, max(0, (ty - 70) / 40)) * min(1, max(0, (158 - tcr) / 14))
+                on = max(on, UInt8(Double(mouth[i]) * t))
+            }
             if parts.contains(.hair) && isHair { on = max(on, v) }
             if parts.contains(.bodySkin) && !inFace && !isHair && isSkin { on = max(on, v) }
             if parts.contains(.clothes) && !inFace && !isHair && !isSkin { on = max(on, v) }

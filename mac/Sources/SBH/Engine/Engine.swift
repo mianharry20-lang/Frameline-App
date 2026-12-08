@@ -446,6 +446,24 @@ final class Engine {
     /// Dehaze lifts the haze (a veil of light, "airlight") off the photo. The veil is taken out in proportion
     /// to brightness, so dark colours (a navy suit, black hair) get deeper but never crushed to pure black,
     /// and every channel keeps its share, so a dark colour does not turn into an electric one.
+    /// Skin smoothing: takes out blotches (mid-size detail), keeps fine texture and strong edges. Same formula as Windows.
+    private static let smoothKernel: CIColorKernel? = try? CIColorKernel(source: """
+    kernel vec4 smoothSkin(__sample s, __sample fine, __sample broad, float k) {
+        vec3 d3 = broad.rgb - fine.rgb;
+        float d = dot(d3, vec3(0.2126, 0.7152, 0.0722));
+        float lum = max(0.02, dot(fine.rgb, vec3(0.2126, 0.7152, 0.0722)));
+        float e = d / lum / 0.25;
+        float w = k / (1.0 + e * e);
+        return vec4(s.rgb + d3 * w, s.a);
+    }
+    """)
+    func smoothSkin(_ img: CIImage, L: Double, amount: Double) -> CIImage {
+        guard amount > 0, let k = Engine.smoothKernel else { return img }
+        let c = img.clampedToExtent()
+        let fine = c.applyingGaussianBlur(sigma: max(0.6, L * 0.0012))
+        let broad = c.applyingGaussianBlur(sigma: max(2, L * 0.007))
+        return k.apply(extent: img.extent, arguments: [img, fine, broad, Float(min(1, amount / 100))]) ?? img
+    }
     private static let dehazeKernel: CIColorKernel? = try? CIColorKernel(source: """
     kernel vec4 dehaze(__sample s, float k, float ka) {
         float y = max(dot(s.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0);
@@ -474,6 +492,7 @@ final class Engine {
         if a.highlights < 0 || a.shadows != 0 {
             img = shadowsHighlights(img, shadows: a.shadows / 100, highlights: min(0, a.highlights) / 100, radius: 0.03)
         }
+        if a.smooth > 0 { img = smoothSkin(img, L: L, amount: a.smooth) }
         if a.clarity != 0 { img = img.applyingFilter("CIUnsharpMask", parameters: ["inputRadius": L * 0.012, "inputIntensity": a.clarity / 100 * 0.7]) }
         if a.contrast != 0 || a.whites != 0 || a.blacks != 0 || a.saturation != 0 || a.highlights > 0 {
             img = img.applyingFilter("CIColorCubeWithColorSpace", parameters: [

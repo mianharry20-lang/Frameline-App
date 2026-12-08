@@ -348,6 +348,8 @@ struct MaskOptions: View {
                     }.buttonStyle(.plain).help(k.title)
                 }
             }
+            SmallButton("Portrait Retouch…") { state.showRetouch = true }
+                .help("AI: smooth skin, brighter eyes, whiter teeth (also for many photos from the Library)")
             if let found = state.peoplePicker {
                 PeoplePicker(people: found)
             }
@@ -512,6 +514,7 @@ struct MaskEditor: View {
             SBHSlider(label: "Clarity", value: m.adj.clarity, onCommit: c)
             SBHSlider(label: "Dehaze", value: m.adj.dehaze, onCommit: c)
             SBHSlider(label: "Sharpness", value: m.adj.sharpness, onCommit: c)
+            SBHSlider(label: "Smooth skin", value: m.adj.smooth, range: 0...100, onCommit: c)
             HStack {
                 SmallButton("Duplicate") {
                     var d = m.wrappedValue; d.id = UUID(); d.name += " copy"

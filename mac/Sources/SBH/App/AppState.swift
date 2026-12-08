@@ -78,6 +78,7 @@ final class AppState: ObservableObject {
     @Published var busyMessage: String?
     @Published var toast: String?
     @Published var showExport = false
+    @Published var showRetouch = false
     @Published var showHelp = false
     @Published var showSlideshow = false
     @Published var groupDialog: GroupDialog?
@@ -837,6 +838,56 @@ final class AppState: ObservableObject {
         }
     }
 
+    // MARK: Portrait retouch
+    static let retouchPrefix = "Retouch · "
+
+    /// One-click retouch: smooth skin, brighter eyes, whiter teeth, as AI masks the user can still fine-tune.
+    /// Works on the photo in Develop or on many photos at once (each gets its own masks).
+    func portraitRetouch(_ ids: [UUID], skin: Double, eyes: Double, teeth: Double) {
+        guard let lib = library, !ids.isEmpty else { return }
+        let activeProxy = module == .develop ? proxy : nil, activeID = activeID
+        let jobs: [(UUID, URL, Bool, DevelopSettings)] = ids.compactMap { id in lib.photo(id).map { (id, lib.url(for: $0), $0.isRaw, $0.settings) } }
+        let masksDir = lib.masksDir
+        busyMessage = "Retouching 0 of \(jobs.count)…"
+        Task.detached(priority: .userInitiated) {
+            var ok = 0, noFace = 0
+            for (n, job) in jobs.enumerated() {
+                let (id, url, isRaw, st) = job
+                var made: [Mask] = []
+                let src = id == activeID && activeProxy != nil ? activeProxy : Engine.shared.source(url: url, isRaw: isRaw, maxPixels: 2560, settings: st)
+                if let src {
+                    let key = "\(id)-\(Int(src.extent.width))x\(Int(src.extent.height))"
+                    func make(_ title: String, _ parts: Set<PersonPart>, _ adj: (inout LocalAdjust) -> Void) -> Bool {
+                        let file = "\(UUID().uuidString).png"
+                        do { try Engine.shared.makePeopleMask(from: src, key: key, people: [], parts: parts, saveTo: masksDir.appendingPathComponent(file)) } catch { return false }
+                        var m = Mask(); m.kind = .people; m.aiFile = file; m.feather = 6; m.name = AppState.retouchPrefix + title
+                        m.parts = PersonPart.allCases.filter { parts.contains($0) }.map(\.rawValue)
+                        adj(&m.adj); made.append(m); return true
+                    }
+                    let found = skin <= 0 || make("Skin", [.faceSkin, .bodySkin]) { $0.smooth = skin; $0.clarity = -skin * 0.1 }
+                    if found {
+                        if eyes > 0 { _ = make("Eyes", [.eyes]) { $0.exposure = eyes / 100 * 0.5; $0.clarity = eyes * 0.25; $0.saturation = eyes * 0.1 } }
+                        if teeth > 0 { _ = make("Teeth", [.teeth]) { $0.exposure = teeth / 100 * 0.35; $0.saturation = -teeth * 0.7; $0.temp = -teeth * 0.15 } }
+                    }
+                }
+                if made.isEmpty { noFace += 1 } else { ok += 1 }
+                let ms = made, done = n + 1, okN = ok, noN = noFace
+                await MainActor.run {
+                    if !ms.isEmpty {
+                        self.apply(to: [id], label: "Portrait Retouch") { s in
+                            s.masks.removeAll { $0.name.hasPrefix(AppState.retouchPrefix) }
+                            s.masks.append(contentsOf: ms)
+                        }
+                    }
+                    if done == jobs.count {
+                        self.busyMessage = nil
+                        self.flash("Retouched \(okN) photo\(okN == 1 ? "" : "s")" + (noN > 0 ? " · \(noN) without a face" : ""))
+                    } else { self.busyMessage = "Retouching \(done) of \(jobs.count)…" }
+                }
+            }
+        }
+    }
+
     func addRangeMask(_ kind: MaskKind) {
         var m = Mask(); m.kind = kind
         m.name = "\(kind.title) \(settings.masks.filter { $0.kind == kind }.count + 1)"
@@ -963,7 +1014,7 @@ final class AppState: ObservableObject {
             return true
         }
         if let r = NSApp.keyWindow?.firstResponder, r is NSTextView { return false }
-        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showShortcuts || showCull || showClaudeConnect { return false }
+        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showShortcuts || showCull || showClaudeConnect { return false }
         guard let sc = Shortcut(event: e) else { return false }
         return KeyMap.handle(sc, self)
     }

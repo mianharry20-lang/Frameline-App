@@ -77,7 +77,7 @@ enum MaskKind: String, Codable, CaseIterable {
 
 /// Parts of a person a People mask can select (like Lightroom Classic's People masking).
 enum PersonPart: String, Codable, CaseIterable, Identifiable {
-    case entire, faceSkin, bodySkin, eyebrows, eyes, lips, hair, clothes
+    case entire, faceSkin, bodySkin, eyebrows, eyes, lips, teeth, hair, clothes
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -87,11 +87,12 @@ enum PersonPart: String, Codable, CaseIterable, Identifiable {
         case .eyebrows: return "Eyebrows"
         case .eyes: return "Eyes"
         case .lips: return "Lips"
+        case .teeth: return "Teeth"
         case .hair: return "Hair"
         case .clothes: return "Clothes"
         }
     }
-    var needsFace: Bool { [.faceSkin, .eyebrows, .eyes, .lips].contains(self) }
+    var needsFace: Bool { [.faceSkin, .eyebrows, .eyes, .lips, .teeth].contains(self) }
 }
 
 struct BrushDab: Codable, Hashable {
@@ -126,6 +127,7 @@ struct LocalAdjust: Codable, Hashable {
     var clarity: Double = 0
     var dehaze: Double = 0
     var sharpness: Double = 0
+    var smooth: Double = 0          // skin smoothing 0…100
     var isZero: Bool { self == LocalAdjust() }
 }
 
@@ -287,6 +289,7 @@ extension LocalAdjust {
         exposure = c.v(.exposure, 0); contrast = c.v(.contrast, 0); highlights = c.v(.highlights, 0); shadows = c.v(.shadows, 0)
         whites = c.v(.whites, 0); blacks = c.v(.blacks, 0); temp = c.v(.temp, 0); tint = c.v(.tint, 0)
         saturation = c.v(.saturation, 0); clarity = c.v(.clarity, 0); dehaze = c.v(.dehaze, 0); sharpness = c.v(.sharpness, 0)
+        smooth = c.v(.smooth, 0)
     }
 }
 

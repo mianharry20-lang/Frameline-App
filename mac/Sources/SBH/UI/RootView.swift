@@ -81,6 +81,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $state.needsLibraryChoice) { LibraryChooser().environmentObject(state) }
         .sheet(isPresented: $state.showExport) { ExportSheet().environmentObject(state) }
+        .sheet(isPresented: $state.showRetouch) { RetouchSheet().environmentObject(state) }
         .sheet(isPresented: $state.showCull) { CullSheet().environmentObject(state) }
         .sheet(isPresented: $state.showClaudeConnect, onDismiss: { state.claudeConnected = ClaudeDesktopConfig.isConnected() }) { ClaudeConnectSheet() }
         .sheet(isPresented: $state.showHelp) { HelpSheet().environmentObject(state) }
