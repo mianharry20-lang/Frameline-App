@@ -356,6 +356,58 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("the earliest start found wins", T(5).DaysLeft == 2);
 }
 
+// ── on-device AI (ONNX models in the Models folder) ──
+{
+    var ai = Frameline.Vision.VisionAi.TryLoad();
+    Check("AI models are installed next to the program", ai != null, Frameline.Vision.Models.FindDir() ?? "not found");
+    if (ai != null)
+    {
+        var flat = ImageF.Solid(800, 533, 0.2f, 0.2f, 0.2f);
+        Check("AI: no faces in an empty picture", Time("AI faces (empty)", 5000, () => ai.FindFaces(flat)).Count == 0);
+        // sky: blue gradient over green grass with a dark tree
+        var land = new ImageF(900, 600);
+        for (int y = 0; y < 600; y++) for (int x = 0; x < 900; x++)
+        {
+            int i = (y * 900 + x) * 3; float t = y / 300f;
+            if (y < 300) { land.P[i] = 0.10f + 0.25f * t; land.P[i + 1] = 0.25f + 0.25f * t; land.P[i + 2] = 0.75f + 0.1f * t; }
+            else { float n = ((x * 7 + y * 13) % 11) / 30f; land.P[i] = 0.05f + n * 0.2f; land.P[i + 1] = 0.25f + n; land.P[i + 2] = 0.04f; }
+        }
+        Rect(land, 600, 150, 60, 300, 0.02f, 0.03f, 0.02f);
+        var sky = Time("AI sky mask", 8000, () => ai.MakeMask(MaskKind.Sky, land, null, null));
+        double Mean(Plane p, int x0, int y0, int x1, int y1) { double s = 0; int n = 0; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { s += p.P[y * p.W + x]; n++; } return s / n; }
+        Check("AI: sky mask covers the sky and not the grass or tree", sky != null && Mean(sky, 50, 20, 550, 260) > 0.85 && Mean(sky, 50, 360, 850, 580) < 0.05 && Mean(sky, 615, 200, 645, 280) < 0.2,
+            sky == null ? "none" : $"sky {Mean(sky, 50, 20, 550, 260):0.00}, grass {Mean(sky, 50, 360, 850, 580):0.00}, tree {Mean(sky, 615, 200, 645, 280):0.00}");
+        // subject: a bright object on a plain dark background
+        var obj = ImageF.Solid(640, 480, 0.03f, 0.03f, 0.04f);
+        for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) if ((x - 320) * (x - 320) + (y - 240) * (y - 240) < 110 * 110) { int i = (y * 640 + x) * 3; obj.P[i] = 0.8f; obj.P[i + 1] = 0.3f; obj.P[i + 2] = 0.1f; }
+        var subj = Time("AI subject mask", 8000, () => ai.MakeMask(MaskKind.Subject, obj, null, null));
+        Check("AI: subject mask finds the object", subj != null && Mean(subj, 290, 210, 350, 270) > 0.7 && Mean(subj, 0, 0, 100, 100) < 0.1,
+            subj == null ? "none" : $"object {Mean(subj, 290, 210, 350, 270):0.00}, background {Mean(subj, 0, 0, 100, 100):0.00}");
+
+        // real photos (local runs: BILDFANG_AI_PHOTOS=folder with the demo wedding photos)
+        var dir = Environment.GetEnvironmentVariable("BILDFANG_AI_PHOTOS");
+        if (dir != null && Directory.Exists(dir))
+        {
+            List<Frameline.Engine.FaceInfo> F(string n) => ai.FindFaces(Codec.Decode(Path.Combine(dir, n), 1024)!.Fit(1024));
+            var f13 = Time("AI faces + eyes (2 faces)", 3000, () => F("w13.jpg"));
+            Check("AI: couple photo has 2 faces, eyes open", f13.Count == 2 && f13.All(f => f.EyesClosed == false), string.Join(" ", f13.Select(f => $"{f.Box.W:0.00}/{f.EyesClosed}")));
+            var f05 = F("w05.jpg");
+            Check("AI: closed eyes are found", f05.Count == 1 && f05[0].EyesClosed == true);
+            var f02 = F("w02.jpg");
+            Check("AI: open eyes are not called closed", f02.Count == 1 && f02[0].EyesClosed == false);
+            Check("AI: no faces when people face away", F("w11.jpg").Count == 0);
+            var cpl = Codec.Decode(Path.Combine(dir, "w13.jpg"), 1600)!;
+            var ppl = Time("AI people", 8000, () => ai.FindPeople(cpl));
+            Check("AI: two people found, left to right", ppl.Count == 2 && ppl[0].X < ppl[1].X, string.Join(" ", ppl.Select(b => $"{b.X:0.00}")));
+            var skin = ai.MakeMask(MaskKind.People, cpl, new List<int> { 2 }, new List<string> { PersonPart.FaceSkin });
+            var whole = ai.MakeMask(MaskKind.People, cpl, new List<int> { 2 }, null);
+            double Cov(Plane? p) => p == null ? 0 : p.P.Count(v => v > 0.5f) / (double)p.P.Length;
+            Check("AI: face skin is a small part of the person", Cov(skin) > 0.003 && Cov(skin) < Cov(whole) * 0.4, $"{Cov(skin):0.000} of {Cov(whole):0.000}");
+        }
+        else Info("AI photo checks skipped (set BILDFANG_AI_PHOTOS)");
+    }
+}
+
 lines.Add(fails == 0 ? "RESULT PASS" : $"RESULT FAIL ({fails})");
 Console.WriteLine(lines[^1]);
 return fails == 0 ? 0 : 1;

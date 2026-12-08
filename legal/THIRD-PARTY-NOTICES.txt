@@ -19,6 +19,16 @@ Inter typeface               SIL Open Font License 1.1   https://github.com/rsms
 MetadataExtractor            Apache-2.0     https://github.com/drewnoakes/metadata-extractor-dotnet
 Sdcb.LibRaw (wrapper)        MIT            https://github.com/sdcb/Sdcb.LibRaw
 QRCoder                      MIT            https://github.com/codebude/QRCoder
+ONNX Runtime                 MIT            https://github.com/microsoft/onnxruntime
+
+On-device AI models (files in the Models folder, shipped unmodified):
+YuNet face detector          MIT            https://github.com/opencv/opencv_zoo (Shiqi Yu et al.)
+SFace face recognition       Apache-2.0     https://github.com/opencv/opencv_zoo (Yaoyao Zhong et al.)
+PP-HumanSeg (people)         Apache-2.0     https://github.com/opencv/opencv_zoo (PaddlePaddle authors)
+U²-Net small (subject)       Apache-2.0     https://github.com/xuebinqin/U-2-Net (Xuebin Qin et al.)
+MediaPipe Face Landmarker    Apache-2.0     https://github.com/google-ai-edge/mediapipe (Google LLC)
+  (face_landmarks_detector and face_blendshapes, converted to ONNX format; weights unchanged)
+  Apache-2.0 text: https://www.apache.org/licenses/LICENSE-2.0
 
 LibRaw (libraw.dll)          LGPL-2.1 or CDDL-1.0 (used here under LGPL-2.1)
                              Copyright (C) 2008-2024 LibRaw LLC — https://www.libraw.org

@@ -1,5 +1,4 @@
 
-
 namespace Frameline.App;
 
 /// On-device AI (faces, eyes, subject / people / sky masks). Filled in by OnnxAi when its models are installed.
@@ -11,7 +10,29 @@ public interface IAi
     List<RectD> FindPeople(ImageF src);
 }
 
+/// The ONNX models shipped in the Models folder next to the program.
+public sealed class OnnxAi : IAi
+{
+    public readonly Frameline.Vision.VisionAi V;
+    public OnnxAi(Frameline.Vision.VisionAi v) { V = v; }
+    public Plane? MakeMask(string kind, ImageF src, List<int>? people, List<string>? parts) => V.MakeMask(kind, src, people, parts);
+    public List<RectD> FindPeople(ImageF src) => V.FindPeople(src);
+}
+
 public static class Ai
 {
     public static IAi? Instance;
+
+    /// Turns on the AI when its models are installed (masks and face / closed-eye culling).
+    public static void Start()
+    {
+        try
+        {
+            var v = Frameline.Vision.VisionAi.TryLoad();
+            if (v == null) return;
+            Instance = new OnnxAi(v);
+            Culler.FaceFinder = v.FindFaces;
+        }
+        catch { Instance = null; Culler.FaceFinder = null; }
+    }
 }

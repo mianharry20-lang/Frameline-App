@@ -83,6 +83,14 @@ public static class SelfTest
             // masks, spots, crop
             S.Tool = Tool.Mask; S.AddShapeMask(MaskKind.Radial); S.CurrentMask!.adj.exposure = 1; S.Commit("mask");
             check("radial mask added", S.Settings.masks.Count == 1);
+            check("on-device AI is installed (faces, eyes, people, subject, sky)", Ai.Instance != null && Culler.FaceFinder != null);
+            if (Ai.Instance != null)
+            {
+                sw.Restart(); S.CreateAIMask(MaskKind.Subject);
+                bool made = await until(() => S.Settings.masks.Count == 2, 60);
+                check("AI subject mask is made", made);
+                if (made) time("AI subject mask", sw.Elapsed.TotalMilliseconds, 15000);
+            }
             S.Tool = Tool.Crop; S.SetAspect("1:1"); S.Tool = Tool.None;
             check("crop to 1:1", Math.Abs(S.Settings.crop.w * S.FrameSize.w - S.Settings.crop.h * S.FrameSize.h) < 2);
             S.ScheduleRender(); await Task.Delay(30); await until(() => !S.IsRendering, 10);

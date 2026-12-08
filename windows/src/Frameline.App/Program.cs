@@ -17,6 +17,7 @@ public static class Program
     public static int Main(string[] args)
     {
         Args = args;
+        Ai.Start();
         // Writes this computer's Computer ID (shown on the activation screen) into a file; used by the build machine.
         int c = Array.IndexOf(args, "--computer-id");
         if (c >= 0 && c + 1 < args.Length) { File.WriteAllText(args[c + 1], Frameline.Licensing.License.ComputerId(Frameline.Licensing.License.ThisMachine())); return 0; }

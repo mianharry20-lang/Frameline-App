@@ -649,14 +649,37 @@ final class Engine {
         guard let raw = ctx.data else { return nil }
         let px = Array(UnsafeBufferPointer(start: raw.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
         // row 0 of the buffer is the TOP of the image
+        var lum = [Float](repeating: 0, count: w * h)
+        for i in 0..<(w * h) { lum[i] = (0.2126 * Float(px[i * 4]) + 0.7152 * Float(px[i * 4 + 1]) + 0.0722 * Float(px[i * 4 + 2])) / 255 }
+        // local detail: textured walls and siding are not sky
+        var grad = [Float](repeating: 0, count: w * h)
+        for y in 0..<h { for x in 0..<w {
+            let dx = lum[y * w + min(w - 1, x + 1)] - lum[y * w + max(0, x - 1)]
+            let dy = lum[min(h - 1, y + 1) * w + x] - lum[max(0, y - 1) * w + x]
+            grad[y * w + x] = abs(dx) + abs(dy)
+        } }
+        let tex = Engine.boxBlur(grad, w, h, 3)
+        // people are never sky
+        var people = [Float](repeating: 0, count: w * h)
+        do {
+            let req = VNGeneratePersonSegmentationRequest()
+            req.qualityLevel = .balanced
+            req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+            try VNImageRequestHandler(cgImage: cg).perform([req])
+            if let pb = req.results?.first?.pixelBuffer {
+                let pm = Engine.readMask(pb, w: w, h: h)   // top-down, like px
+                for i in 0..<(w * h) { people[i] = Float(pm[i]) / 255 }
+            }
+        } catch {}
         func cand(_ i: Int) -> Bool {
+            if tex[i] > 0.022 || people[i] > 0.4 { return false }
             let r = Double(px[i * 4]) / 255, g = Double(px[i * 4 + 1]) / 255, b = Double(px[i * 4 + 2]) / 255
-            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            let y = Double(lum[i])
             let mx = max(r, g, b), mn = min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0
-            let blue = b > r * 1.05 && b >= g * 0.92 && y > 0.25
-            let bright = y > 0.72 && sat < 0.22
-            let warmSky = y > 0.55 && r > b && sat < 0.45 && g > b   // sunset / overcast
-            return blue || bright || warmSky
+            let blue = b > r * 1.05 && b >= g * 0.92 && y > 0.25 && sat > 0.12
+            let bright = y > 0.8 && sat < 0.22
+            let warmSky = y > 0.55 && r > b && sat > 0.1 && sat < 0.45 && g > b   // sunset / overcast
+            return blue || ((bright || warmSky) && tex[i] < 0.015)
         }
         var mask = [UInt8](repeating: 0, count: w * h)
         var stack: [Int] = []
@@ -668,12 +691,38 @@ final class Engine {
                 if mask[j] == 0 && cand(j) { mask[j] = 255; stack.append(j) }
             }
         }
+        // fill small holes (birds, wires, leaves)
+        let closed = Engine.boxBlur(mask.map { Float($0) / 255 }, w, h, 2)
+        for i in 0..<(w * h) where closed[i] > 0.6 && people[i] < 0.4 { mask[i] = 255 }
+        guard mask.filter({ $0 > 0 }).count >= w * h / 100 else { return nil }
         let gray = CGColorSpaceCreateDeviceGray()
         guard let provider = CGDataProvider(data: Data(mask) as CFData),
               let mcg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: gray,
                                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil,
                                 shouldInterpolate: true, intent: .defaultIntent) else { return nil }
         return CIImage(cgImage: mcg).clampedToExtent().applyingGaussianBlur(sigma: 2).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+    }
+
+    /// Mean over a (2r+1)² box, edges clamped.
+    static func boxBlur(_ s: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
+        var t = [Float](repeating: 0, count: w * h), o = t
+        for y in 0..<h {
+            var acc: Float = 0
+            for x in -r...r { acc += s[y * w + min(max(x, 0), w - 1)] }
+            for x in 0..<w {
+                t[y * w + x] = acc / Float(2 * r + 1)
+                acc += s[y * w + min(w - 1, x + r + 1)] - s[y * w + max(0, x - r)]
+            }
+        }
+        for x in 0..<w {
+            var acc: Float = 0
+            for y in -r...r { acc += t[min(max(y, 0), h - 1) * w + x] }
+            for y in 0..<h {
+                o[y * w + x] = acc / Float(2 * r + 1)
+                acc += t[min(h - 1, y + r + 1) * w + x] - t[max(0, y - r) * w + x]
+            }
+        }
+        return o
     }
 
     // MARK: healing

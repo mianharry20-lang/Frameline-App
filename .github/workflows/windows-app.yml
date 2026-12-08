@@ -34,10 +34,13 @@ jobs:
           dotnet build tests/Frameline.Tests -c Release -p:WindowsTests=true 2>&1 | Tee-Object build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           dotnet run --project tests/Frameline.Tests -c Release --no-build 2>&1 | Tee-Object enginetest.txt
+          if (-not (Select-String -Path enginetest.txt -Pattern 'RESULT PASS' -Quiet)) { "engine tests failed"; exit 1 }
       - name: Publish app
         run: |
           dotnet publish src/Frameline.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish 2>&1 | Tee-Object -Append build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($m in 'yunet','face_landmarks_detector','face_blendshapes','sface','humanseg','u2netp') { if (-not (Test-Path "publish/Models/$m.onnx")) { "AI model $m missing from the build"; exit 1 } }
+          if (-not (Test-Path publish/onnxruntime.dll)) { "onnxruntime.dll missing from the build"; exit 1 }
       - name: Activated test copy (throw-away key; the shipped app is not changed)
         run: |
           python -m pip install -q cryptography

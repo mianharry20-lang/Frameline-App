@@ -13,5 +13,10 @@
     <PackageReference Include="Sdcb.LibRaw" Version="0.21.1.7" />
     <PackageReference Include="Sdcb.LibRaw.runtime.win64" Version="0.21.1" />
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- on-device AI models (licences in THIRD-PARTY-NOTICES) -->
+    <None Include="../../models/*.onnx;../../models/LICENSES.txt" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
