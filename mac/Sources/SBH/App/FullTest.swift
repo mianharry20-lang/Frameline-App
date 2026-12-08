@@ -46,7 +46,7 @@ extension AppState {
 
     /// Draws the current develop image into pixels, as the screen would, and returns a small fingerprint.
     private func drawNow(_ ctx: CIContext, width: Double = 1600) -> [UInt8] {
-        guard let img = displayImage, img.extent.width > 0 else { return [] }
+        guard let img = lastRendered ?? displayImage, img.extent.width > 0 else { return [] }
         let k = width / Double(img.extent.width)
         let scaled = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
         let r = scaled.extent.integral
@@ -289,8 +289,19 @@ extension AppState {
         setWhiteBalance("As Shot"); log.check("WB As Shot", settings.temp == 0 && settings.tint == 0 && whiteBalanceName == "As Shot")
         tool = .none
         settings.exposure = 1
-        before = true; render(); log.check("before view", beforeImage != nil)
-        before = false; split = true; render(); log.check("split before/after", beforeImage != nil)
+        before = true; render(); log.check("before view", await waitFor(15) { beforeImage != nil })
+        before = false; split = true; render(); log.check("split before/after", await waitFor(15) { beforeImage != nil })
+        split = false
+        // Screen safety: 40 quick edits in a row (like dragging a slider) must queue up as one render, not 40,
+        // and the screen picture must catch up with the last one quickly.
+        do {
+            let t0 = Date()
+            for i in 0..<40 { var st = settings; st.exposure = Double(i % 10) / 20; previewSettings = st; render() }
+            previewSettings = nil; render()
+            let idle = await waitFor(20) { bakeIdle }
+            log.check("40 quick edits settle without piling up (\(String(format: "%.1f", Date().timeIntervalSince(t0))) s)", idle)
+            log.check("screen shows a finished picture after quick edits", displayImage != nil)
+        }
         split = false
         t0 = CFAbsoluteTimeGetCurrent()
         toggleZoom(at: CGPoint(x: 0.5, y: 0.5))

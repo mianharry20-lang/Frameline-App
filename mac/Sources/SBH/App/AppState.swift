@@ -357,6 +357,7 @@ final class AppState: ObservableObject {
         if let id { UserDefaults.standard.set(id.uuidString, forKey: "activeID") }
         zoom = nil; before = false; split = false; selectedMask = nil; selectedSpot = nil; maskCreate = nil; peoplePicker = nil
         proxy = nil; full = nil; displayImage = nil; beforeImage = nil; asShotKelvin = nil
+        fullBakeGen += 1; bakeNext = nil
         guard let lib = library, let p = active else { settings = DevelopSettings(); history = []; return }
         settings = p.settings
         history = lib.history(for: p.id)
@@ -455,41 +456,83 @@ final class AppState: ObservableObject {
         o.hdr = AppState.screenHasHDR
         let s = previewSettings ?? settings
         let out = engine.output(src, s, o)
+        lastRendered = out
         fullBakeGen += 1
-        if let f = full, src === f, previewSettings == nil, o.showMask == nil, !o.cropMode, let px = proxy {
-            // Zoomed to full resolution: never put the whole full-size RAW + edits into the screen's drawing
-            // (a slow frame there can stall the Mac's own screen). Show the quick preview at once and render the
-            // full-size picture in the background, at low GPU priority, then swap it in.
+        let gen = fullBakeGen, hdr = o.hdr
+        let isFull = full != nil && src === full
+        // The screen only ever draws a finished picture. Every edit is rendered here, off the main thread, on a
+        // low-priority GPU context, newest request first; a heavy edit (Denoise, AI masks, full-size RAW) can then
+        // never hold up the Mac's own screen drawing, which is what froze and restarted the Mac before.
+        let scr = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        let screenLong = max(1200, Double(max(canvasSize.width, canvasSize.height)) * scr)
+        var jobs: [BakeJob] = []
+        var bo = o; bo.before = true; bo.showMask = nil
+        let wantBefore = before || split
+        if isFull, let px = proxy {
             var po = o; po.fullScale = fullScaleOfProxy
-            displayImage = engine.output(px, s, po)
-            displayIsPreview = true
-            let gen = fullBakeGen, hdr = o.hdr
-            loading = true
-            Task.detached(priority: .userInitiated) { [weak self] in
-                let e = Engine.shared
-                let ext = out.extent.integral
-                var baked: CIImage?
-                if ext.width > 0, ext.height > 0,
-                   let cg = e.background.createCGImage(out, from: ext, format: hdr ? .RGBAh : .RGBA8, colorSpace: hdr ? e.linearSRGB : e.p3) {
-                    baked = CIImage(cgImage: cg).transformed(by: CGAffineTransform(translationX: ext.minX, y: ext.minY))
-                }
-                await MainActor.run { [weak self] in
-                    guard let self, self.fullBakeGen == gen else { return }
-                    self.loading = false
-                    if let baked { self.displayImage = baked; self.displayIsPreview = false }
-                }
-            }
+            var pb = bo; pb.fullScale = fullScaleOfProxy
+            let quickBefore = wantBefore ? engine.output(px, s, pb) : nil
+            jobs.append(BakeJob(main: engine.output(px, s, po), before: quickBefore, maxLong: screenLong, preview: true))
+            // full size only once the slider is let go
+            if previewSettings == nil { jobs.append(BakeJob(main: out, before: quickBefore, maxLong: nil, preview: false)) }
         } else {
-            displayImage = out
-            // zoomed in but the full-size file is still loading: this is the smaller preview
-            displayIsPreview = needsFull && src !== full
+            jobs.append(BakeJob(main: out, before: wantBefore ? engine.output(src, s, bo) : nil, maxLong: screenLong,
+                                preview: needsFull && !isFull))
         }
-        if before || split {
-            var b = o; b.before = true; b.showMask = nil
-            beforeImage = engine.output(src, s, b)
-        } else { beforeImage = nil }
+        if !wantBefore { beforeImage = nil }
+        bake(jobs, gen: gen, hdr: hdr)
         scheduleHistogram(out)
     }
+    /// The newest edit as a live Core Image recipe (for the self-test; the screen never draws this directly).
+    var lastRendered: CIImage?
+    var bakeIdle: Bool { !baking && bakeNext == nil }
+    struct BakeJob { var main: CIImage; var before: CIImage?; var maxLong: Double?; var preview: Bool }
+    private var baking = false
+    private var bakeNext: (jobs: [BakeJob], gen: Int, hdr: Bool)?
+    /// Renders the screen pictures one request at a time; a newer request replaces any that are still waiting.
+    private func bake(_ jobs: [BakeJob], gen: Int, hdr: Bool) {
+        if baking { bakeNext = (jobs, gen, hdr); return }
+        guard !jobs.isEmpty else { return }
+        baking = true
+        if displayImage == nil || jobs.contains(where: { $0.maxLong == nil }) { loading = true }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            for job in jobs {
+                let m = AppState.bakeOne(job.main, maxLong: job.maxLong, hdr: hdr)
+                let b = job.before.flatMap { AppState.bakeOne($0, maxLong: job.maxLong, hdr: hdr) }
+                let stop: Bool = await MainActor.run { [weak self] in
+                    guard let self else { return true }
+                    if self.fullBakeGen != gen { return true }     // a newer edit came in: drop the rest
+                    if let m { self.displayImage = m; self.displayIsPreview = job.preview }
+                    self.beforeImage = b
+                    return false
+                }
+                if stop { break }
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.baking = false
+                if let n = self.bakeNext { self.bakeNext = nil; self.bake(n.jobs, gen: n.gen, hdr: n.hdr) }
+                else if self.full != nil || !self.needsFull { self.loading = false }   // else the full-size file is still loading
+            }
+        }
+    }
+    nonisolated static func bakeOne(_ img: CIImage, maxLong: Double?, hdr: Bool) -> CIImage? {
+        autoreleasepool {
+            let e = Engine.shared
+            var src = img
+            let ext0 = img.extent
+            guard ext0.width > 0, ext0.height > 0, ext0.width.isFinite, ext0.height.isFinite else { return nil }
+            if let m = maxLong, Double(max(ext0.width, ext0.height)) > m {
+                let k = m / Double(max(ext0.width, ext0.height))
+                src = img.samplingLinear().transformed(by: CGAffineTransform(scaleX: k, y: k))
+            }
+            let ext = src.extent.integral
+            guard let cg = e.background.createCGImage(src, from: ext, format: hdr ? .RGBAh : .RGBA8,
+                                                      colorSpace: hdr ? e.linearSRGB : e.p3) else { return nil }
+            return CIImage(cgImage: cg).transformed(by: CGAffineTransform(translationX: ext.minX, y: ext.minY))
+        }
+    }
+
     private func scheduleHistogram(_ img: CIImage) {
         histoTask?.cancel()
         histoTask = Task { @MainActor [weak self] in
