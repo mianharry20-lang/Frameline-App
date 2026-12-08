@@ -78,7 +78,6 @@ extension Engine {
         let t = lookProfile(output(src, neutral, Options()))
         func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, v)) }
 
-        let bw = ref.chroma < 0.015 && t.chroma > 0.04
         var ev = clamp(log2(pow(max(ref.p50, 0.02) / max(t.p50, 0.02), 2.2)) * 0.75, -2, 2)
         let spreadRef = max(0.05, ref.p90 - ref.p10), spreadT = max(0.05, t.p90 - t.p10)
         let contrast = clamp((spreadRef / spreadT - 1) * 110, -60, 60).rounded()
@@ -97,16 +96,24 @@ extension Engine {
         let shadows = clamp((ref.p10 - t.p10) * 160, -40, 50).rounded()
         let highlights = clamp((ref.p90 - t.p90) * 160, -60, 30).rounded()
 
+        // the colour cast is measured on mid-saturated pixels, so a saturation change alone moves it (on a very colourful
+        // photo, lowering saturation lets more of its strong colour count). Measure the photo's cast with the reference's
+        // saturation already applied, so the cast left over is the white balance and grading.
+        let bw = ref.chroma < 0.015 && t.chroma > 0.04
+        let sat0 = bw ? 0 : clamp((ref.chroma / max(0.01, t.chroma) - 1) * 80, -70, 45)
+        var neutralSat = neutral; neutralSat.saturation = sat0.rounded()
+        let tc = sat0.rounded() == 0 ? t : lookProfile(output(src, neutralSat, Options()))
+
         // overall colour cast (mid-tones) → white balance. One unit of Temp moves a mid grey's red−blue by ≈ 0.0013.
-        let mR = ref.cast[1], mT = t.cast[1]
+        let mR = ref.cast[1], mT = tc.cast[1]
         var temp = clamp((mR.0 - mT.0 - (mR.2 - mT.2)) * 750, -60, 60)
         var tint = clamp(((mR.0 - mT.0 + mR.2 - mT.2) / 2 - (mR.1 - mT.1)) * 750, -40, 40)
 
         // colour in shadows and highlights (relative to the mids) → colour grading
         func wheel(_ z: Int) -> [String: Double]? {
-            let rr = (ref.cast[z].0 - ref.cast[1].0) - (t.cast[z].0 - t.cast[1].0)
-            let gg = (ref.cast[z].1 - ref.cast[1].1) - (t.cast[z].1 - t.cast[1].1)
-            let bb = (ref.cast[z].2 - ref.cast[1].2) - (t.cast[z].2 - t.cast[1].2)
+            let rr = (ref.cast[z].0 - ref.cast[1].0) - (tc.cast[z].0 - tc.cast[1].0)
+            let gg = (ref.cast[z].1 - ref.cast[1].1) - (tc.cast[z].1 - tc.cast[1].1)
+            let bb = (ref.cast[z].2 - ref.cast[1].2) - (tc.cast[z].2 - tc.cast[1].2)
             let mx = max(rr, gg, bb), mn = min(rr, gg, bb)
             let span = mx - mn
             guard span > 0.008 else { return nil }
@@ -118,7 +125,7 @@ extension Engine {
         if let h = wheel(2) { grading["highlights"] = h }
         if !grading.isEmpty { grading["blending"] = 50.0; grading["balance"] = 0.0 }
 
-        var sat = bw ? 0 : clamp((ref.chroma / max(0.01, t.chroma) - 1) * 80, -70, 45)
+        var sat = sat0
         let vignette = clamp((ref.edgeRatio - t.edgeRatio) * 160, -60, 25).rounded()
 
         func build() -> [String: Any] {
