@@ -211,7 +211,7 @@ struct SectionLabel: View {
     let text: String
     init(_ t: String) { text = t }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 9.5, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.dim)
+        Text(tr(text).uppercased()).font(.system(size: 9.5, weight: .semibold)).tracking(0.6).foregroundStyle(Theme.dim)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
     }
 }
