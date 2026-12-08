@@ -75,15 +75,21 @@ public sealed partial class Engine
         double whites = soft ? 0 : Math.Round(Clamp(drop * 200, -50, 50));
         double shadows = Math.Round(Clamp((rf.P10 - t.P10) * 160, -40, 50));
         double highlights = Math.Round(Clamp((rf.P90 - t.P90) * 160, -60, 30));
-        var mR = rf.Cast[1]; var mT = t.Cast[1];
+        // the colour cast is measured on mid-saturated pixels, so a saturation change alone moves it (on a very colourful
+        // photo, lowering saturation lets more of its strong colour count). Measure the photo's cast with the reference's
+        // saturation already applied, so the cast left over is the white balance and grading.
+        double sat0 = Math.Round(bw ? 0 : Clamp((rf.Chroma / Math.Max(0.01, t.Chroma) - 1) * 80, -70, 45));
+        var tc = t;
+        if (sat0 != 0) { var ns = neutral.Clone(); ns.saturation = sat0; tc = Profile(Output(src, ns, new Options())); }
+        var mR = rf.Cast[1]; var mT = tc.Cast[1];
         double temp = Clamp((mR.r - mT.r - (mR.b - mT.b)) * 750, -60, 60);
         double tint = Clamp(((mR.r - mT.r + mR.b - mT.b) / 2 - (mR.g - mT.g)) * 750, -40, 40);
 
         JsonObject? Wheel(int z)
         {
-            double rr = (rf.Cast[z].r - rf.Cast[1].r) - (t.Cast[z].r - t.Cast[1].r);
-            double gg = (rf.Cast[z].g - rf.Cast[1].g) - (t.Cast[z].g - t.Cast[1].g);
-            double bb = (rf.Cast[z].b - rf.Cast[1].b) - (t.Cast[z].b - t.Cast[1].b);
+            double rr = (rf.Cast[z].r - rf.Cast[1].r) - (tc.Cast[z].r - tc.Cast[1].r);
+            double gg = (rf.Cast[z].g - rf.Cast[1].g) - (tc.Cast[z].g - tc.Cast[1].g);
+            double bb = (rf.Cast[z].b - rf.Cast[1].b) - (tc.Cast[z].b - tc.Cast[1].b);
             double mx = Math.Max(rr, Math.Max(gg, bb)), mn = Math.Min(rr, Math.Min(gg, bb)), span = mx - mn;
             if (span <= 0.008) return null;
             var (hh, _, _) = ColorLut.Rgb2Hsv(rr - mn, gg - mn, bb - mn);
