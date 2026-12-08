@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, tag: mac-latest }
+          - { runner: macos-15, tag: mac-latest }   # Apple silicon (macos-26 runners kept not starting for lack of capacity)
           - { runner: macos-15-intel, tag: mac-latest-intel }
     name: build (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
