@@ -304,6 +304,17 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("the best of the burst is a sharp frame", (res[0].best || res[1].best) && !res[2].best);
     var dec = Culler.Decision(res[2], new CullOptions());
     Check("blurry photo is rejected", dec.flag == -1);
+    // closed eyes: a couple's kiss / forehead pose is kept, a blink next to an open-eyed frame is not
+    {
+        Culler.Raw R(int faces, int closed, DateTime t, float[]? print) => new() { Info = new CullInfo { sharpness = 900, subjectSharpness = 900, brightness = 0.5, p05 = 0.1, p50 = 0.45, p95 = 0.9, faces = faces, eyesClosed = closed, faceQuality = 0.8 }, Print = print, Date = t };
+        var pr = raws[0].Print; var far = raws[3].Print;
+        var pose = Culler.Finish(new List<Culler.Raw> { R(2, 2, t0, pr) }, 1)[0];
+        Check("couple with eyes closed on purpose (kiss, foreheads) is not called a blink", !pose.issues.Contains("eyes") && Culler.Decision(pose, new CullOptions()).flag != -1);
+        var burst = Culler.Finish(new List<Culler.Raw> { R(2, 2, t0, pr), R(2, 0, t0.AddSeconds(1), pr) }, 1);
+        Check("same moment with eyes open next to it: the closed frame is a blink", burst[0].issues.Contains("eyes") && !burst[1].issues.Contains("eyes"));
+        var group = Culler.Finish(new List<Culler.Raw> { R(4, 2, t0, far) }, 1)[0];
+        Check("group photo with half the eyes shut is still a blink", group.issues.Contains("eyes"));
+    }
     Directory.Delete(dir, true);
 }
 

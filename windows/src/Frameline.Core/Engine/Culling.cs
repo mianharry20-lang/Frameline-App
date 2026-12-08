@@ -167,6 +167,9 @@ public static class Culler
         double rf = Math.Max(sharpSorted[Math.Min(sharpSorted.Count - 1, (int)(sharpSorted.Count * 0.8))], 120);
         double blurLimit = new[] { 0.18, 0.28, 0.4 }[st], absoluteBlur = new[] { 12.0, 20.0, 35.0 }[st];
 
+        // Everyone's eyes shut in a one- or two-person shot is usually a pose (a kiss, foreheads together, the
+        // bride looking down), not a blink: it is only a blink when a similar frame of the same moment has them open.
+        bool Pose(CullInfo f) => f.faces is > 0 and <= 2 && f.eyesClosed == f.faces;
         foreach (var f in infos)
         {
             double global = Math.Min(1, f.sharpness / rf);
@@ -179,7 +182,7 @@ public static class Culler
             double expoErr = Math.Abs(f.brightness - target) / 0.4;
             double expo = Math.Max(0, 1 - expoErr * expoErr - f.clipped * (highKey ? 1.5 : 3) - Math.Max(0, f.crushed - (lowKey ? 0.2 : 0.05)) * 2);
             bool shaken = f.motion > new[] { 3.2, 2.7, 2.3 }[st] && global < 0.75;
-            double eyes = f.faces > 0 ? 1 - (double)f.eyesClosed / f.faces : 1;
+            double eyes = Pose(f) ? 0.85 : f.faces > 0 ? 1 - (double)f.eyesClosed / f.faces : 1;
             double face = f.faces > 0 ? f.faceQuality : 0.55;
             double s = 0.38 * sharp + 0.16 * expo + 0.18 * eyes + 0.12 * face;
             s += f.aesthetic is double a ? 0.16 * (a + 1) / 2 : 0.16 * (0.5 * sharp + 0.5 * expo);
@@ -190,7 +193,7 @@ public static class Culler
             f.issues = new();
             if (sharp < blurLimit || f.sharpness < absoluteBlur || (shaken && global < 0.5)) f.issues.Add("blur");
             if (shaken) f.issues.Add("shake");
-            if (f.eyesClosed > 0 && f.eyesClosed * 2 >= f.faces) f.issues.Add("eyes");
+            if (f.eyesClosed > 0 && f.eyesClosed * 2 >= f.faces && !Pose(f)) f.issues.Add("eyes");
             bool dark = hasKey ? (f.p95 < 0.3 && f.clipped < 0.01) : (f.brightness < 0.14 && f.clipped < 0.01);
             if (dark) f.issues.Add("dark");
             if ((f.brightness > 0.86 && !(highKey && f.clipped < 0.1)) || f.clipped > 0.22) f.issues.Add("bright");
@@ -216,6 +219,15 @@ public static class Culler
                 if (d < limit && d < (best?.dist ?? double.PositiveInfinity)) best = (d, groupOf[p]);
             }
             if (best is { } bm) groupOf[i] = bm.group; else groupOf[i] = ++next;
+        }
+        // a "pose" frame next to a frame of the same moment with eyes open was a blink after all
+        foreach (var grp in Enumerable.Range(0, raws.Count).GroupBy(i => groupOf[i]))
+        {
+            var idx = grp.ToList();
+            bool openTwin = idx.Any(i => infos[i].faces > 0 && infos[i].eyesClosed < infos[i].faces && !infos[i].issues.Contains("blur"));
+            if (!openTwin) continue;
+            foreach (var i in idx.Where(i => Pose(infos[i]) && !infos[i].issues.Contains("eyes")))
+            { infos[i].issues.Add("eyes"); infos[i].score = Math.Min(infos[i].score, 40); }
         }
         int label = 0;
         foreach (var grp in Enumerable.Range(0, raws.Count).GroupBy(i => groupOf[i]).OrderBy(g => g.Key))

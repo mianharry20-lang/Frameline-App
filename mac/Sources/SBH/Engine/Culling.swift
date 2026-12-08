@@ -235,6 +235,9 @@ enum Culler {
         let blurLimit = [0.18, 0.28, 0.4][max(0, min(2, strictness))]
         let absoluteBlur = [12.0, 20.0, 35.0][max(0, min(2, strictness))]
 
+        // Everyone's eyes shut in a one- or two-person shot is usually a pose (a kiss, foreheads together, the
+        // bride looking down), not a blink: it is only a blink when a similar frame of the same moment has them open.
+        func pose(_ f: CullInfo) -> Bool { f.faces > 0 && f.faces <= 2 && f.eyesClosed == f.faces }
         for i in infos.indices {
             var f = infos[i]
             let global = min(1, f.sharpness / ref)
@@ -250,7 +253,7 @@ enum Culler {
             let expo = max(0, 1 - expoErr * expoErr - f.clipped * (highKey ? 1.5 : 3) - max(0, f.crushed - (lowKey ? 0.2 : 0.05)) * 2)
             // camera shake: detail smeared in one direction
             let shaken = f.motion > [3.2, 2.7, 2.3][max(0, min(2, strictness))] && global < 0.75
-            let eyes = f.faces > 0 ? 1 - Double(f.eyesClosed) / Double(f.faces) : 1
+            let eyes = pose(f) ? 0.85 : f.faces > 0 ? 1 - Double(f.eyesClosed) / Double(f.faces) : 1
             let face = f.faces > 0 ? f.faceQuality : 0.55
             let aes = f.aesthetic.map { ($0 + 1) / 2 }
             var s = 0.38 * sharp + 0.16 * expo + 0.18 * eyes + 0.12 * face
@@ -262,7 +265,7 @@ enum Culler {
             f.issues = []
             if sharp < blurLimit || f.sharpness < absoluteBlur || (shaken && global < 0.5) { f.issues.append("blur") }
             if shaken { f.issues.append("shake") }
-            if f.eyesClosed > 0 && f.eyesClosed * 2 >= f.faces { f.issues.append("eyes") }
+            if f.eyesClosed > 0 && f.eyesClosed * 2 >= f.faces && !pose(f) { f.issues.append("eyes") }
             let dark = hasKey ? (f.p95 < 0.3 && f.clipped < 0.01) : (f.brightness < 0.14 && f.clipped < 0.01)
             if dark { f.issues.append("dark") }
             if (f.brightness > 0.86 && !(highKey && f.clipped < 0.1)) || f.clipped > 0.22 { f.issues.append("bright") }
@@ -290,6 +293,14 @@ enum Culler {
             if let m = bestMatch { groupOf[i] = m.group } else { next += 1; groupOf[i] = next }
         }
         let members = Dictionary(grouping: raws.indices, by: { groupOf[$0] })
+        // a "pose" frame next to a frame of the same moment with eyes open was a blink after all
+        for idx in members.values {
+            let openTwin = idx.contains { infos[$0].faces > 0 && infos[$0].eyesClosed < infos[$0].faces && !infos[$0].issues.contains("blur") }
+            guard openTwin else { continue }
+            for i in idx where pose(infos[i]) && !infos[i].issues.contains("eyes") {
+                infos[i].issues.append("eyes"); infos[i].score = min(infos[i].score, 40)
+            }
+        }
         var label = 0
         for g in members.keys.sorted() {
             let idx = members[g]!
