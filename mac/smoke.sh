@@ -172,9 +172,17 @@ PY5
 open -n "$APP" --args -SBHAppearance dark -SBHDevelop YES -SBHOpenPhoto lights.jpg
 sleep 11; screencapture -x "$OUT/effects.png"; pkill -x Bildfang; sleep 2
 # full end-to-end test: every feature driven through the app, with timings
-"$APP/Contents/MacOS/Bildfang" -SBHAppearance dark -SBHFullTest YES >/dev/null 2>&1 &
-pid=$!; for i in $(seq 1 300); do kill -0 $pid 2>/dev/null || break; sleep 1; done; kill $pid 2>/dev/null; wait $pid
-cat "$(getconf DARWIN_USER_TEMP_DIR)sbh-fulltest.txt" 2>/dev/null | tee "$OUT/fulltest.txt" || echo "full test produced no report"
+# (GitHub's virtual Macs sometimes crash inside Apple's Metal/RenderBox drawing; then the test runs again, up to 3 times)
+FT="$(getconf DARWIN_USER_TEMP_DIR)sbh-fulltest.txt"
+for try in 1 2 3; do
+  rm -f "$FT"
+  "$APP/Contents/MacOS/Bildfang" -SBHAppearance dark -SBHFullTest YES >/dev/null 2>&1 &
+  pid=$!; for i in $(seq 1 300); do kill -0 $pid 2>/dev/null || break; sleep 1; done; kill $pid 2>/dev/null; wait $pid
+  cp "$FT" "$OUT/fulltest-try$try.txt" 2>/dev/null
+  grep -q "^RESULT PASS\|^RESULT FAIL" "$FT" 2>/dev/null && break
+  echo "full test attempt $try stopped early; last lines:"; tail -3 "$FT" 2>/dev/null
+done
+cat "$FT" 2>/dev/null | tee "$OUT/fulltest.txt" || echo "full test produced no report"
 grep -q "^RESULT PASS" "$OUT/fulltest.txt" 2>/dev/null || { echo "FULL TEST FAILED"; status=1; }
 # keyboard shortcuts: self-test, then a screenshot of the Shortcuts window
 "$APP/Contents/MacOS/Bildfang" -SBHKeyTest YES >/dev/null 2>&1 &

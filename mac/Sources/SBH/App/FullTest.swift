@@ -9,7 +9,9 @@ import UniformTypeIdentifiers
 /// Writes sbh-fulltest.txt to the temporary folder, then quits.
 @MainActor
 final class FullTestLog {
-    var lines: [String] = []
+    /// Written after every line, so a crash part-way still shows how far the test got.
+    var lines: [String] = [] { didSet { try? (lines.joined(separator: "\n") + "\nRESULT INCOMPLETE — the test stopped here").write(toFile: FullTestLog.path, atomically: true, encoding: .utf8) } }
+    static let path = NSTemporaryDirectory() + "sbh-fulltest.txt"
     var fails = 0, slow = 0
     func check(_ name: String, _ ok: Bool, _ detail: String = "") {
         if !ok { fails += 1 }
@@ -67,7 +69,7 @@ extension AppState {
             let log = FullTestLog()
             await fullTestBody(log)
             log.lines.insert("RESULT \(log.fails == 0 ? "PASS" : "FAIL") — \(log.fails) failed, \(log.slow) slow", at: 0)
-            try? log.lines.joined(separator: "\n").write(toFile: NSTemporaryDirectory() + "sbh-fulltest.txt", atomically: true, encoding: .utf8)
+            try? log.lines.joined(separator: "\n").write(toFile: FullTestLog.path, atomically: true, encoding: .utf8)
             library?.saveNow()
             exit(0)
         }
