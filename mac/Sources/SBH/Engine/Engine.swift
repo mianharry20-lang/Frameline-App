@@ -32,7 +32,7 @@ final class Engine {
         device = MTLCreateSystemDefaultDevice()
         let opts: [CIContextOption: Any] = [.workingFormat: CIFormat.RGBAh, .cacheIntermediates: true, .name: "SBH"]
         if let d = device { context = CIContext(mtlDevice: d, options: opts) } else { context = CIContext(options: opts) }
-        var low = opts; low[.priorityRequestLow] = true; low[.name] = "SBH-background"
+        var low = opts; low[.priorityRequestLow] = true; low[.name] = "SBH-background"; low[.cacheIntermediates] = false   // batch work: do not keep big in-between pictures in memory
         if let d = device { background = CIContext(mtlDevice: d, options: low) } else { background = CIContext(options: low) }
     }
 
@@ -937,7 +937,7 @@ final class Engine {
     /// Thumbnails already decoded this session (≈ the last few thousand), so scrolling back is instant.
     private let memoryThumbs: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.totalCostLimit = 400 << 20
+        c.totalCostLimit = 200 << 20
         return c
     }()
 

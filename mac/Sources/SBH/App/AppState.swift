@@ -969,14 +969,16 @@ final class AppState: ObservableObject {
         let todo = lib.photos.filter { $0.faces == nil }.map { ($0.id, lib.url(for: $0), $0.isRaw) }
         findingPeople = true
         busyMessage = "Looking for faces: 0 of \(todo.count)…"
-        Task.detached(priority: .userInitiated) {
+        Task.detached(priority: .utility) {
             var found: [(UUID, [FaceRef])] = []
             for (n, job) in todo.enumerated() {
                 let (id, url, raw) = job
-                var faces: [FaceRef] = []
-                if let src = Engine.shared.source(url: url, isRaw: raw, maxPixels: 1024, settings: DevelopSettings()),
-                   let cg = Engine.shared.background.createCGImage(src, from: src.extent, format: .RGBA8, colorSpace: Engine.shared.srgb) {
-                    faces = FaceID.shared.faces(in: cg)
+                // one photo at a time, its memory handed back before the next (hundreds of RAW files in a row)
+                let faces: [FaceRef] = autoreleasepool {
+                    guard let src = Engine.shared.source(url: url, isRaw: raw, maxPixels: 1024, settings: DevelopSettings()),
+                          let cg = Engine.shared.background.createCGImage(src, from: src.extent, format: .RGBA8, colorSpace: Engine.shared.srgb)
+                    else { return [] }
+                    return FaceID.shared.faces(in: cg)
                 }
                 found.append((id, faces))
                 if n % 5 == 4 { let d = n + 1; await MainActor.run { self.busyMessage = "Looking for faces: \(d) of \(todo.count)…" } }

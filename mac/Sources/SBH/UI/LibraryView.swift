@@ -673,7 +673,7 @@ struct PersonFace: View {
     let personID: String
     @EnvironmentObject var state: AppState
     @State private var image: NSImage?
-    static let cache = NSCache<NSString, NSImage>()
+    static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 300; return c }()
 
     var body: some View {
         ZStack {
