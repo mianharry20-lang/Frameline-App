@@ -65,7 +65,17 @@ for mode in library develop library-light develop-light library-narrow develop-n
   if pgrep -x Frameline >/dev/null; then echo "$mode: app is running"; else echo "$mode: APP NOT RUNNING"; status=1; fi
   pkill -x Frameline; sleep 2
 done
-# Claude connector test: the app runs, and "Frameline --mcp" answers MCP requests through the local bridge
+# Claude connector test: the app runs, and "Frameline --mcp" answers MCP requests through the local bridge.
+# For privacy the bridge only listens while Frameline is set up in Claude's settings, so the test sets it up
+# the way "Connect to Claude" does (only when this Mac has no Claude settings of its own) and removes it after.
+CLAUDE_CFG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+made_cfg=0
+if [ ! -e "$CLAUDE_CFG" ]; then
+  mkdir -p "$(dirname "$CLAUDE_CFG")"
+  python3 -c 'import json,sys; json.dump({"mcpServers":{"frameline":{"command":sys.argv[2],"args":["--mcp"]}}}, open(sys.argv[1],"w"))' \
+    "$CLAUDE_CFG" "$APP/Contents/MacOS/Frameline"
+  made_cfg=1
+fi
 open -n "$APP" --args -SBHAppearance dark
 sleep 8
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
@@ -99,6 +109,7 @@ cat "$OUT/mcp-check.txt"
 grep -q "^FAIL" "$OUT/mcp-check.txt" && { echo "CLAUDE CONNECTOR TEST FAILED"; status=1; }
 screencapture -x "$OUT/claude-edit.png"
 pkill -x Frameline; sleep 2
+[ "$made_cfg" = 1 ] && rm -f "$CLAUDE_CFG"
 # big-catalog timing: 50,000 entries that reuse the sample files
 PERF="$HOME/SBH-Perf-Library"; rm -rf "$PERF"; mkdir -p "$PERF/Originals"; cp -R "$LIB/Originals/2026" "$PERF/Originals/"
 python3 - "$PERF" <<'PY3'

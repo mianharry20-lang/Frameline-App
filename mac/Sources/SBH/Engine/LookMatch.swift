@@ -85,7 +85,9 @@ extension Engine {
 
         // ends of the tonal range: faded (matte) blacks / soft whites go into the curve, deep ones into the sliders
         let lift = ref.p01 - t.p01
-        let matte = ref.p01 > 0.06 && lift > 0.03
+        // clearly faded blacks in the reference are a matte look even when the photo's own blacks are already a bit lifted;
+        // the correction rounds below then bring the lift to the right amount
+        let matte = ref.p01 > 0.06 && (lift > 0.03 || ref.p01 > 0.1)
         var liftY = matte ? min(0.2, ref.p01 * 0.85) : 0
         var blacks = matte ? 0 : clamp(lift * 280, -60, 30)
         let drop = ref.p99 - t.p99
