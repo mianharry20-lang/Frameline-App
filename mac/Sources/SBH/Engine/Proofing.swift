@@ -16,7 +16,7 @@ enum Proofing {
     static func page(template t: String, id: String, title: String, by: String, srcs: [String]) -> String? {
         let data: [String: Any] = ["id": id, "title": title, "by": by,
                                    "photos": srcs.enumerated().map { ["n": $0.offset + 1, "src": $0.element] as [String: Any] }]
-        guard let d = try? JSONSerialization.data(withJSONObject: data), var json = String(data: d, encoding: .utf8),
+        guard let d = try? JSONSerialization.data(withJSONObject: data, options: [.withoutEscapingSlashes]), var json = String(data: d, encoding: .utf8),
               let a = t.range(of: "/*DATA*/"), let b = t.range(of: "/*END*/", range: a.upperBound..<t.endIndex) else { return nil }
         json = json.replacingOccurrences(of: "</", with: "<\\/")
         return String(t[..<a.upperBound]) + json + String(t[b.lowerBound...])
