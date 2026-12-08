@@ -358,10 +358,14 @@ extension AppState {
             let after = Engine.shared.toneStats(ramp, rep.settings, faces: [])
             log.check("Balance Tone recovers blown highlights", after.clipHigh < before.clipHigh * 0.6,
                       String(format: "clipped %.1f%% → %.1f%% (%@)", before.clipHigh * 100, after.clipHigh * 100, rep.notes.joined(separator: ", ")))
+            // an underexposed scene with a real band of near-black shadow (a dark suit, hair) next to the ramp
+            let shadowBand = CIImage(color: CIColor(red: 0.003, green: 0.003, blue: 0.003, alpha: 1, colorSpace: lin)!)
+                .cropped(to: CGRect(x: 0, y: 0, width: 300, height: 800))
+            let darkScene = shadowBand.composited(over: ramp)
             var dark = DevelopSettings(); dark.exposure = -2.5
-            let d0 = Engine.shared.toneStats(ramp, dark, faces: [])
-            let drep = Engine.shared.balanceTone(ramp, dark, faces: [])
-            let d1 = Engine.shared.toneStats(ramp, drep.settings, faces: [])
+            let d0 = Engine.shared.toneStats(darkScene, dark, faces: [])
+            let drep = Engine.shared.balanceTone(darkScene, dark, faces: [])
+            let d1 = Engine.shared.toneStats(darkScene, drep.settings, faces: [])
             log.check("Balance Tone opens crushed shadows", d1.crushed < d0.crushed && drep.settings.shadows > 0,
                       String(format: "black %.1f%% → %.1f%%", d0.crushed * 100, d1.crushed * 100))
             let clean = Engine.shared.balanceTone(ramp, rep.settings, faces: [])
@@ -544,7 +548,11 @@ extension AppState {
             log.check("save_preset applies it, kelvin turned into Temp", applied?.exposure == 0.35 && applied?.temp != 0)
 
             // match_look: a warm, faded reference picture on disk
-            let refURL = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-ref-\(UUID().uuidString).png")
+            // Claude may only open pictures in the screenshot folders, so the reference goes where a screenshot would
+            let shotDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Screenshots")
+            let madeShotDir = !FileManager.default.fileExists(atPath: shotDir.path)
+            try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
+            let refURL = shotDir.appendingPathComponent("frameline-ref-\(UUID().uuidString).png")
             _ = await waitFor(20) { proxy != nil }
             if let src = proxy {
                 var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30
@@ -559,7 +567,13 @@ extension AppState {
             log.check("Claude find_screenshots", !f.isError)
             let v = await claudeTool("view_image_file", ["path": refURL.path, "size": 300])
             log.check("Claude view_image_file", !v.isError && v.content.first?["type"] as? String == "image")
+            let tmpRef = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-ref.png")
+            try? FileManager.default.removeItem(at: tmpRef); try? FileManager.default.copyItem(at: refURL, to: tmpRef)
+            let outside = await claudeTool("view_image_file", ["path": tmpRef.path])
+            log.check("Privacy: Claude cannot open pictures outside the screenshot folders", outside.isError)
+            try? FileManager.default.removeItem(at: tmpRef)
             try? FileManager.default.removeItem(at: refURL)
+            if madeShotDir { try? FileManager.default.removeItem(at: shotDir) }
             lib.presets.removeAll { $0.name == "Test Screenshot Look" || $0.name == "Test Matched" }
             resetSettings([a.id])
         }
