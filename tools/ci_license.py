@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-machine helper: lets the automatic tests run a COPY of Frameline without Haris's private key.
+"""Build-machine helper: lets the automatic tests run a COPY of Bildfang without Haris's private key.
 
   prepare <state-dir> <file>...      make a throw-away signing key and product key, and write them into
                                      copies of the app (the real public key / product-key hash are
@@ -15,8 +15,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives import hashes, serialization
 
-REAL_PUB = "BCHlwXfQykXRQjdBmERt8q0yKvrg2TEPpDIxcPtQ7B+X8fi0qkOmkEqw/XFVIyDsUtloIlZol5pDec+8+este4o="
-REAL_HASH = "d55bf819a119d8e5d6edd278a06977b8d8c45ed43073525e095c4230046272f2"
+REAL_PUB = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk="
+REAL_HASH = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8"
 ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -48,7 +48,7 @@ def prepare(state, files):
     os.makedirs(state, exist_ok=True)
     key = ec.generate_private_key(ec.SECP256R1())
     pub = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).decode()
-    product = "FRML-" + "-".join("".join(secrets.choice(ALPHA) for _ in range(5)) for _ in range(4))
+    product = "BILD-" + "-".join("".join(secrets.choice(ALPHA) for _ in range(5)) for _ in range(4))
     phash = hashlib.sha256(("FRAMELINE-PRODUCT-v1|" + product).encode()).hexdigest()
     assert len(pub) == len(REAL_PUB) and len(phash) == len(REAL_HASH)
     for f in files:

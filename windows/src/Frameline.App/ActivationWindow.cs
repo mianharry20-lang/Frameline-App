@@ -12,30 +12,30 @@ namespace Frameline.App;
 public sealed class ActivationWindow : Window
 {
     public event Action? Activated;
-    readonly TextBox product = new() { Watermark = "FRML-XXXXX-XXXXX-XXXXX-XXXXX", FontSize = 13 };
+    readonly TextBox product = new() { Watermark = "BILD-XXXXX-XXXXX-XXXXX-XXXXX", FontSize = 13 };
     readonly TextBox license = new() { Watermark = "License key", FontSize = 12.5, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 78, FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace") };
     readonly TextBlock message = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, Margin = new Thickness(0, 10, 0, 0) };
     readonly string cid = License.ComputerId(License.ThisMachine());
     bool splitting;
 
     /// `trial`: the free-trial status, shown at the top. `duringTrial`: opened from the trial bar inside the app,
-    /// so closing it goes back to Frameline instead of quitting.
+    /// so closing it goes back to Bildfang instead of quitting.
     public ActivationWindow(LicenseState state, TrialStatus? trial = null, bool duringTrial = false)
     {
-        Title = "Activate Frameline"; Width = 580; SizeToContent = SizeToContent.Height; CanResize = false;
+        Title = "Activate Bildfang"; Width = 580; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ui.Backdrop();
-        try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))); } catch { }
+        try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))); } catch { }
 
         var root = new StackPanel { Margin = new Thickness(28, 24), Spacing = 4 };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 0, 0, 4) };
         try
         {
-            head.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = new Image { Width = 44, Height = 44, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))) } });
+            head.Children.Add(new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Child = new Image { Width = 44, Height = 44, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))) } });
         }
         catch { }
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(Ui.Label("Activate Frameline", 19, Ui.Strong, FontWeight.Bold));
+        titles.Children.Add(Ui.Label("Activate Bildfang", 19, Ui.Strong, FontWeight.Bold));
         titles.Children.Add(Ui.Label("Two steps, about a minute", 11.5, Ui.Dim));
         head.Children.Add(titles);
         root.Children.Add(head);
@@ -71,7 +71,7 @@ public sealed class ActivationWindow : Window
         var buy = License.BuyLink(cid);
         var buyHint = Hint(buy.Length > 0
             ? "Buy now opens the order page with your Computer ID already filled in. Pay there, and your keys come by email."
-            : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email.");
+            : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Bildfang website, or send it to Haris on WhatsApp. Your keys come by email.");
         var buyBtn = Ui.Button("Buy now", () => { }, prominent: true);
         buyBtn.Click += async (_, _) =>
         {
@@ -110,9 +110,9 @@ public sealed class ActivationWindow : Window
         message.Text = state is LicenseState.Missing ? "" : License.Message(state);
         message.IsVisible = message.Text.Length > 0;
         root.Children.Add(message);
-        var quit = Ui.Button(duringTrial ? "Back to Frameline" : "Quit", Close); quit.Margin = new Thickness(0, 12, 0, 0); quit.Padding = new Thickness(16, 6);
+        var quit = Ui.Button(duringTrial ? "Back to Bildfang" : "Quit", Close); quit.Margin = new Thickness(0, 12, 0, 0); quit.Padding = new Thickness(16, 6);
         root.Children.Add(quit);
-        root.Children.Add(new TextBlock { Text = "The keys are checked on this computer only: Frameline sends nothing over the internet, and never your photos.", FontSize = 11, Foreground = Ui.Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
+        root.Children.Add(new TextBlock { Text = "The keys are checked on this computer only: Bildfang sends nothing over the internet, and never your photos.", FontSize = 11, Foreground = Ui.Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
         Content = root;
 
         var saved = LicenseStore.Load();

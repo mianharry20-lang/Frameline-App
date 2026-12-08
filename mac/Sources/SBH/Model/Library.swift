@@ -400,10 +400,10 @@ enum LibraryLocations {
         named(in: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures", isDirectory: true))
     }
     /// The app was called "SBH - Shot by Haris" before 1.5. A library made then keeps its folder name, so another
-    /// Mac choosing Google Drive still finds the same photos; new libraries are called "Frameline".
+    /// Mac choosing Google Drive still finds the same photos; new libraries are called "Bildfang".
     static func named(in parent: URL) -> URL {
         let old = parent.appendingPathComponent("SBH - Shot by Haris", isDirectory: true)
         if FileManager.default.fileExists(atPath: old.appendingPathComponent("catalog.json").path) { return old }
-        return parent.appendingPathComponent("Frameline", isDirectory: true)
+        return parent.appendingPathComponent("Bildfang", isDirectory: true)
     }
 }

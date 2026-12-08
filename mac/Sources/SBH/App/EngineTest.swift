@@ -1,7 +1,7 @@
 import Foundation
 import CoreImage
 
-/// `Frameline --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
+/// `Bildfang --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
 /// GPU cannot draw the Develop screen, but Core Image works). Prints PASS / FAIL lines, then exits.
 @MainActor
 enum EngineTest {
@@ -147,9 +147,9 @@ enum EngineTest {
             let lic = License.group(License.base32(bytes), 6)
             let parts = lic.split(separator: "-").map(String.init)
             let wrapped = stride(from: 0, to: parts.count, by: 7).map { parts[$0..<min($0 + 7, parts.count)].joined(separator: "-") }.joined(separator: "-\n")
-            let mail = "Hi Ali,\n\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nfrml 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris"
+            let mail = "Hi Ali,\n\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nbild 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris"
             let k = License.extractKeys(mail)
-            log.check("product key is found in a pasted email", k.product == "FRML-7Q4KM-ABCDE-FGHJK-MNPQR", k.product ?? "none")
+            log.check("product key is found in a pasted email", k.product == "BILD-7Q4KM-ABCDE-FGHJK-MNPQR", k.product ?? "none")
             log.check("license key is found in a pasted email, even wrapped", k.license == lic)
             let n = License.extractKeys("Computer ID: TY02-B2NR-VJ1K-ZJQY")
             log.check("a Computer ID alone is not taken for a key", n.product == nil && n.license == nil)

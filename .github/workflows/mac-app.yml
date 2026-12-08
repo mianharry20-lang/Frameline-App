@@ -1,4 +1,4 @@
-name: Build Frameline for Mac
+name: Build Bildfang for Mac
 
 on:
   push:
@@ -40,20 +40,20 @@ jobs:
         working-directory: mac
         run: |
           python3 -m venv /tmp/lic && /tmp/lic/bin/pip install -q cryptography
-          rm -rf dist-test && mkdir dist-test && cp -R dist/Frameline.app dist-test/
-          /tmp/lic/bin/python ../tools/ci_license.py prepare /tmp/lic-state dist-test/Frameline.app/Contents/MacOS/Frameline
-          codesign --force --deep --sign - dist-test/Frameline.app
-          dist-test/Frameline.app/Contents/MacOS/Frameline --computer-id /tmp/lic-state/cid.txt
-          /tmp/lic/bin/python ../tools/ci_license.py license /tmp/lic-state "$(cat /tmp/lic-state/cid.txt)" "$HOME/Library/Application Support/Frameline/license.txt"
+          rm -rf dist-test && mkdir dist-test && cp -R dist/Bildfang.app dist-test/
+          /tmp/lic/bin/python ../tools/ci_license.py prepare /tmp/lic-state dist-test/Bildfang.app/Contents/MacOS/Bildfang
+          codesign --force --deep --sign - dist-test/Bildfang.app
+          dist-test/Bildfang.app/Contents/MacOS/Bildfang --computer-id /tmp/lic-state/cid.txt
+          /tmp/lic/bin/python ../tools/ci_license.py license /tmp/lic-state "$(cat /tmp/lic-state/cid.txt)" "$HOME/Library/Application Support/Bildfang/license.txt"
           # the real app must refuse the test activation
-          if dist/Frameline.app/Contents/MacOS/Frameline --enginetest > /tmp/lic-state/real.txt 2>&1; then echo "real app accepted a test license"; exit 1; fi
+          if dist/Bildfang.app/Contents/MacOS/Bildfang --enginetest > /tmp/lic-state/real.txt 2>&1; then echo "real app accepted a test license"; exit 1; fi
           grep -q "not activated" /tmp/lic-state/real.txt
           rm -f /tmp/lic-state/ci-key.json
       - name: Launch test
         if: success()
         continue-on-error: true
         working-directory: mac
-        run: TEST_APP="$PWD/dist-test/Frameline.app" ./smoke.sh 2>&1 | tee smoke.log
+        run: TEST_APP="$PWD/dist-test/Bildfang.app" ./smoke.sh 2>&1 | tee smoke.log
       - name: Publish build (release "mac-latest")
         if: always()
         working-directory: mac
@@ -61,10 +61,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=${{ matrix.tag }}
-          if [ -f "dist/Frameline-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
+          if [ -f "dist/Bildfang-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
           touch build.log
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Frameline for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Bildfang for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" build.log status.txt --clobber
-          if [ -f "dist/Frameline-mac.zip" ]; then gh release upload "$TAG" "dist/Frameline-mac.zip" --clobber; fi
+          if [ -f "dist/Bildfang-mac.zip" ]; then gh release upload "$TAG" "dist/Bildfang-mac.zip" --clobber; fi
           for f in smoke.log smoke/*; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true

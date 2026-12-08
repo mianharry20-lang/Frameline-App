@@ -1,4 +1,4 @@
-name: Build Frameline for Windows
+name: Build Bildfang for Windows
 
 on:
   push:
@@ -44,17 +44,17 @@ jobs:
           Copy-Item publish publish-test -Recurse
           python ../tools/ci_license.py prepare "$env:RUNNER_TEMP/lic" publish-test/Frameline.Core.dll
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Start-Process -FilePath publish-test/Frameline.exe -ArgumentList '--computer-id', "$env:RUNNER_TEMP/lic/cid.txt" -Wait
-          python ../tools/ci_license.py license "$env:RUNNER_TEMP/lic" (Get-Content "$env:RUNNER_TEMP/lic/cid.txt") "$env:APPDATA/Frameline/license.txt"
+          Start-Process -FilePath publish-test/Bildfang.exe -ArgumentList '--computer-id', "$env:RUNNER_TEMP/lic/cid.txt" -Wait
+          python ../tools/ci_license.py license "$env:RUNNER_TEMP/lic" (Get-Content "$env:RUNNER_TEMP/lic/cid.txt") "$env:APPDATA/Bildfang/license.txt"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # the real app must refuse the test activation
-          Start-Process -FilePath publish/Frameline.exe -ArgumentList '--selftest', "$env:RUNNER_TEMP/real.txt" -Wait
+          Start-Process -FilePath publish/Bildfang.exe -ArgumentList '--selftest', "$env:RUNNER_TEMP/real.txt" -Wait
           if (-not (Select-String -Path "$env:RUNNER_TEMP/real.txt" -Pattern 'not activated' -Quiet)) { "real app accepted a test license"; exit 1 }
           Remove-Item "$env:RUNNER_TEMP/lic/ci-key.json"
       - name: App self-test
         continue-on-error: true
         run: |
-          $p = Start-Process -FilePath publish-test/Frameline.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
+          $p = Start-Process -FilePath publish-test/Bildfang.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
           "exit $($p.ExitCode)" | Out-File -Append selftest.txt
           Get-Content selftest.txt
       - name: Installer
@@ -63,16 +63,16 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" installer/Frameline.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item ../legal/*.txt publish/
-          Compress-Archive -Path publish/* -DestinationPath dist/Frameline-Windows-portable.zip
+          Compress-Archive -Path publish/* -DestinationPath dist/Bildfang-Windows-portable.zip
       - name: Publish build (release "windows-latest")
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (Test-Path dist/Frameline-Setup.exe) { "success $env:GITHUB_SHA" | Out-File status.txt } else { "failure $env:GITHUB_SHA" | Out-File status.txt }
+          if (Test-Path dist/Bildfang-Setup.exe) { "success $env:GITHUB_SHA" | Out-File status.txt } else { "failure $env:GITHUB_SHA" | Out-File status.txt }
           foreach ($f in 'build.log','enginetest.txt','selftest.txt') { if (-not (Test-Path $f)) { '' | Out-File $f } }
           gh release view windows-latest *> $null
-          if ($LASTEXITCODE -ne 0) { gh release create windows-latest --title "Frameline for Windows – latest build" --notes "Automatic build of the Windows app." --prerelease --target $env:GITHUB_SHA }
+          if ($LASTEXITCODE -ne 0) { gh release create windows-latest --title "Bildfang for Windows – latest build" --notes "Automatic build of the Windows app." --prerelease --target $env:GITHUB_SHA }
           gh release upload windows-latest build.log status.txt enginetest.txt selftest.txt --clobber
-          if (Test-Path dist/Frameline-Setup.exe) { gh release upload windows-latest dist/Frameline-Setup.exe dist/Frameline-Windows-portable.zip --clobber }
+          if (Test-Path dist/Bildfang-Setup.exe) { gh release upload windows-latest dist/Bildfang-Setup.exe dist/Bildfang-Windows-portable.zip --clobber }
           exit 0

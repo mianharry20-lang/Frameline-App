@@ -1,7 +1,7 @@
 import Foundation
 import CoreImage
 
-/// Lightroom-style white balance presets. Temperatures in kelvin; tint in Frameline's −100…100 units.
+/// Lightroom-style white balance presets. Temperatures in kelvin; tint in Bildfang's −100…100 units.
 struct WBPreset: Identifiable, Hashable {
     let name: String
     let kelvin: Double
@@ -17,7 +17,7 @@ struct WBPreset: Identifiable, Hashable {
         .init(name: "Flash", kelvin: 5500, tint: 0),
     ]
 
-    /// Frameline's Temp slider for a target colour temperature, given the photo's as-shot temperature.
+    /// Bildfang's Temp slider for a target colour temperature, given the photo's as-shot temperature.
     /// The slider's red/blue balance works out to one unit per mired (10⁶ / kelvin).
     static func temp(forKelvin k: Double, asShot: Double) -> Double {
         min(100, max(-100, (1e6 / asShot - 1e6 / k).rounded()))

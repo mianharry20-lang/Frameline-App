@@ -43,7 +43,7 @@ public sealed class App : Application
             {
                 if (i >= 0)
                 {
-                    string f = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "frameline-selftest.txt");
+                    string f = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "bildfang-selftest.txt");
                     File.WriteAllText(f, "FAIL not activated: " + license + "\nRESULT FAIL\n");
                     d.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => d.Shutdown(3));
@@ -65,7 +65,7 @@ public sealed class App : Application
             var state = new AppState();
             if (i >= 0)
             {
-                string outFile = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "frameline-selftest.txt");
+                string outFile = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "bildfang-selftest.txt");
                 var w = new MainWindow(state, startEmpty: true);
                 d.MainWindow = w;
                 w.Opened += async (_, _) => { int code = await SelfTest.Run(state, w, outFile); d.Shutdown(code); };

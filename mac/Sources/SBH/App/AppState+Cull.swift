@@ -43,7 +43,7 @@ extension AppState {
                 guard let self else { return }
                 self.cullJob = nil
                 self.cullProgress = nil
-                if cancelled { self.flash("Culling cancelled"); completion?("Culling was cancelled in Frameline."); return }
+                if cancelled { self.flash("Culling cancelled"); completion?("Culling was cancelled in Bildfang."); return }
                 let summary = self.applyCull(byFile, ids: ids, options: options, analysed: total, failed: total - all.count)
                 self.flash(summary)
                 completion?(summary)

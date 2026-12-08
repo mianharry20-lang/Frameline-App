@@ -1,15 +1,15 @@
 #!/bin/bash
-# Builds "Frameline.app" (Apple silicon + Intel) and zips it. Run on macOS with Xcode 15+.
+# Builds "Bildfang.app" (Apple silicon + Intel) and zips it. Run on macOS with Xcode 15+.
 set -euo pipefail
 cd "$(dirname "$0")"
 swift --version
 ARCHS="--arch arm64 --arch x86_64"
 swift build -c release $ARCHS
 BIN="$(swift build -c release $ARCHS --show-bin-path)/SBH"
-APP="dist/Frameline.app"
+APP="dist/Bildfang.app"
 rm -rf dist
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Frameline"
+cp "$BIN" "$APP/Contents/MacOS/Bildfang"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -24,8 +24,8 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 codesign --force --deep --sign - "$APP"
 codesign --verify --verbose "$APP"
-lipo -info "$APP/Contents/MacOS/Frameline"
+lipo -info "$APP/Contents/MacOS/Bildfang"
 cp Resources/INSTALL.txt "dist/How to install.txt"
 cp ../legal/EULA.txt ../legal/THIRD-PARTY-NOTICES.txt dist/
-(cd dist && mkdir -p pack && cp -R Frameline.app "How to install.txt" EULA.txt THIRD-PARTY-NOTICES.txt pack/ && cd pack && ditto -c -k --sequesterRsrc . ../Frameline-mac.zip) && rm -rf dist/pack
+(cd dist && mkdir -p pack && cp -R Bildfang.app "How to install.txt" EULA.txt THIRD-PARTY-NOTICES.txt pack/ && cd pack && ditto -c -k --sequesterRsrc . ../Bildfang-mac.zip) && rm -rf dist/pack
 ls -la dist

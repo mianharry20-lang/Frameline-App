@@ -6,15 +6,15 @@ namespace Frameline.App;
 /// The Windows side of the free trial: where the trial record is kept, and the buy link / QR code.
 static class TrialStore
 {
-    /// A copy of the record in the registry (HKEY_CURRENT_USER\Software\Frameline).
+    /// A copy of the record in the registry (HKEY_CURRENT_USER\Software\Bildfang).
     sealed class RegistrySlot : Trial.ISlot
     {
         public string? Read() => OperatingSystem.IsWindows()
-            ? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Frameline")?.GetValue("T") as string : null;
+            ? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Bildfang")?.GetValue("T") as string : null;
         public void Write(string value)
         {
             if (!OperatingSystem.IsWindows()) return;
-            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Frameline");
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Bildfang");
             if (k.GetValue("T") as string != value) k.SetValue("T", value);
         }
     }
@@ -24,8 +24,8 @@ static class TrialStore
         string roam = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var list = new List<Trial.ISlot> { new RegistrySlot() };
-        if (roam.Length > 0) list.Add(new Trial.FileSlot(Path.Combine(roam, "Frameline", "trial.dat")));
-        if (local.Length > 0) list.Add(new Trial.FileSlot(Path.Combine(local, "Frameline", "state", "t.dat")));
+        if (roam.Length > 0) list.Add(new Trial.FileSlot(Path.Combine(roam, "Bildfang", "trial.dat")));
+        if (local.Length > 0) list.Add(new Trial.FileSlot(Path.Combine(local, "Bildfang", "state", "t.dat")));
         return list;
     }
 

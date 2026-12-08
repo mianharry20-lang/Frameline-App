@@ -7,7 +7,7 @@ public enum LicenseState { Valid, Missing, WrongProductKey, BadKey, OtherCompute
 
 public sealed record LicenseInfo(uint Serial, DateTime? Expires, int Platforms);
 
-/// Frameline licensing, the same on Mac and Windows.
+/// Bildfang licensing, the same on Mac and Windows.
 ///
 /// A product key (fixed, only its hash is in the app) and a license key made by Haris's private key
 /// generator. The license key is an ECDSA P-256 signature over: the product key, a serial number,
@@ -17,11 +17,11 @@ public sealed record LicenseInfo(uint Serial, DateTime? Expires, int Platforms);
 public static class License
 {
     // The public half of the signing key. The private half never leaves Haris's key generator.
-    const string PublicKeyB64 = "BCHlwXfQykXRQjdBmERt8q0yKvrg2TEPpDIxcPtQ7B+X8fi0qkOmkEqw/XFVIyDsUtloIlZol5pDec+8+este4o=";
+    const string PublicKeyB64 = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk=";
     // SHA-256 of the product key ("FRAMELINE-PRODUCT-v1|" + key); the key itself is not stored in the app.
-    const string ProductHash = "d55bf819a119d8e5d6edd278a06977b8d8c45ed43073525e095c4230046272f2";
+    const string ProductHash = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8";
 
-    /// The order page of the Frameline website (e.g. "https://frameline.pk/"). When set, the activation window
+    /// The order page of the Bildfang website (e.g. "https://bildfang.pk/"). When set, the activation window
     /// shows a Buy button that opens it with this computer's ID already filled in. Empty: no Buy button.
     public const string StoreUrl = "";
     public static string BuyLink(string computerId) =>
@@ -32,14 +32,14 @@ public static class License
     const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     // MARK: product key
-    /// "frml 7q4km-..." → "FRML-7Q4KM-....": spaces, dashes and look-alike letters are forgiven.
+    /// "bild 7q4km-..." → "BILD-7Q4KM-....": spaces, dashes and look-alike letters are forgiven.
     public static string NormalizeProduct(string? s)
     {
         var raw = new string((s ?? "").ToUpperInvariant().Where(char.IsAsciiLetterOrDigit).ToArray());
-        if (raw.StartsWith("FRML")) raw = raw[4..];
+        if (raw.StartsWith("BILD")) raw = raw[4..];
         raw = raw.Replace('O', '0').Replace('I', '1').Replace('L', '1').Replace('U', 'V');
-        if (raw.Length != 20) return "FRML-" + raw;
-        return "FRML-" + string.Join("-", Enumerable.Range(0, 4).Select(i => raw.Substring(i * 5, 5)));
+        if (raw.Length != 20) return "BILD-" + raw;
+        return "BILD-" + string.Join("-", Enumerable.Range(0, 4).Select(i => raw.Substring(i * 5, 5)));
     }
     public static bool ProductKeyOk(string? key) => ProductKeyOk(key, ProductHash);
     public static bool ProductKeyOk(string? key, string productHashHex)
@@ -111,14 +111,14 @@ public static class License
 
     public static string Message(LicenseState s) => s switch
     {
-        LicenseState.Valid => "Frameline is activated.",
+        LicenseState.Valid => "Bildfang is activated.",
         LicenseState.Missing => "Enter your product key and license key.",
         LicenseState.WrongProductKey => "That product key is not right.",
-        LicenseState.BadKey => "That license key is not valid for Frameline. Check that it was copied completely.",
+        LicenseState.BadKey => "That license key is not valid for Bildfang. Check that it was copied completely.",
         LicenseState.OtherComputer => "This license key was made for another computer. Send Haris the Computer ID shown here.",
         LicenseState.OtherPlatform => "This license key is not for Windows.",
         LicenseState.Expired => "This license has ended. Ask Haris for a new license key.",
-        LicenseState.ClockBack => "The computer's date looks wrong. Set the correct date and time, then open Frameline again.",
+        LicenseState.ClockBack => "The computer's date looks wrong. Set the correct date and time, then open Bildfang again.",
         _ => "",
     };
 
@@ -153,7 +153,7 @@ public static class License
     }
     // MARK: reading keys out of a pasted message
     static readonly System.Text.RegularExpressions.Regex ProductRx =
-        new(@"FRML[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        new(@"\bBILD(?!FANG)[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     static readonly System.Text.RegularExpressions.Regex LicenseRx =
         new(@"[0-9A-Z]{6}(?:[ \t]*-\s*[0-9A-Z]{1,6}){12,}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
@@ -180,10 +180,10 @@ public static class License
     public static string Group(string s, int n) => string.Join("-", Enumerable.Range(0, (s.Length + n - 1) / n).Select(i => s.Substring(i * n, Math.Min(n, s.Length - i * n))));
 }
 
-/// Where the activation is kept: %APPDATA%\Frameline\license.txt (product key, license key, last day seen).
+/// Where the activation is kept: %APPDATA%\Bildfang\license.txt (product key, license key, last day seen).
 public static class LicenseStore
 {
-    public static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) is { Length: > 0 } a ? a : Path.GetTempPath(), "Frameline", "license.txt");
+    public static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) is { Length: > 0 } a ? a : Path.GetTempPath(), "Bildfang", "license.txt");
 
     public static (string? product, string? license, int lastDay) Load()
     {
@@ -204,7 +204,7 @@ public static class LicenseStore
     }
 
     /// Checks the saved activation for this computer. A date more than two days before the last day
-    /// Frameline was used means the clock was turned back (to stretch a time-limited license).
+    /// Bildfang was used means the clock was turned back (to stretch a time-limited license).
     public static (LicenseState state, LicenseInfo? info) Current()
     {
         var (p, l, last) = Load();

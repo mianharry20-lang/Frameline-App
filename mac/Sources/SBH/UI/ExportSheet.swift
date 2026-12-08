@@ -112,7 +112,7 @@ struct ExportSheet: View {
                 var name: String
                 switch o.naming {
                 case 1: name = base + "-edit"
-                case 2: name = String(format: "%@-%03d", o.custom.isEmpty ? "Frameline" : o.custom, i + 1)
+                case 2: name = String(format: "%@-%03d", o.custom.isEmpty ? "Bildfang" : o.custom, i + 1)
                 default: name = base
                 }
                 if let vc = p.virtualCopy { name += "-" + vc.replacingOccurrences(of: " ", with: "") }

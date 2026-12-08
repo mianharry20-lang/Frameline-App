@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import IOKit
 
-/// Frameline licensing, the same on Mac and Windows.
+/// Bildfang licensing, the same on Mac and Windows.
 ///
 /// A product key (fixed; only its hash is in the app) and a license key made by Haris's private key
 /// generator. The license key is an ECDSA P-256 signature over the product key, a serial number, an
@@ -14,12 +14,12 @@ enum License {
     struct Info { var serial: UInt32; var expires: Date?; var platforms: UInt8 }
 
     // The public half of the signing key. The private half never leaves Haris's key generator.
-    static let publicKeyB64 = "BCHlwXfQykXRQjdBmERt8q0yKvrg2TEPpDIxcPtQ7B+X8fi0qkOmkEqw/XFVIyDsUtloIlZol5pDec+8+este4o="
+    static let publicKeyB64 = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk="
     // SHA-256 of "FRAMELINE-PRODUCT-v1|" + the product key; the key itself is not stored in the app.
-    static let productHash = "d55bf819a119d8e5d6edd278a06977b8d8c45ed43073525e095c4230046272f2"
+    static let productHash = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8"
 
     static let platformMac: UInt8 = 1, platformWindows: UInt8 = 2
-    /// The order page of the Frameline website (e.g. "https://frameline.pk/"). When set, the activation screen
+    /// The order page of the Bildfang website (e.g. "https://bildfang.pk/"). When set, the activation screen
     /// shows a Buy button that opens it with this Mac's ID already filled in. Empty: no Buy button.
     static let storeURL = ""
     static func buyLink(_ computerID: String) -> URL? {
@@ -35,11 +35,11 @@ enum License {
     // MARK: product key
     static func normalizeProduct(_ s: String) -> String {
         var raw = String(s.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) })
-        if raw.hasPrefix("FRML") { raw.removeFirst(4) }
+        if raw.hasPrefix("BILD") { raw.removeFirst(4) }
         raw = String(raw.map { c -> Character in switch c { case "O": return "0"; case "I", "L": return "1"; case "U": return "V"; default: return c } })
-        guard raw.count == 20 else { return "FRML-" + raw }
+        guard raw.count == 20 else { return "BILD-" + raw }
         let a = Array(raw)
-        return "FRML-" + stride(from: 0, to: 20, by: 5).map { String(a[$0..<$0 + 5]) }.joined(separator: "-")
+        return "BILD-" + stride(from: 0, to: 20, by: 5).map { String(a[$0..<$0 + 5]) }.joined(separator: "-")
     }
     static func productKeyOK(_ key: String, hash: String = productHash) -> Bool {
         let h = SHA256.hash(data: Data(("FRAMELINE-PRODUCT-v1|" + normalizeProduct(key)).utf8))
@@ -94,14 +94,14 @@ enum License {
 
     static func message(_ s: State) -> String {
         switch s {
-        case .valid: return "Frameline is activated."
+        case .valid: return "Bildfang is activated."
         case .missing: return "Enter your product key and license key."
         case .wrongProductKey: return "That product key is not right."
-        case .badKey: return "That license key is not valid for Frameline. Check that it was copied completely."
+        case .badKey: return "That license key is not valid for Bildfang. Check that it was copied completely."
         case .otherComputer: return "This license key was made for another computer. Send Haris the Computer ID shown here."
         case .otherPlatform: return "This license key is not for Mac."
         case .expired: return "This license has ended. Ask Haris for a new license key."
-        case .clockBack: return "The Mac's date looks wrong. Set the correct date and time, then open Frameline again."
+        case .clockBack: return "The Mac's date looks wrong. Set the correct date and time, then open Bildfang again."
         }
     }
 
@@ -141,7 +141,7 @@ enum License {
     static func extractKeys(_ text: String, accept: ((String, String) -> Bool)? = nil) -> (product: String?, license: String?) {
         var t = text
         var product: String?
-        let productRx = try! NSRegularExpression(pattern: #"FRML[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})"#, options: .caseInsensitive)
+        let productRx = try! NSRegularExpression(pattern: #"\bBILD(?!FANG)[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})[\s-]*([0-9A-Z]{5})"#, options: .caseInsensitive)
         if let m = productRx.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range, in: t) {
             product = normalizeProduct(String(t[r]))
             t.replaceSubrange(r, with: " ")
@@ -158,11 +158,11 @@ enum License {
     }
 }
 
-/// Where the activation is kept: ~/Library/Application Support/Frameline/license.txt (owner-only).
+/// Where the activation is kept: ~/Library/Application Support/Bildfang/license.txt (owner-only).
 enum LicenseStore {
     static var url: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return base.appendingPathComponent("Frameline/license.txt")
+        return base.appendingPathComponent("Bildfang/license.txt")
     }
     static func load() -> (product: String?, license: String?, lastDay: Int) {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path), (attrs[.size] as? Int ?? 0) < 4096,
@@ -177,7 +177,7 @@ enum LicenseStore {
         try? Data(text.utf8).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
-    /// The saved activation, checked for this Mac. A date more than two days before the last day Frameline
+    /// The saved activation, checked for this Mac. A date more than two days before the last day Bildfang
     /// was used means the clock was turned back (to stretch a time-limited license).
     static func current() -> (License.State, License.Info?) {
         let s = load()

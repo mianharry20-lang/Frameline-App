@@ -100,7 +100,7 @@ struct TopBar: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Frameline").font(.system(size: 14, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.strong)
+                    Text("Bildfang").font(.system(size: 14, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.strong)
                     Text("by Haris").font(.system(size: 9)).foregroundStyle(Theme.dim)
                 }
             }
@@ -178,7 +178,7 @@ struct LibraryChooser: View {
             HStack(spacing: 10) {
                 Image(systemName: "camera.aperture").font(.system(size: 30)).foregroundStyle(Theme.gold)
                 VStack(alignment: .leading) {
-                    Text("Welcome to Frameline").font(.title2.bold())
+                    Text("Welcome to Bildfang").font(.title2.bold())
                     Text("Choose where your library lives. Photos you import are copied there; your edits are saved next to them.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -198,7 +198,7 @@ struct LibraryChooser: View {
                 let p = NSOpenPanel()
                 p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
                 p.prompt = "Use This Folder"
-                p.message = "Choose a folder for your Frameline library (an existing library folder opens as it is)"
+                p.message = "Choose a folder for your Bildfang library (an existing library folder opens as it is)"
                 if p.runModal() == .OK, let u = p.url { open(u) }
             } label: { Label("Choose another folder…", systemImage: "folder") }
             if state.library != nil {

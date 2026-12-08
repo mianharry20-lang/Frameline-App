@@ -4,7 +4,7 @@ using Avalonia.Threading;
 
 namespace Frameline.App;
 
-/// Thumbnails with the photo's edits, cached in memory and on disk (%LOCALAPPDATA%\Frameline\thumbs).
+/// Thumbnails with the photo's edits, cached in memory and on disk (%LOCALAPPDATA%\Bildfang\thumbs).
 public static class Thumbs
 {
     public const int Size = 400;

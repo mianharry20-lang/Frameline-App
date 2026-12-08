@@ -27,7 +27,7 @@ struct SBHApp: App {
     @StateObject private var state = AppState()
 
     var body: some Scene {
-        WindowGroup("Frameline") {
+        WindowGroup("Bildfang") {
             Group {
                 if state.unlocked { RootView() } else { ActivationView() }
             }
@@ -99,7 +99,7 @@ struct SBHApp: App {
                 }
             }
             CommandGroup(replacing: .help) {
-                Button("Frameline Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)
+                Button("Bildfang Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)
             }
         }
     }

@@ -1,8 +1,8 @@
-Frameline — third-party software notices
+Bildfang — third-party software notices
 ========================================
 
-Frameline is written by Haris. It uses the open-source components below. Each keeps its own
-licence; none of them restricts selling Frameline. Full licence texts are at the links given.
+Bildfang is written by Haris. It uses the open-source components below. Each keeps its own
+licence; none of them restricts selling Bildfang. Full licence texts are at the links given.
 
 MAC VERSION
 -----------
@@ -22,13 +22,13 @@ QRCoder                      MIT            https://github.com/codebude/QRCoder
 
 LibRaw (libraw.dll)          LGPL-2.1 or CDDL-1.0 (used here under LGPL-2.1)
                              Copyright (C) 2008-2024 LibRaw LLC — https://www.libraw.org
-  libraw.dll is shipped unmodified as a separate file next to Frameline.exe. You may replace it
+  libraw.dll is shipped unmodified as a separate file next to Bildfang.exe. You may replace it
   with your own build of LibRaw (same interface). The LibRaw source code is available at
   https://github.com/LibRaw/LibRaw ; on request Haris will also send you the exact source used.
   LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 
 TRADEMARKS
 ----------
-Adobe, Lightroom and Camera Raw are trademarks of Adobe Inc. Frameline is not affiliated with or
-endorsed by Adobe; these names are used only to say which preset files Frameline can read.
+Adobe, Lightroom and Camera Raw are trademarks of Adobe Inc. Bildfang is not affiliated with or
+endorsed by Adobe; these names are used only to say which preset files Bildfang can read.
 Apple, Mac and macOS are trademarks of Apple Inc. Windows is a trademark of Microsoft Corporation.

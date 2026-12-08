@@ -105,7 +105,7 @@ final class ClaudeBridge {
             let r = await state.claudeTool(tool, req["args"] as? [String: Any] ?? [:])
             reply = ["content": r.content, "isError": r.isError]
         } else {
-            reply = ["content": [["type": "text", "text": "Frameline refused the request (bad or missing secret)."]], "isError": true]
+            reply = ["content": [["type": "text", "text": "Bildfang refused the request (bad or missing secret)."]], "isError": true]
         }
         var out = (try? JSONSerialization.data(withJSONObject: reply)) ?? Data("{}".utf8)
         out.append(10)

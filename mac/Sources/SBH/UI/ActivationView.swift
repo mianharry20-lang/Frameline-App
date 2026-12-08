@@ -6,7 +6,7 @@ import AppKit
 /// and one button that takes both keys out of the email the customer copied.
 struct ActivationView: View {
     @EnvironmentObject var state: AppState
-    /// Opened from the trial bar: closing it goes back to Frameline instead of quitting.
+    /// Opened from the trial bar: closing it goes back to Bildfang instead of quitting.
     var duringTrial = false
     @Environment(\.dismiss) private var dismiss
     @State private var buyCopied = false
@@ -26,7 +26,7 @@ struct ActivationView: View {
                 HStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Activate Frameline").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.strong)
+                        Text("Activate Bildfang").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.strong)
                         Text("Two steps, about a minute").font(.system(size: 11.5)).foregroundStyle(Theme.dim)
                     }
                 }
@@ -62,7 +62,7 @@ struct ActivationView: View {
                         }
                         hint(License.buyLink(computerID) != nil
                              ? "Buy now opens the order page with your Computer ID already filled in. Pay there, and your keys come by email."
-                             : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email.")
+                             : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Bildfang website, or send it to Haris on WhatsApp. Your keys come by email.")
                     }
                     Spacer(minLength: 0)
                     // on a phone: scan the code and the order page opens there with this Mac's ID filled in
@@ -84,7 +84,7 @@ struct ActivationView: View {
                 DisclosureGroup("Or type the keys yourself", isExpanded: $manual) {
                     VStack(alignment: .leading, spacing: 6) {
                         SectionLabel("Product Key")
-                        TextField("FRML-XXXXX-XXXXX-XXXXX-XXXXX", text: $product).textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced))
+                        TextField("BILD-XXXXX-XXXXX-XXXXX-XXXXX", text: $product).textFieldStyle(.roundedBorder).font(.system(size: 13, design: .monospaced))
                         SectionLabel("License Key").padding(.top, 4)
                         TextEditor(text: $license)
                             .font(.system(size: 12.5, design: .monospaced))
@@ -104,8 +104,8 @@ struct ActivationView: View {
                     Text(message).font(.system(size: 12.5)).foregroundStyle(failed ? Color(red: 1, green: 0.54, blue: 0.5) : .green)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
-                Button(duringTrial ? "Back to Frameline" : "Quit") { if duringTrial { dismiss() } else { NSApp.terminate(nil) } }.padding(.top, 10)
-                Text("The keys are checked on this Mac only: Frameline sends nothing over the internet, and never your photos.")
+                Button(duringTrial ? "Back to Bildfang" : "Quit") { if duringTrial { dismiss() } else { NSApp.terminate(nil) } }.padding(.top, 10)
+                Text("The keys are checked on this Mac only: Bildfang sends nothing over the internet, and never your photos.")
                     .font(.system(size: 11)).foregroundStyle(Theme.faint).padding(.top, 8)
             }
             .padding(28)

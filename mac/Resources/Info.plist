@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>Frameline</string>
+	<key>CFBundleExecutable</key><string>Bildfang</string>
 	<key>CFBundleIdentifier</key><string>com.shotbyharis.sbh</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Frameline</string>
-	<key>CFBundleDisplayName</key><string>Frameline</string>
+	<key>CFBundleName</key><string>Bildfang</string>
+	<key>CFBundleDisplayName</key><string>Bildfang</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>1.6</string>
 	<key>CFBundleVersion</key><string>12</string>
@@ -17,10 +17,10 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key><string>© Haris</string>
-	<key>NSDesktopFolderUsageDescription</key><string>Frameline imports photos you choose from your Desktop.</string>
-	<key>NSDocumentsFolderUsageDescription</key><string>Frameline imports photos you choose from Documents.</string>
-	<key>NSDownloadsFolderUsageDescription</key><string>Frameline imports photos you choose from Downloads.</string>
-	<key>NSRemovableVolumesUsageDescription</key><string>Frameline imports photos from memory cards and external drives.</string>
-	<key>NSNetworkVolumesUsageDescription</key><string>Frameline can keep its library on a network drive.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Bildfang imports photos you choose from your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Bildfang imports photos you choose from Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Bildfang imports photos you choose from Downloads.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Bildfang imports photos from memory cards and external drives.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Bildfang can keep its library on a network drive.</string>
 </dict>
 </plist>

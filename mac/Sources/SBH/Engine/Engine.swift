@@ -37,7 +37,7 @@ final class Engine {
     private var warmStarted = false
 
     /// The first time Core Image meets a new combination of effects it compiles GPU code for it, which takes
-    /// a second or two; after that the same edit renders in a few milliseconds. Frameline does this once,
+    /// a second or two; after that the same edit renders in a few milliseconds. Bildfang does this once,
     /// in the background, right after launch (tiny picture, low priority), so the first preset or slider
     /// the photographer touches is already fast. `wait` blocks until it is done (tests use this).
     func warmUp(wait: Bool = false) {

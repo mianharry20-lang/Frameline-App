@@ -1,6 +1,6 @@
-# Frameline — User Guide
+# Bildfang — User Guide
 
-> 📸 **Frameline** Mac ke liye free photo editor hai. Isme photos rakho, AI se best shots chuno, edit karo aur export karo. Koi subscription nahi, koi monthly bill nahi.
+> 📸 **Bildfang** Mac ke liye free photo editor hai. Isme photos rakho, AI se best shots chuno, edit karo aur export karo. Koi subscription nahi, koi monthly bill nahi.
 
 **Version:** 1.5  ·  **Zaroorat:** macOS 14 Sonoma ya naya  ·  Apple silicon (M1–M4) aur Intel dono Macs pe chalta hai
 
@@ -29,8 +29,8 @@
 
 ### Step 1 — Google Drive se download
 
-1. Google Drive mein **Frameline (Mac app)** wala folder kholo.
-2. **Frameline-mac.zip** pe right click karo.
+1. Google Drive mein **Bildfang (Mac app)** wala folder kholo.
+2. **Bildfang-mac.zip** pe right click karo.
 3. **Download** dabao. File aap ke **Downloads** folder mein aa jayegi.
 
 ![Google Drive se download](images/install-1-download.jpg)
@@ -38,23 +38,23 @@
 ### Step 2 — Zip kholna
 
 1. Finder mein **Downloads** kholo.
-2. **Frameline-mac.zip** pe double click karo.
-3. Saath hi **Frameline** app ban jayegi.
+2. **Bildfang-mac.zip** pe double click karo.
+3. Saath hi **Bildfang** app ban jayegi.
 
-> 💡 Safari kabhi kabhi zip khud hi khol deti hai. Agar Downloads mein Frameline app pehle se pari ho to ye step chhor do.
+> 💡 Safari kabhi kabhi zip khud hi khol deti hai. Agar Downloads mein Bildfang app pehle se pari ho to ye step chhor do.
 
 ![Zip pe double click](images/install-2-unzip.jpg)
 
 ### Step 3 — Applications mein daalna
 
-1. **Frameline** app ko pakar kar left side pe **Applications** pe drag karo aur chhor do.
+1. **Bildfang** app ko pakar kar left side pe **Applications** pe drag karo aur chhor do.
 2. Bas, app install ho gayi.
 
 ![Applications mein drag](images/install-3-drag.jpg)
 
 ### Step 4 — Mac ka block hatana (sirf pehli dafa)
 
-Frameline free hai aur Apple ke paid program se "notarize" nahi hui. Is liye Mac internet se aayi hui is app ko pehli dafa rokta hai. Ek line se ye rok hat jati hai:
+Bildfang free hai aur Apple ke paid program se "notarize" nahi hui. Is liye Mac internet se aayi hui is app ko pehli dafa rokta hai. Ek line se ye rok hat jati hai:
 
 1. Keyboard pe **⌘ Command + Space** dabao.
 2. **Terminal** likho aur **Return (Enter)** dabao.
@@ -64,7 +64,7 @@ Frameline free hai aur Apple ke paid program se "notarize" nahi hui. Is liye Mac
 3. Ye line copy karo, Terminal mein paste karo (**⌘ V**) aur **Return** dabao:
 
 ```
-xattr -dr com.apple.quarantine /Applications/Frameline.app
+xattr -dr com.apple.quarantine /Applications/Bildfang.app
 ```
 
 ![Terminal mein line](images/install-4-terminal.jpg)
@@ -73,36 +73,36 @@ xattr -dr com.apple.quarantine /Applications/Frameline.app
 
 ![Done](images/install-4-done.jpg)
 
-> ✅ Ab Mac Frameline ko kabhi nahi rokega. Ye line sirf **naya version** install karne ke baad dobara chalani hai.
+> ✅ Ab Mac Bildfang ko kabhi nahi rokega. Ye line sirf **naya version** install karne ke baad dobara chalani hai.
 
 > 🔐 **Terminal nahi chalana?** Doosra tareeqa:
-> 1. Frameline pe double click karo. Mac kahega "Frameline Not Opened". **Done** dabao.
+> 1. Bildfang pe double click karo. Mac kahega "Bildfang Not Opened". **Done** dabao.
 > 2. **System Settings → Privacy & Security** kholo.
-> 3. Neeche scroll karo. "Frameline was blocked…" ke saath **Open Anyway** dabao.
+> 3. Neeche scroll karo. "Bildfang was blocked…" ke saath **Open Anyway** dabao.
 > 4. Dobara **Open Anyway** dabao aur password ya Touch ID do.
 
-### Step 5 — Frameline kholna
+### Step 5 — Bildfang kholna
 
-1. **Applications** mein **Frameline** pe double click karo.
+1. **Applications** mein **Bildfang** pe double click karo.
 2. App khul jayegi. Agla hissa (library ki jagah) dekho.
 
 ---
 
 ## 2. Pehli dafa kholna: library ki jagah chunna
 
-Pehli dafa Frameline poochta hai ke aap ki **library** (photos + edits) kahan rakhni hai:
+Pehli dafa Bildfang poochta hai ke aap ki **library** (photos + edits) kahan rakhni hai:
 
 | Option | Kab chunein |
 |---|---|
-| **Google Drive (recommended)** | Agar aap ke Mac pe *Google Drive for desktop* installed aur signed in hai. Library **My Drive/Frameline** mein banti hai, backup hota rehta hai aur doosre Mac pe bhi wahi photos milti hain. |
-| **Pictures folder on this Mac** | Sirf ek Mac pe kaam karna hai. Library **~/Pictures/Frameline** mein banti hai. |
+| **Google Drive (recommended)** | Agar aap ke Mac pe *Google Drive for desktop* installed aur signed in hai. Library **My Drive/Bildfang** mein banti hai, backup hota rehta hai aur doosre Mac pe bhi wahi photos milti hain. |
+| **Pictures folder on this Mac** | Sirf ek Mac pe kaam karna hai. Library **~/Pictures/Bildfang** mein banti hai. |
 | **Choose another folder…** | Koi external drive ya apna folder. |
 
 ![Library ki jagah](images/install-5-library.jpg)
 
-> 💡 **Google Drive wala option nahi dikh raha?** Pehle google.com/drive/download se *Google Drive for desktop* install karo aur sign in karo. Phir Frameline mein **File → Change Library Location…** se Google Drive chuno.
+> 💡 **Google Drive wala option nahi dikh raha?** Pehle google.com/drive/download se *Google Drive for desktop* install karo aur sign in karo. Phir Bildfang mein **File → Change Library Location…** se Google Drive chuno.
 
-> 🛡️ Aap ki **original photos kabhi nahi badalti**. Frameline unki copy library ke *Originals* folder mein rakhta hai, aur edits alag save hote hain.
+> 🛡️ Aap ki **original photos kabhi nahi badalti**. Bildfang unki copy library ke *Originals* folder mein rakhta hai, aur edits alag save hote hain.
 
 ---
 
@@ -251,17 +251,17 @@ Photo pe double click karo, ya **D** dabao.
 
 ## 7. Edit with Claude
 
-Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden look do, skin natural rahe."*
+Claude app mein likh kar Bildfang ki photos edit karwao: *"Isay warm golden look do, skin natural rahe."*
 
 ![Edit with Claude](images/feature-claude.jpg)
 
 **Ek dafa ka setup:**
 1. Mac ke liye **Claude app** install karo (claude.ai/download) aur sign in karo.
-2. Frameline mein **File → Connect to Claude…** (ya Library mein *Edit with Claude…*) → **Connect**.
+2. Bildfang mein **File → Connect to Claude…** (ya Library mein *Edit with Claude…*) → **Connect**.
 3. Claude ko poori tarah band karo (**⌘Q**) aur dobara kholo.
-4. Nayi chat mein likho, jaise: *"Look at the photo open in Frameline and make it warmer and brighter."*
+4. Nayi chat mein likho, jaise: *"Look at the photo open in Bildfang and make it warmer and brighter."*
 
-> 💡 Ye aap ke apne Claude plan se chalta hai. Frameline khula hona chahiye.
+> 💡 Ye aap ke apne Claude plan se chalta hai. Bildfang khula hona chahiye.
 
 ![Claude se edit](images/app-claude-edit.jpg)
 
@@ -321,7 +321,7 @@ Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden loo
 
 ## 10. Naya version install karna
 
-1. Drive se naya **Frameline-mac.zip** download karo aur kholo.
+1. Drive se naya **Bildfang-mac.zip** download karo aur kholo.
 2. Purani app ko Applications se **Bin** mein daal do.
 3. Nayi app Applications mein drag karo.
 4. Terminal wali line **dobara** chalao (Step 4).
@@ -333,7 +333,7 @@ Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden loo
 
 ## 11. Do Macs aur Google Drive
 
-- Library **Google Drive** pe ho to doosre Mac pe bhi Frameline install karo (wahi 5 steps), aur library ke liye **Google Drive** chuno. Wahi photos aur edits mil jayenge.
+- Library **Google Drive** pe ho to doosre Mac pe bhi Bildfang install karo (wahi 5 steps), aur library ke liye **Google Drive** chuno. Wahi photos aur edits mil jayenge.
 - Google Drive for desktop mein **"Mirror files"** chuno (ya library folder ko *Available offline* karo). Is se RAW files jaldi khulti hain.
 - **Ek waqt mein ek hi Mac pe edit karo.** Doosra Mac kuch seconds mein changes le leta hai.
 
@@ -341,7 +341,7 @@ Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden loo
 
 ## 12. Masle aur unka hal (FAQ)
 
-**"Frameline Not Opened" / "can't be opened" aata hai**
+**"Bildfang Not Opened" / "can't be opened" aata hai**
 → Step 4 ki Terminal line chalao. Line poori copy karo, `xattr` se le kar `.app` tak.
 
 **Terminal mein "No such file or directory" aaya**
@@ -353,8 +353,8 @@ Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden loo
 **Photos dheere khul rahi hain**
 → Google Drive mein "Mirror files" ya "Available offline" on karo (Section 11).
 
-**Claude Frameline ko nahi dekh raha**
-→ Frameline khula rakho. **File → Connect to Claude…** dobara dabao, phir Claude ko **⌘Q** se band karke dobara kholo.
+**Claude Bildfang ko nahi dekh raha**
+→ Bildfang khula rakho. **File → Connect to Claude…** dobara dabao, phir Claude ko **⌘Q** se band karke dobara kholo.
 
 **Edit kharab ho gayi**
 → **⌘Z** se undo, History mein pichla qadam, ya **⇧⌘R** se reset. Original photo hamesha mehfooz hai.
@@ -366,4 +366,4 @@ Claude app mein likh kar Frameline ki photos edit karwao: *"Isay warm golden loo
 
 ---
 
-*Frameline · by Haris · Free for Mac*
+*Bildfang · by Haris · Free for Mac*

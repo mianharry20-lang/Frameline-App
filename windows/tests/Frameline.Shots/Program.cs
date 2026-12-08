@@ -1,4 +1,4 @@
-// Runs the real Frameline window headless (Skia rendering, no screen): the app self-test, then screenshots of every screen.
+// Runs the real Bildfang window headless (Skia rendering, no screen): the app self-test, then screenshots of every screen.
 // Usage: Frameline.Shots <outDir> [demo photos folder]
 using System.Diagnostics;
 using Avalonia;
@@ -46,7 +46,7 @@ async Task<int> Script()
         Console.WriteLine("SHOT " + name);
     }
 
-    var lib = Path.Combine(Path.GetTempPath(), "frameline-demo-" + Guid.NewGuid().ToString("N")[..6], LibraryLocations.FolderName);
+    var lib = Path.Combine(Path.GetTempPath(), "bildfang-demo-" + Guid.NewGuid().ToString("N")[..6], LibraryLocations.FolderName);
     state.OpenLibrary(lib);
     bool done = false;
     state.ImportPaths(new[] { demo }, () => done = true);

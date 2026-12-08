@@ -3,10 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace Frameline.App;
 
-/// Small app preferences stored in %APPDATA%\Frameline\prefs.json.
+/// Small app preferences stored in %APPDATA%\Bildfang\prefs.json.
 public static class Prefs
 {
-    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) is { Length: > 0 } a ? a : Path.GetTempPath(), "Frameline");
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) is { Length: > 0 } a ? a : Path.GetTempPath(), "Bildfang");
     static readonly string FilePath = Path.Combine(Dir, "prefs.json");
     static JsonObject data = Load();
     static readonly object gate = new();
@@ -29,6 +29,6 @@ public static class Prefs
     public static void Set(string key, double v) => Set(key, JsonValue.Create(v));
     public static void Set(string key, bool v) => Set(key, JsonValue.Create(v));
 
-    /// Cache folder for thumbnails (%LOCALAPPDATA%\Frameline\thumbs).
-    public static readonly string ThumbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } l ? l : Path.GetTempPath(), "Frameline", "thumbs");
+    /// Cache folder for thumbnails (%LOCALAPPDATA%\Bildfang\thumbs).
+    public static readonly string ThumbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } l ? l : Path.GetTempPath(), "Bildfang", "thumbs");
 }

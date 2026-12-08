@@ -378,7 +378,7 @@ extension AppState {
         log.check("save your own preset", lib.presets.count == presetsBefore + 1)
 
         // installing Lightroom presets (.xmp and .lrtemplate)
-        let pdir = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-test-presets-\(UUID().uuidString)")
+        let pdir = FileManager.default.temporaryDirectory.appendingPathComponent("bildfang-test-presets-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: pdir, withIntermediateDirectories: true)
         let xmp = """
         <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -554,7 +554,7 @@ extension AppState {
             let shotDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Screenshots")
             let madeShotDir = !FileManager.default.fileExists(atPath: shotDir.path)
             try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
-            let refURL = shotDir.appendingPathComponent("frameline-ref-\(UUID().uuidString).png")
+            let refURL = shotDir.appendingPathComponent("bildfang-ref-\(UUID().uuidString).png")
             _ = await waitFor(20) { proxy != nil }
             if let src = proxy {
                 var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30
@@ -569,13 +569,13 @@ extension AppState {
             log.check("Claude find_screenshots", !f.isError)
             let v = await claudeTool("view_image_file", ["path": refURL.path, "size": 300])
             log.check("Claude view_image_file", !v.isError && v.content.first?["type"] as? String == "image")
-            let tmpRef = FileManager.default.temporaryDirectory.appendingPathComponent("frameline-ref.png")
+            let tmpRef = FileManager.default.temporaryDirectory.appendingPathComponent("bildfang-ref.png")
             try? FileManager.default.removeItem(at: tmpRef); try? FileManager.default.copyItem(at: refURL, to: tmpRef)
             let outside = await claudeTool("view_image_file", ["path": tmpRef.path])
             log.check("Privacy: Claude cannot open pictures outside the screenshot folders", outside.isError)
             try? FileManager.default.removeItem(at: tmpRef)
             // a camera photo (it names the camera) is refused even inside the screenshot folder
-            let camURL = shotDir.appendingPathComponent("frameline-cam-\(UUID().uuidString).jpg")
+            let camURL = shotDir.appendingPathComponent("bildfang-cam-\(UUID().uuidString).jpg")
             if let cg = NSImage(contentsOf: refURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
                let dst = CGImageDestinationCreateWithURL(camURL as CFURL, "public.jpeg" as CFString, 1, nil) {
                 CGImageDestinationAddImage(dst, cg, [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Canon", kCGImagePropertyTIFFModel: "EOS R5"]] as CFDictionary)

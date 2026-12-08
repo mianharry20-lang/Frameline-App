@@ -189,7 +189,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
 
 // ── file round trip: JPEG, PNG, 16-bit TIFF
 {
-    var dir = Path.Combine(Path.GetTempPath(), "frameline-test-" + Environment.ProcessId);
+    var dir = Path.Combine(Path.GetTempPath(), "bildfang-test-" + Environment.ProcessId);
     Directory.CreateDirectory(dir);
     var small = src.Fit(800);
     var jpg = Path.Combine(dir, "a.jpg"); File.WriteAllBytes(jpg, Codec.EncodeJpeg(small, 92));
@@ -231,7 +231,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     var l = PresetImport.Parse(lua, "y", true);
     var ls = l == null ? null : SettingsJson.Apply(l.Dict, new DevelopSettings());
     Check("Lightroom .lrtemplate preset is read", l?.Name == "Lua Look" && ls!.clarity == 15 && ls.temp == 12 && ls.vibrance == 20 && ls.curveRGB.Count == 3);
-    var zdir = Path.Combine(Path.GetTempPath(), "frameline-zip-" + Environment.ProcessId);
+    var zdir = Path.Combine(Path.GetTempPath(), "bildfang-zip-" + Environment.ProcessId);
     Directory.CreateDirectory(zdir);
     var zp = Path.Combine(zdir, "Pack.zip");
     using (var z = System.IO.Compression.ZipFile.Open(zp, System.IO.Compression.ZipArchiveMode.Create))
@@ -247,7 +247,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
 
 // ── library: import, rate, virtual copy, reload, remove
 {
-    var root = Path.Combine(Path.GetTempPath(), "frameline-lib-" + Environment.ProcessId);
+    var root = Path.Combine(Path.GetTempPath(), "bildfang-lib-" + Environment.ProcessId);
     var inbox = Path.Combine(root + "-in");
     Directory.CreateDirectory(inbox);
     File.WriteAllBytes(Path.Combine(inbox, "one.jpg"), Codec.EncodeJpeg(src.Fit(600), 90));
@@ -270,7 +270,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
 
 // ── AI culling: blur, burst grouping, best of a burst
 {
-    var dir = Path.Combine(Path.GetTempPath(), "frameline-cull-" + Environment.ProcessId);
+    var dir = Path.Combine(Path.GetTempPath(), "bildfang-cull-" + Environment.ProcessId);
     Directory.CreateDirectory(dir);
     // a detailed scene (checks + ramp), a blurred copy, a shifted burst frame and a different scene
     var sharpImg = src.Fit(1000).Clone();
@@ -299,9 +299,9 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     var lic = Frameline.Licensing.License.Group(Frameline.Licensing.License.Base32(bytes), 6);
     // an email client may wrap the long key after any dash
     var wrapped = string.Join("-\n", lic.Split('-').Chunk(7).Select(c => string.Join("-", c)));
-    var mail = "Hi Ali,\n\nThank you for buying Frameline.\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nfrml 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris";
+    var mail = "Hi Ali,\n\nThank you for buying Bildfang.\nYour Computer ID: TY02-B2NR-VJ1K-ZJQY\n\nProduct key:\nbild 7q4km-abcde-fghjk-mnpqr\n\nLicense key:\n" + wrapped + "\n\nRegards, Haris";
     var (p, l) = Frameline.Licensing.License.ExtractKeys(mail);
-    Check("product key is found in a pasted email", p == "FRML-7Q4KM-ABCDE-FGHJK-MNPQR", p ?? "none");
+    Check("product key is found in a pasted email", p == "BILD-7Q4KM-ABCDE-FGHJK-MNPQR", p ?? "none");
     Check("license key is found in a pasted email, even wrapped", l == lic);
     var (p2, l2) = Frameline.Licensing.License.ExtractKeys("Computer ID: TY02-B2NR-VJ1K-ZJQY");
     Check("a Computer ID alone is not taken for a key", p2 == null && l2 == null);
@@ -311,7 +311,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
     var pp = ec.ExportParameters(false);
     var pub = Convert.ToBase64String(new byte[] { 4 }.Concat(pp.Q.X!).Concat(pp.Q.Y!).ToArray());
-    const string prod = "FRML-7Q4KM-ABCDE-FGHJK-MNPQR";
+    const string prod = "BILD-7Q4KM-ABCDE-FGHJK-MNPQR";
     var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("FRAMELINE-PRODUCT-v1|" + prod))).ToLowerInvariant();
     string Make(byte[] machine)
     {

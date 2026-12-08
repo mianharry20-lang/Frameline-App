@@ -4,10 +4,10 @@ import CoreImage
 import ImageIO
 
 /// Claude tools for "make a preset like this screenshot and put it on my photos".
-/// - save_preset: Claude has read the slider values from a screenshot (Lightroom, Camera Raw, Frameline …)
+/// - save_preset: Claude has read the slider values from a screenshot (Lightroom, Camera Raw, Bildfang …)
 ///   and passes them; the preset is saved and applied, each photo fitted to its own light.
 /// - find_screenshots / view_image_file / match_look: when the reference is a picture of an edited photo on
-///   this Mac, Frameline measures its look and builds the settings itself.
+///   this Mac, Bildfang measures its look and builds the settings itself.
 extension AppState {
     /// Folder for presets Claude makes.
     static let claudePresetFolder = "From Claude"
@@ -78,7 +78,7 @@ extension AppState {
                 crop = CGRect(x: x, y: y, width: w, height: h)
             }
             let ids = targetIDs(a)
-            guard !ids.isEmpty else { return toolFail("No photos to match. Select photos in Frameline or pass ids / scope.") }
+            guard !ids.isEmpty else { return toolFail("No photos to match. Select photos in Bildfang or pass ids / scope.") }
             let name = (a["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Look from \(url.deletingPathExtension().lastPathComponent)"
             let perPhoto = a["per_photo"] as? Bool ?? true
             let jobs: [(UUID, URL, Bool, DevelopSettings, CIImage?)] = ids.compactMap { id in
@@ -164,12 +164,12 @@ extension AppState {
             let big = xy.contains { $0.0 > 1.5 || $0.1 > 1.5 }
             d[k] = xy.map { ["x": big ? $0.0 / 255 : $0.0, "y": big ? $0.1 / 255 : $0.1] }
         }
-        // whatever is not a Frameline setting is dropped (kelvin stays: it is resolved per photo)
+        // whatever is not a Bildfang setting is dropped (kelvin stays: it is resolved per photo)
         let known = Set(SettingsDict.encode(DevelopSettings()).keys).union(["kelvin"])
         return d.filter { known.contains($0.key) }
     }
 
-    static let referenceRule = "For privacy Frameline only opens reference pictures that sit directly on the Desktop, in Downloads or in the screenshot folder (see find_screenshots) – never photos from the Frameline library or other folders."
+    static let referenceRule = "For privacy Bildfang only opens reference pictures that sit directly on the Desktop, in Downloads or in the screenshot folder (see find_screenshots) – never photos from the Bildfang library or other folders."
 
     /// Folders a reference screenshot may come from (not the library, not sub-folders).
     func referenceDirs() -> [URL] {
@@ -184,7 +184,7 @@ extension AppState {
     static let referenceExts: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "webp"]
 
     /// A reference picture Claude may open: an image file directly inside one of the screenshot folders,
-    /// after resolving links, and never inside the Frameline library.
+    /// after resolving links, and never inside the Bildfang library.
     func allowedReference(_ path: String) -> URL? {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.resolvingSymlinksInPath()
         guard Self.referenceExts.contains(url.pathExtension.lowercased()) else { return nil }

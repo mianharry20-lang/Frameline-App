@@ -11,7 +11,7 @@ extension AppState {
     typealias ToolResult = (content: [[String: Any]], isError: Bool)
 
     func claudeTool(_ tool: String, _ a: [String: Any]) async -> ToolResult {
-        guard let lib = library else { return fail("No Frameline library is open yet. Open Frameline and choose a library first.") }
+        guard let lib = library else { return fail("No Bildfang library is open yet. Open Bildfang and choose a library first.") }
         switch tool {
         case "sbh_status":
             let act = active
@@ -54,7 +54,7 @@ extension AppState {
 
         case "edit_photo":
             let ids = resolveMany(a["ids"])
-            guard !ids.isEmpty else { return fail("No photo to edit. Pass ids, or select a photo in Frameline.") }
+            guard !ids.isEmpty else { return fail("No photo to edit. Pass ids, or select a photo in Bildfang.") }
             guard let partial = a["settings"] as? [String: Any], !partial.isEmpty else { return fail("Pass the settings to change, e.g. {\"exposure\": 0.3}.") }
             let fresh = (a["mode"] as? String) == "replace"
             let label = "Claude: " + ((a["label"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) } ?? "edit")
@@ -149,7 +149,7 @@ extension AppState {
     }
     private func userPresetNames() -> [String] { library?.presets.map(\.name) ?? [] }
 
-    static let privacyNote = "Client privacy: Frameline never shows Claude the photographer's photos, file names, camera or location details, dates, keywords or captions. Work with the photo ids, the develop settings, ratings / flags and AI-cull scores, and ask the photographer how the photo looks."
+    static let privacyNote = "Client privacy: Bildfang never shows Claude the photographer's photos, file names, camera or location details, dates, keywords or captions. Work with the photo ids, the develop settings, ratings / flags and AI-cull scores, and ask the photographer how the photo looks."
 
     func brief(_ p: Photo) -> [String: Any] {
         // anonymous on purpose: no file name, date, size, keywords, caption or camera details

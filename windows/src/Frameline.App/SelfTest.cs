@@ -14,7 +14,7 @@ public static class SelfTest
         void time(string name, double ms, double limit) { lines.Add($"TIME {name}: {ms:F0} ms (limit {limit:F0})"); if (ms > limit) { ok = false; lines.Add("FAIL " + name + " too slow"); } }
         async Task<bool> until(Func<bool> c, int seconds = 60) { var sw = Stopwatch.StartNew(); while (!c()) { if (sw.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(50); } return true; }
 
-        string root = Path.Combine(Path.GetTempPath(), "frameline-selftest-" + Guid.NewGuid().ToString("N")[..8]);
+        string root = Path.Combine(Path.GetTempPath(), "bildfang-selftest-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
             var inbox = Path.Combine(root, "inbox"); Directory.CreateDirectory(inbox);

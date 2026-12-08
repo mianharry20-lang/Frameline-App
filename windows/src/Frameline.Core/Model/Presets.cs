@@ -3,7 +3,7 @@ using Frameline.Model;
 
 namespace Frameline.Model;
 
-/// A built-in look (original to Frameline). The values are partial settings in JSON form.
+/// A built-in look (original to Bildfang). The values are partial settings in JSON form.
 public sealed record BuiltinPreset(string Id, string Folder, string Name, string Json)
 {
     public JsonObject Dict => SettingsJson.Parse(Json) ?? new JsonObject();

@@ -31,11 +31,11 @@ final class AppState: ObservableObject {
     @Published var library: Library?
     @Published var needsLibraryChoice = false
     @Published var licenseState: License.State = .missing
-    /// The free trial while Frameline is not activated (nil once it is).
+    /// The free trial while Bildfang is not activated (nil once it is).
     @Published var trial: Trial.Status?
     /// The activation sheet, opened from the trial bar ("Enter keys").
     @Published var showActivation = false
-    /// Frameline may be used: activated, or inside the 7-day trial.
+    /// Bildfang may be used: activated, or inside the 7-day trial.
     var unlocked: Bool { licenseState == .valid || trial?.phase == .active }
     private var trialTimer: Timer?
     @Published var appearance: AppearanceMode = .current {
@@ -113,7 +113,7 @@ final class AppState: ObservableObject {
     init() {
         gridSize = UserDefaults.standard.double(forKey: "gridSize").nonZero ?? 190
         if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
-        // nothing opens (library, Claude bridge, tests) until Frameline is activated on this Mac
+        // nothing opens (library, Claude bridge, tests) until Bildfang is activated on this Mac
         licenseState = LicenseStore.current().0
         if licenseState != .valid {
             // not activated: the free trial runs the full app for 7 days, then the window locks
@@ -156,7 +156,7 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
         }
         // local bridge for the Claude desktop app connector (127.0.0.1 only, secret in a private file).
-        // Only runs while Frameline is connected to Claude: otherwise nothing listens at all.
+        // Only runs while Bildfang is connected to Claude: otherwise nothing listens at all.
         ClaudeBridge.shared.state = self
         if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains)
             && ClaudeDesktopConfig.connectedPath() != nil {
@@ -626,7 +626,7 @@ final class AppState: ObservableObject {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
         p.allowedContentTypes = Library.imageTypes
-        p.message = "Choose photos or folders to import (they are copied into your Frameline library)"
+        p.message = "Choose photos or folders to import (they are copied into your Bildfang library)"
         p.prompt = "Import"
         if p.runModal() == .OK { importURLs(p.urls) }
     }

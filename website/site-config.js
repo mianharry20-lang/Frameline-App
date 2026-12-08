@@ -1,6 +1,6 @@
-// Frameline website settings: change these, nothing else needs editing.
+// Bildfang website settings: change these, nothing else needs editing.
 // The values below are samples; put your own number, email and form address before going live.
-window.FRAMELINE_SITE = {
+window.BILDFANG_SITE = {
   // WhatsApp number in international format, digits only (e.g. 923001234567). Orders, support and
   // feedback open a ready-written WhatsApp message to this number.
   whatsapp: "923000000000",

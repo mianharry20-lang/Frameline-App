@@ -1,28 +1,28 @@
-Frameline  ·  Mac app  ·  How to install
+Bildfang  ·  Mac app  ·  How to install
 ========================================
 
 Needs macOS 14 Sonoma or newer. Runs natively on Apple silicon (M1–M4) and Intel Macs.
 
-1. Double-click "Frameline-mac.zip". You get "Frameline.app".
-2. Drag "Frameline.app" into your Applications folder.
+1. Double-click "Bildfang-mac.zip". You get "Bildfang.app".
+2. Drag "Bildfang.app" into your Applications folder.
    Updating from "SBH - Shot by Haris"? Delete the old app from Applications. Your library,
    edits, presets and shortcuts stay as they are. If you use Edit with Claude, click
    File ▸ Connect to Claude… once more and restart Claude.
-3. Let macOS open it (one time only). Frameline is free and not notarised by Apple (that needs
+3. Let macOS open it (one time only). Bildfang is free and not notarised by Apple (that needs
    a paid Apple developer account), so macOS blocks files downloaded from the internet.
    Remove that block with one line:
      • Open Terminal (press ⌘ Space, type "Terminal", press Return).
      • Paste this line and press Return:
 
-         xattr -dr com.apple.quarantine /Applications/Frameline.app
+         xattr -dr com.apple.quarantine /Applications/Bildfang.app
 
-     • Close Terminal and double-click Frameline. It opens like any other app from now on.
+     • Close Terminal and double-click Bildfang. It opens like any other app from now on.
    Do this again after installing a newer version.
    (Prefer no Terminal? Double-click the app, click "Done", then open System Settings ▸
-   Privacy & Security, scroll down, click "Open Anyway" next to "Frameline" and confirm.)
-4. On first launch Frameline asks where your library lives:
+   Privacy & Security, scroll down, click "Open Anyway" next to "Bildfang" and confirm.)
+4. On first launch Bildfang asks where your library lives:
      • "Google Drive (recommended)" – appears when Google Drive for desktop is
-       installed and signed in. The library is stored in My Drive/Frameline
+       installed and signed in. The library is stored in My Drive/Bildfang
        (or your existing "SBH - Shot by Haris" folder), so it is backed up and syncs to your other Macs.
      • Or keep it in your Pictures folder, or any folder you choose.
 
@@ -36,7 +36,7 @@ Using it
 - Edit with Claude: File ▸ Connect to Claude… (uses your own Claude plan).
 - Press ⌘/ for all keyboard shortcuts; Settings ▸ Keyboard Shortcuts… to change them.
 
-Your originals are never changed: Frameline copies them into the library's Originals folder
+Your originals are never changed: Bildfang copies them into the library's Originals folder
 and stores edits separately (catalog.json, History, Masks).
 
 Google Drive tip: in Google Drive for desktop choose "Mirror files" (or mark the library

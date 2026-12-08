@@ -1,4 +1,4 @@
-# Frameline
+# Bildfang
 
 Photo editing software for Mac, by Haris. Native Swift / SwiftUI / Core Image app.
 
@@ -12,12 +12,12 @@ Photo editing software for Mac, by Haris. Native Swift / SwiftUI / Core Image ap
 ## Build
 
 Every push that touches `mac/` builds the app on GitHub Actions (macOS 15), runs the self-tests,
-and publishes `Frameline-mac.zip` to the `mac-latest` release.
+and publishes `Bildfang-mac.zip` to the `mac-latest` release.
 
 Local build on a Mac (macOS 14+, Xcode command line tools):
 
 ```sh
-cd mac && ./build.sh      # -> mac/dist/Frameline.app
+cd mac && ./build.sh      # -> mac/dist/Bildfang.app
 ```
 
 Install steps: see `mac/Resources/INSTALL.txt`.

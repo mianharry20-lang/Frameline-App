@@ -8,7 +8,7 @@ public enum TrialPhase { Active, Ended }
 /// Where the trial stands. `DaysLeft` counts today: 7 on the first day, 1 on the last.
 public sealed record TrialStatus(TrialPhase Phase, int DaysLeft, int StartDay, bool ClockBack);
 
-/// The free trial: Frameline runs fully for 7 days from the first start, then asks for the keys.
+/// The free trial: Bildfang runs fully for 7 days from the first start, then asks for the keys.
 /// Works offline like the licence. The first-start day is written in several places, each sealed with this
 /// computer's id, so copying a record from another computer, editing it or deleting one copy does not
 /// restart the trial, and setting the clock back ends it. The earliest start found wins.
@@ -78,5 +78,5 @@ public static class Trial
     public static string Message(TrialStatus t) => t.Phase == TrialPhase.Active
         ? (t.DaysLeft == 1 ? "Free trial: last day" : $"Free trial: {t.DaysLeft} days left")
         : t.ClockBack ? "Your free trial has ended (the computer's date was set back)."
-                      : "Your 7-day free trial has ended. Buy Frameline to keep using it: your photos and edits are all kept.";
+                      : "Your 7-day free trial has ended. Buy Bildfang to keep using it: your photos and edits are all kept.";
 }

@@ -315,7 +315,7 @@ struct SpotOptions: View {
                                                                      set: { v in if i < state.settings.spots.count { state.settings.spots[i].heal = v; state.commit("Spot mode") } }))
                     .font(.system(size: 11))
             }
-            Text("Click a blemish to fix it (Frameline picks a source), or drag from the blemish to the area to copy from. Drag circles to move them; ⌫ deletes the selected spot.")
+            Text("Click a blemish to fix it (Bildfang picks a source), or drag from the blemish to the area to copy from. Drag circles to move them; ⌫ deletes the selected spot.")
                 .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             HStack {
                 SmallButton("Clear All") { state.settings.spots = []; state.selectedSpot = nil; state.commit("Clear Spots") }

@@ -426,7 +426,7 @@ public sealed class LibraryView : Grid
     public async Task ImportDialog()
     {
         if (S.Library == null) { await MainWindow.Instance.ChooseLibrary(); if (S.Library == null) return; }
-        int c = await Dialogs.Choose("Import Photos", "Import single photos, or whole folders (with the folders inside them)? The photos are copied into your Frameline library; the originals stay where they are.", "Choose Photos…", "Choose Folders…", "Cancel");
+        int c = await Dialogs.Choose("Import Photos", "Import single photos, or whole folders (with the folders inside them)? The photos are copied into your Bildfang library; the originals stay where they are.", "Choose Photos…", "Choose Folders…", "Cancel");
         List<string> paths = c switch
         {
             0 => await Dialogs.OpenFiles("Choose photos to import", true, ("Photos", Codec.RawExtensions.Concat(Codec.BitmapExtensions).ToArray()), ("All files", new[] { "*" })),

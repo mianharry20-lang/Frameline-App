@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads Lightroom / Camera Raw presets (.xmp, .lrtemplate, DNG "mobile presets", or a .zip of them)
-/// and turns them into Frameline presets. Only the settings a preset really contains are kept, so
+/// and turns them into Bildfang presets. Only the settings a preset really contains are kept, so
 /// applying it changes just those sliders, like in Lightroom.
 enum PresetImport {
     struct Found { var name: String; var group: String?; var dict: [String: Any] }
@@ -34,7 +34,7 @@ enum PresetImport {
             // zips are only opened at the top level (no zip-in-zip bombs) and only when reasonably small
             guard parentGroup == nil || !url.path.hasPrefix(fm.temporaryDirectory.path),
                   ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) < 200_000_000 else { out.skipped.append(url.lastPathComponent); return }
-            let tmp = fm.temporaryDirectory.appendingPathComponent("frameline-presets-\(UUID().uuidString)")
+            let tmp = fm.temporaryDirectory.appendingPathComponent("bildfang-presets-\(UUID().uuidString)")
             try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

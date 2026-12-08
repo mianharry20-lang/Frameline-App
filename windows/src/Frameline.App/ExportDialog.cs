@@ -93,7 +93,7 @@ public static class ExportDialog
                     string baseName = o.Naming switch
                     {
                         1 => Path.GetFileNameWithoutExtension(p.name) + "-edit",
-                        2 => $"{SafeName(o.Custom == "" ? "Frameline" : o.Custom)}-{i + 1:000}",
+                        2 => $"{SafeName(o.Custom == "" ? "Bildfang" : o.Custom)}-{i + 1:000}",
                         _ => Path.GetFileNameWithoutExtension(p.name) + (p.virtualCopy != null ? "-" + p.virtualCopy : ""),
                     };
                     baseName = SafeName(baseName);
@@ -119,7 +119,7 @@ public static class ExportDialog
     {
         foreach (var c in Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' })) s = s.Replace(c, '_');
         s = s.Trim().TrimStart('.');
-        return s.Length == 0 ? "Frameline" : s.Length > 120 ? s[..120] : s;
+        return s.Length == 0 ? "Bildfang" : s.Length > 120 ? s[..120] : s;
     }
 
     public static void Export(Library lib, Photo p, string file, ExportOptions o)

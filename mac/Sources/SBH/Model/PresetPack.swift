@@ -1,6 +1,6 @@
 import Foundation
 
-/// Preset pack (original to Frameline): Wedding, Event, Photo Shoot and Video Shoot looks.
+/// Preset pack (original to Bildfang): Wedding, Event, Photo Shoot and Video Shoot looks.
 /// Generated; each folder is "Category / Sub-folder".
 extension Presets {
     static let pack: [BuiltinPreset] = [

@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// "Edit with Claude" right in the Develop panel: type what you want, and Frameline opens a new
+/// "Edit with Claude" right in the Develop panel: type what you want, and Bildfang opens a new
 /// Claude chat with that request about the photo that is open. Claude then edits it here through
-/// the Frameline connector, using the person's own Claude plan.
+/// the Bildfang connector, using the person's own Claude plan.
 struct AskClaudeButton: View {
     @EnvironmentObject var state: AppState
     @State private var open = false
@@ -48,7 +48,7 @@ struct AskClaudePopover: View {
                 }
             }
             if !state.claudeConnected {
-                Label("Frameline is not connected to the Claude app yet.", systemImage: "exclamationmark.triangle.fill")
+                Label("Bildfang is not connected to the Claude app yet.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange)
                 SmallButton("Connect to Claude…", prominent: true) { close(); state.showClaudeConnect = true }
             }
@@ -81,11 +81,11 @@ struct AskClaudePopover: View {
         let n = max(1, state.selection.count)
         let prompt: String
         if ask == Self.screenshotIdea || ask.lowercased().contains("screenshot") {
-            prompt = "I'm pasting a screenshot of a preset / edit below. In Frameline: read every slider value in it carefully (or, if it only shows an edited photo, match that look), "
-                + "make it a Frameline preset with save_preset and apply it to my \(n) selected photo\(n == 1 ? "" : "s"), fitted to each photo. "
+            prompt = "I'm pasting a screenshot of a preset / edit below. In Bildfang: read every slider value in it carefully (or, if it only shows an edited photo, match that look), "
+                + "make it a Bildfang preset with save_preset and apply it to my \(n) selected photo\(n == 1 ? "" : "s"), fitted to each photo. "
                 + "Then tell me which values you used and anything you couldn't read, so I can compare it with the screenshot. \(ask == Self.screenshotIdea ? "" : ask)"
         } else {
-            prompt = "In Frameline, edit the photo that is open right now: \(ask). Read its current settings first, keep it natural unless I asked otherwise, and tell me what you changed so I can check it."
+            prompt = "In Bildfang, edit the photo that is open right now: \(ask). Read its current settings first, keep it natural unless I asked otherwise, and tell me what you changed so I can check it."
         }
         ClaudeApp.open(with: prompt) { msg in state.flash(msg) }
         close()
@@ -134,6 +134,6 @@ enum ClaudeApp {
             report("Claude opened. Your request is copied: start a new chat and press ⌘V")
             return
         }
-        report("The Claude app was not found. Install it from claude.ai/download, then connect Frameline")
+        report("The Claude app was not found. Install it from claude.ai/download, then connect Bildfang")
     }
 }

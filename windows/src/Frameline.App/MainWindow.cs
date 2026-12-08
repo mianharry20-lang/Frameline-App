@@ -36,7 +36,7 @@ public sealed class MainWindow : Window
     void EnterKeys()
     {
         var aw = new ActivationWindow(Frameline.Licensing.LicenseState.Missing, TrialStore.Current(), duringTrial: true);
-        aw.Activated += () => { aw.Close(); ShowTrial(null); Flash("Frameline is activated. Thank you!"); };
+        aw.Activated += () => { aw.Close(); ShowTrial(null); Flash("Bildfang is activated. Thank you!"); };
         _ = aw.ShowDialog(this);
     }
 
@@ -46,14 +46,14 @@ public sealed class MainWindow : Window
     public MainWindow(AppState state, bool startEmpty = false, Frameline.Licensing.TrialStatus? trial = null)
     {
         Instance = this; S = state;
-        Title = "Frameline"; Width = 1480; Height = 920; MinWidth = 1100; MinHeight = 680;
+        Title = "Bildfang"; Width = 1480; Height = 920; MinWidth = 1100; MinHeight = 680;
         // the Mac look: a dark cool backdrop (Windows 11 Mica shows through a little) and the toolbar in the title bar
         Background = Ui.Backdrop();
         TransparencyLevelHint = new[] { WindowTransparencyLevel.Mica, WindowTransparencyLevel.None };
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaTitleBarHeightHint = 52;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))); } catch { }
+        try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))); } catch { }
         Opened += (_, _) => { if (ActualTransparencyLevel == WindowTransparencyLevel.Mica) Background = Ui.Backdrop(215); };
 
         Library = new LibraryView(); Develop = new DevelopView { IsVisible = false }; Cull = new CullView { IsVisible = false };
@@ -63,12 +63,12 @@ public sealed class MainWindow : Window
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         try
         {
-            var logo = new Image { Width = 28, Height = 28, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))) };
+            var logo = new Image { Width = 28, Height = 28, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))) };
             brand.Children.Add(new Border { CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = logo });
         }
         catch { }
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = -2 };
-        names.Children.Add(Ui.Label("Frameline", 14, Ui.Strong, FontWeight.Bold));
+        names.Children.Add(Ui.Label("Bildfang", 14, Ui.Strong, FontWeight.Bold));
         names.Children.Add(Ui.Label("by Haris", 9.5, Ui.Dim));
         brand.Children.Add(names);
         top.Children.Add(brand);
@@ -86,7 +86,7 @@ public sealed class MainWindow : Window
         Grid.SetColumn(pill, 1); top.Children.Add(pill);
         // import / export
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Frameline library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
+        var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Bildfang library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
         var exp = Ui.Button("⤴  Export", () => _ = ExportDialog.Show(), "Export the selected photos (Ctrl+Shift+E)"); exp.Margin = new Thickness(0);
         actions.Children.Add(imp); actions.Children.Add(exp);
         Grid.SetColumn(actions, 2); top.Children.Add(actions);
@@ -173,14 +173,14 @@ public sealed class MainWindow : Window
         options.Add("Pictures folder (this PC only)");
         options.Add("Choose a folder…");
         if (!first) options.Add("Cancel");
-        var msg = "Where should Frameline keep your library (the copied photos and all edits)?\n\nThis is a separate “Frameline Windows” library: the Mac library is not touched." +
+        var msg = "Where should Bildfang keep your library (the copied photos and all edits)?\n\nThis is a separate “Bildfang Windows” library: the Mac library is not touched." +
             (gd != null ? "\n\nGoogle Drive keeps it backed up, but your clients’ photos are then also stored in your Google account." : "");
-        int c = await Dialogs.Choose("Frameline Library", msg, options.ToArray());
+        int c = await Dialogs.Choose("Bildfang Library", msg, options.ToArray());
         string? folder = null;
         string label = c >= 0 && c < options.Count ? options[c] : "";
         if (label.StartsWith("Google")) folder = Path.Combine(gd!, LibraryLocations.FolderName);
         else if (label.StartsWith("Pictures")) folder = Path.Combine(LibraryLocations.Pictures, LibraryLocations.FolderName);
-        else if (label.StartsWith("Choose")) { var f = await Dialogs.OpenFolder("Choose a folder for the Frameline library"); if (f != null) folder = Path.GetFileName(f) == LibraryLocations.FolderName ? f : Path.Combine(f, LibraryLocations.FolderName); }
+        else if (label.StartsWith("Choose")) { var f = await Dialogs.OpenFolder("Choose a folder for the Bildfang library"); if (f != null) folder = Path.GetFileName(f) == LibraryLocations.FolderName ? f : Path.Combine(f, LibraryLocations.FolderName); }
         if (folder == null) { if (first && S.Library == null) S.OpenLibrary(Path.Combine(LibraryLocations.Pictures, LibraryLocations.FolderName)); return; }
         try { Directory.CreateDirectory(folder); S.OpenLibrary(folder); S.Flash("Library: " + folder); }
         catch (Exception e) { await Dialogs.Info("Library", "That folder cannot be used: " + e.Message); }

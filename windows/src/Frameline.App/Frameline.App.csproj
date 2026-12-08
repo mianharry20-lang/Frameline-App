@@ -6,10 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RootNamespace>Frameline.App</RootNamespace>
-    <AssemblyName>Frameline</AssemblyName>
+    <AssemblyName>Bildfang</AssemblyName>
     <ApplicationIcon Condition="Exists('Assets/Frameline.ico')">Assets/Frameline.ico</ApplicationIcon>
     <Version>1.6.0</Version>
-    <Product>Frameline</Product>
+    <Product>Bildfang</Product>
     <Company>Shot by Haris</Company>
     <NoWarn>CS1591;CA1416;AVLN3001</NoWarn>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>

@@ -18,14 +18,14 @@ enum ClaudeDesktopConfig {
 
     static func isConnected() -> Bool {
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let s = (o["mcpServers"] as? [String: Any])?["frameline"] as? [String: Any] else { return false }
+              let s = (o["mcpServers"] as? [String: Any])?["bildfang"] as? [String: Any] else { return false }
         return (s["command"] as? String) == executable
     }
 
-    /// The app path Claude was told to start, if Frameline is in Claude's settings at all.
+    /// The app path Claude was told to start, if Bildfang is in Claude's settings at all.
     static func connectedPath() -> String? {
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let s = (o["mcpServers"] as? [String: Any])?["frameline"] as? [String: Any] else { return nil }
+              let s = (o["mcpServers"] as? [String: Any])?["bildfang"] as? [String: Any] else { return nil }
         return s["command"] as? String
     }
 
@@ -39,7 +39,7 @@ enum ClaudeDesktopConfig {
         p.standardInput = input; p.standardOutput = output; p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return .failure(SBHError("The connector could not start: \(error.localizedDescription)")) }
         let msgs = [
-            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"frameline-check","version":"1"}}}"#,
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bildfang-check","version":"1"}}}"#,
             #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
             #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
         ]
@@ -59,30 +59,30 @@ enum ClaudeDesktopConfig {
         return .failure(SBHError("The connector started but did not list its tools."))
     }
 
-    /// The last problem Claude logged about Frameline, if any.
+    /// The last problem Claude logged about Bildfang, if any.
     static func claudeLogProblem() -> String? {
-        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Claude/mcp-server-frameline.log")
+        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Claude/mcp-server-bildfang.log")
         guard let d = try? Data(contentsOf: log) else { return nil }
         let tail = String(decoding: d.suffix(6000), as: UTF8.self)
         return tail.split(separator: "\n").last { $0.localizedCaseInsensitiveContains("error") || $0.localizedCaseInsensitiveContains("disconnected") }
             .map { String($0.suffix(300)) }
     }
 
-    /// Adds or updates only the "frameline" entry (and removes the old "sbh" one from before the rename); every other setting in the file is kept. A backup is written first.
+    /// Adds or updates only the "bildfang" entry (and removes the old "sbh" one from before the rename); every other setting in the file is kept. A backup is written first.
     static func connect() throws {
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var root: [String: Any] = [:]
         if let d = try? Data(contentsOf: url), !d.isEmpty {
             guard let o = try JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                throw NSError(domain: "SBH", code: 1, userInfo: [NSLocalizedDescriptionKey: "Claude's settings file is not valid JSON, so Frameline left it alone."])
+                throw NSError(domain: "SBH", code: 1, userInfo: [NSLocalizedDescriptionKey: "Claude's settings file is not valid JSON, so Bildfang left it alone."])
             }
             root = o
-            try? d.write(to: url.deletingLastPathComponent().appendingPathComponent("claude_desktop_config.before-frameline.json"))
+            try? d.write(to: url.deletingLastPathComponent().appendingPathComponent("claude_desktop_config.before-bildfang.json"))
         }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        servers.removeValue(forKey: "sbh")
-        servers["frameline"] = ["command": executable, "args": ["--mcp"]]
+        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline")   // entries from before the renames
+        servers["bildfang"] = ["command": executable, "args": ["--mcp"]]
         root["mcpServers"] = servers
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes])
         try out.write(to: url, options: .atomic)
@@ -91,7 +91,7 @@ enum ClaudeDesktopConfig {
     static func disconnect() throws {
         guard let d = try? Data(contentsOf: url), var root = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline")
+        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline"); servers.removeValue(forKey: "bildfang")
         root["mcpServers"] = servers
         try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes]).write(to: url, options: .atomic)
     }
@@ -113,7 +113,7 @@ struct ClaudeConnectSheet: View {
                 Image(systemName: "sparkles").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.accentGradient)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Edit with Claude").font(.system(size: 16, weight: .semibold))
-                    Text("Talk to Claude in the Claude app; it sees and edits your photos in Frameline.")
+                    Text("Talk to Claude in the Claude app; it sees and edits your photos in Bildfang.")
                         .font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
             }
@@ -121,24 +121,24 @@ struct ClaudeConnectSheet: View {
                 bullet("Uses the Claude plan you already have (Free, Pro or Max). No API key, nothing extra to pay.")
                 bullet("Claude can change sliders, apply presets, make presets from a screenshot, rate, flag and run AI Cull.")
                 bullet("Every edit appears live, is saved in History as “Claude: …” and can be undone.")
-                bullet("Client privacy: Claude never sees your photos, file names, camera / GPS details, dates, keywords or captions. Frameline only listens on this Mac, and only while Claude is connected.")
+                bullet("Client privacy: Claude never sees your photos, file names, camera / GPS details, dates, keywords or captions. Bildfang only listens on this Mac, and only while Claude is connected.")
             }
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. Install the Claude app for Mac (claude.ai/download) and sign in.")
                     Text("2. Click Connect below.")
                     Text("3. Quit Claude completely (⌘Q, not just the red button) and open it again.")
-                    Text("4. In a new chat, click the “+” (or the sliders icon) under the message box → Connectors, and make sure Frameline is switched on. Claude → Settings → Developer should show Frameline as running.")
-                    Text("5. Ask for example: “Make the photo open in Frameline warmer and brighter.”")
+                    Text("4. In a new chat, click the “+” (or the sliders icon) under the message box → Connectors, and make sure Bildfang is switched on. Claude → Settings → Developer should show Bildfang as running.")
+                    Text("5. Ask for example: “Make the photo open in Bildfang warmer and brighter.”")
                 }
                 .font(.system(size: 11.5)).frame(maxWidth: .infinity, alignment: .leading).padding(4)
             }
             if ClaudeDesktopConfig.translocated {
-                Label("Move Frameline to the Applications folder first, then open it from there and connect again.", systemImage: "exclamationmark.triangle.fill")
+                Label("Move Bildfang to the Applications folder first, then open it from there and connect again.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange)
             }
             if stale {
-                Label("Claude is set up for another copy of Frameline (it was moved or updated). Click Connect Again.", systemImage: "exclamationmark.triangle.fill")
+                Label("Claude is set up for another copy of Bildfang (it was moved or updated). Click Connect Again.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if !ClaudeDesktopConfig.claudeInstalled {
@@ -152,7 +152,7 @@ struct ClaudeConnectSheet: View {
                 if connected {
                     Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12, weight: .medium))
                     Button("Disconnect") {
-                        do { try ClaudeDesktopConfig.disconnect(); ClaudeBridge.shared.stop(); connected = false; message = "Removed. Frameline no longer listens for Claude. Restart Claude to finish." }
+                        do { try ClaudeDesktopConfig.disconnect(); ClaudeBridge.shared.stop(); connected = false; message = "Removed. Bildfang no longer listens for Claude. Restart Claude to finish." }
                         catch { message = error.localizedDescription }
                     }
                 }
@@ -164,7 +164,7 @@ struct ClaudeConnectSheet: View {
                         try ClaudeDesktopConfig.connect()
                         if let s = ClaudeBridge.shared.state { ClaudeBridge.shared.start(state: s) }
                         connected = true
-                        message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Frameline is under “+” → Connectors (or the sliders icon)."
+                        message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Bildfang is under “+” → Connectors (or the sliders icon)."
                     } catch { message = error.localizedDescription }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -185,10 +185,10 @@ struct ClaudeConnectSheet: View {
                 testing = false
                 switch r {
                 case .success(let n):
-                    var t = "Frameline's connector works (\(n) tools)."
-                    t += inConfig ? " Claude is set up to use it: quit Claude with ⌘Q and open it again if Frameline is not under “+” → Connectors yet."
+                    var t = "Bildfang's connector works (\(n) tools)."
+                    t += inConfig ? " Claude is set up to use it: quit Claude with ⌘Q and open it again if Bildfang is not under “+” → Connectors yet."
                                   : " Claude is not set up yet: click Connect."
-                    if let problem { t += "\nClaude's last message about Frameline: \(problem)" }
+                    if let problem { t += "\nClaude's last message about Bildfang: \(problem)" }
                     message = t
                 case .failure(let e):
                     message = e.localizedDescription + (problem.map { "\nClaude's log: \($0)" } ?? "")

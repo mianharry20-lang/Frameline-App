@@ -123,7 +123,7 @@ public sealed class CatalogFile
 }
 
 /// A library is one folder: catalog.json, Originals/, Masks/, History/. Same layout as the Mac app,
-/// but the Windows app keeps its own library ("Frameline Windows").
+/// but the Windows app keeps its own library ("Bildfang Windows").
 public sealed class Library
 {
     public readonly string Root;
@@ -369,7 +369,7 @@ public sealed class Library
 /// Where libraries can live. Google Drive for desktop on Windows shows up as a drive (usually G:) with "My Drive".
 public static class LibraryLocations
 {
-    public const string FolderName = "Frameline Windows";
+    public const string FolderName = "Bildfang Windows";
 
     public static string? GoogleDrive
     {
