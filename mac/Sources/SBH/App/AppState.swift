@@ -30,6 +30,7 @@ final class AppState: ObservableObject {
     // library
     @Published var library: Library?
     @Published var needsLibraryChoice = false
+    @Published var licenseState: License.State = .missing
     @Published var appearance: AppearanceMode = .current {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
@@ -105,6 +106,22 @@ final class AppState: ObservableObject {
     init() {
         gridSize = UserDefaults.standard.double(forKey: "gridSize").nonZero ?? 190
         if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
+        // nothing opens (library, Claude bridge, tests) until Frameline is activated on this Mac
+        licenseState = LicenseStore.current().0
+        guard licenseState == .valid else { return }
+        start()
+    }
+
+    /// Called once the license is checked (at launch, or right after activating).
+    func activated() {
+        licenseState = LicenseStore.current().0
+        if licenseState == .valid { start() }
+    }
+
+    private var started = false
+    private func start() {
+        guard !started else { return }
+        started = true
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
         } else { needsLibraryChoice = true }

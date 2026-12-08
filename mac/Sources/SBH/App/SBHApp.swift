@@ -6,8 +6,15 @@ enum SBHMain {
     static func main() {
         // Started by the Claude desktop app as a connector: no window, just the tool bridge on stdin/stdout.
         if CommandLine.arguments.contains("--mcp") { MCPServer.run() }
+        // Prints this Mac's Computer ID (shown on the activation screen) into a file; used by the build machine.
+        if let i = CommandLine.arguments.firstIndex(of: "--computer-id") {
+            let id = License.computerID(License.thisMachine())
+            if i + 1 < CommandLine.arguments.count { try? id.write(toFile: CommandLine.arguments[i + 1], atomically: true, encoding: .utf8) } else { print(id) }
+            exit(0)
+        }
         // Build machine: test the picture engine without opening a window
         if let i = CommandLine.arguments.firstIndex(of: "--enginetest") {
+            guard LicenseStore.current().0 == .valid else { print("FAIL not activated"); exit(3) }
             let photo = i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : nil
             MainActor.assumeIsolated { EngineTest.run(photo: photo) }
         }
@@ -21,7 +28,9 @@ struct SBHApp: App {
 
     var body: some Scene {
         WindowGroup("Frameline") {
-            RootView()
+            Group {
+                if state.licenseState == .valid { RootView() } else { ActivationView() }
+            }
                 .environmentObject(state)
                 .preferredColorScheme(state.appearance.scheme)
                 .frame(minWidth: 860, minHeight: 560)

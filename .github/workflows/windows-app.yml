@@ -5,6 +5,7 @@ on:
     paths:
       - 'windows/**'
       - '.github/workflows/windows-app.yml'
+      - 'tools/**'
   workflow_dispatch:
 
 permissions:
@@ -36,10 +37,23 @@ jobs:
         run: |
           dotnet publish src/Frameline.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish 2>&1 | Tee-Object -Append build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Activated test copy (throw-away key; the shipped app is not changed)
+        run: |
+          python -m pip install -q cryptography
+          Copy-Item publish publish-test -Recurse
+          python ../tools/ci_license.py prepare "$env:RUNNER_TEMP/lic" publish-test/Frameline.Core.dll
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Process -FilePath publish-test/Frameline.exe -ArgumentList '--computer-id', "$env:RUNNER_TEMP/lic/cid.txt" -Wait
+          python ../tools/ci_license.py license "$env:RUNNER_TEMP/lic" (Get-Content "$env:RUNNER_TEMP/lic/cid.txt") "$env:APPDATA/Frameline/license.txt"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # the real app must refuse the test activation
+          Start-Process -FilePath publish/Frameline.exe -ArgumentList '--selftest', "$env:RUNNER_TEMP/real.txt" -Wait
+          if (-not (Select-String -Path "$env:RUNNER_TEMP/real.txt" -Pattern 'not activated' -Quiet)) { "real app accepted a test license"; exit 1 }
+          Remove-Item "$env:RUNNER_TEMP/lic/ci-key.json"
       - name: App self-test
         continue-on-error: true
         run: |
-          $p = Start-Process -FilePath publish/Frameline.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
+          $p = Start-Process -FilePath publish-test/Frameline.exe -ArgumentList '--selftest', "$PWD/selftest.txt" -PassThru -Wait
           "exit $($p.ExitCode)" | Out-File -Append selftest.txt
           Get-Content selftest.txt
       - name: Installer

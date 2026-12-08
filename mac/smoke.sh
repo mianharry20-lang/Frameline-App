@@ -2,7 +2,7 @@
 # Launch test on the build machine: opens the app with a small sample library and takes screenshots.
 set -u
 cd "$(dirname "$0")"
-APP="$PWD/dist/Frameline.app"
+APP="${TEST_APP:-$PWD/dist/Frameline.app}"   # the build machine passes its activated test copy
 LIB="$HOME/SBH-Smoke-Library"
 OUT="$PWD/smoke"; mkdir -p "$OUT" "$LIB/Originals/2026/12-07"
 n=0

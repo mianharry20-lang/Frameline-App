@@ -17,6 +17,9 @@ public static class Program
     public static int Main(string[] args)
     {
         Args = args;
+        // Writes this computer's Computer ID (shown on the activation screen) into a file; used by the build machine.
+        int c = Array.IndexOf(args, "--computer-id");
+        if (c >= 0 && c + 1 < args.Length) { File.WriteAllText(args[c + 1], Frameline.Licensing.License.ComputerId(Frameline.Licensing.License.ThisMachine())); return 0; }
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
@@ -34,8 +37,30 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
         {
-            var state = new AppState();
             int i = Array.IndexOf(Program.Args, "--selftest");
+            var (license, _) = Frameline.Licensing.LicenseStore.Current();
+            if (license != Frameline.Licensing.LicenseState.Valid)
+            {
+                if (i >= 0)
+                {
+                    string f = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "frameline-selftest.txt");
+                    File.WriteAllText(f, "FAIL not activated: " + license + "\nRESULT FAIL\n");
+                    d.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => d.Shutdown(3));
+                    base.OnFrameworkInitializationCompleted();
+                    return;
+                }
+                var aw = new ActivationWindow(license);
+                d.MainWindow = aw;
+                aw.Activated += () =>
+                {
+                    var main = new MainWindow(new AppState());
+                    d.MainWindow = main; main.Show(); aw.Close();
+                };
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+            var state = new AppState();
             if (i >= 0)
             {
                 string outFile = i + 1 < Program.Args.Length ? Program.Args[i + 1] : Path.Combine(Path.GetTempPath(), "frameline-selftest.txt");

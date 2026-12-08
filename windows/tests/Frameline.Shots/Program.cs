@@ -82,6 +82,13 @@ async Task<int> Script()
     await snap("7-ai-culling", 4000);
     state.Module = Module.Library;
     await snap("8-library-after-cull", 3000);
+    var act = new ActivationWindow(Frameline.Licensing.LicenseState.Missing);
+    act.Show();
+    await Task.Delay(800);
+    AvaloniaHeadlessPlatform.ForceRenderTimerTick(); await Task.Delay(50);
+    act.CaptureRenderedFrame()?.Save(Path.Combine(outDir, "0-activation.png"));
+    Console.WriteLine("SHOT 0-activation");
+    act.Close();
     try { Directory.Delete(Path.GetDirectoryName(lib)!, true); } catch { }
     return result;
 }

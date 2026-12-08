@@ -5,6 +5,7 @@ on:
     paths:
       - 'mac/**'
       - '.github/workflows/mac-app.yml'
+      - 'tools/**'
   workflow_dispatch:
 
 permissions:
@@ -33,11 +34,25 @@ jobs:
         run: |
           set -o pipefail
           ./build.sh 2>&1 | tee build.log
+      - name: Activated test copy (throw-away key; the shipped app is not changed)
+        if: success()
+        working-directory: mac
+        run: |
+          python3 -m venv /tmp/lic && /tmp/lic/bin/pip install -q cryptography
+          rm -rf dist-test && mkdir dist-test && cp -R dist/Frameline.app dist-test/
+          /tmp/lic/bin/python ../tools/ci_license.py prepare /tmp/lic-state dist-test/Frameline.app/Contents/MacOS/Frameline
+          codesign --force --deep --sign - dist-test/Frameline.app
+          dist-test/Frameline.app/Contents/MacOS/Frameline --computer-id /tmp/lic-state/cid.txt
+          /tmp/lic/bin/python ../tools/ci_license.py license /tmp/lic-state "$(cat /tmp/lic-state/cid.txt)" "$HOME/Library/Application Support/Frameline/license.txt"
+          # the real app must refuse the test activation
+          if dist/Frameline.app/Contents/MacOS/Frameline --enginetest > /tmp/lic-state/real.txt 2>&1; then echo "real app accepted a test license"; exit 1; fi
+          grep -q "not activated" /tmp/lic-state/real.txt
+          rm -f /tmp/lic-state/ci-key.json
       - name: Launch test
         if: success()
         continue-on-error: true
         working-directory: mac
-        run: ./smoke.sh 2>&1 | tee smoke.log
+        run: TEST_APP="$PWD/dist-test/Frameline.app" ./smoke.sh 2>&1 | tee smoke.log
       - name: Publish build (release "mac-latest")
         if: always()
         working-directory: mac
