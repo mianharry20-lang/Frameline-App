@@ -66,5 +66,5 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Frameline for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of the native Mac app." --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" build.log status.txt --clobber
           if [ -f "dist/Frameline-mac.zip" ]; then gh release upload "$TAG" "dist/Frameline-mac.zip" --clobber; fi
-          for f in smoke.log smoke/*; do [ -f "$f" ] && gh release upload "$TAG" "$f" --clobber; done
+          for f in smoke.log smoke/*; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true
