@@ -15,6 +15,7 @@ namespace Frameline.App;
 /// Library module: sources on the left, a virtualised grid of photos, metadata and quick develop on the right.
 public sealed class LibraryView : Grid
 {
+    bool showAllPeople;
     readonly AppState S = AppState.Current;
     readonly ListBox grid;
     readonly StackPanel sources = new() { Margin = new Thickness(0, 0, 0, 8) };
@@ -141,12 +142,24 @@ public sealed class LibraryView : Grid
         header("PEOPLE");
         if (Ai.Instance != null)
         {
-            var people = lib.People.Select(pp => (pp, n: FaceGroups.PhotosOf(lib, pp.id).Count())).Where(x => x.n > 0).OrderByDescending(x => x.n).ToList();
+            var allPeople = lib.People.Select(pp => (pp, n: FaceGroups.PhotosOf(lib, pp.id).Count())).Where(x => x.n > 0).OrderByDescending(x => x.n).ToList();
+            // people seen in one photo only are usually guests in the background: listed only when asked
+            var people = showAllPeople ? allPeople : allPeople.Where(x => x.n >= 2 || !x.pp.name.StartsWith("Person ")).ToList();
+            if (allPeople.Count > 0)
+                sources.Children.Add(new TextBlock { Text = "Each face is a person Bildfang found. Right-click to name, merge or fix.", FontSize = 10.5, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 10, 4) });
             foreach (var (pp, n) in people.Take(60))
             {
                 string key = "person:" + pp.id;
                 item(key, pp.name, n);
                 var row = (Control)sources.Children[^1];
+                if (row is DockPanel dp && dp.Children.Count >= 2 && dp.Children[^1] is TextBlock tt)
+                {
+                    tt.Margin = new Thickness(6, 0, 0, 0);
+                    var face = PersonFaces.View(lib, pp.id);
+                    face.Margin = new Thickness(14, 0, 0, 0);
+                    DockPanel.SetDock(face, Dock.Left);
+                    dp.Children.Insert(dp.Children.Count - 1, face);
+                }
                 var menu = new ContextMenu();
                 var person = pp;
                 menu.Items.Add(MenuItem("Rename…", async () => { var nn = await Dialogs.Prompt("Name this person", "Name (e.g. Bride, Groom, Ali)", person.name); if (!string.IsNullOrWhiteSpace(nn)) { person.name = nn.Trim(); lib.NotifyChanged(); } }));
@@ -160,6 +173,12 @@ public sealed class LibraryView : Grid
                 menu.Items.Add(MenuItem("Not this person in the selected photos", () => { foreach (var id in S.Targets) lib.Update(id, q => FaceGroups.Remove(q, person.id)); lib.NotifyChanged(); }));
                 menu.Items.Add(MenuItem("Make a Collection of these photos", () => { lib.Collections.Add(new PhotoCollection { name = person.name, photoIDs = FaceGroups.PhotosOf(lib, person.id).Select(x => x.id).ToList() }); lib.NotifyChanged(); }));
                 row.ContextMenu = menu;
+            }
+            if (allPeople.Count > people.Count || showAllPeople)
+            {
+                var more = new TextBlock { Text = showAllPeople ? "Show main people only" : $"Show {allPeople.Count - people.Count} more (seen once)", FontSize = 11, Foreground = Ui.Accent, Margin = new Thickness(16, 2, 8, 2), Cursor = new Cursor(StandardCursorType.Hand) };
+                more.PointerPressed += (_, _) => { showAllPeople = !showAllPeople; Reload(); };
+                sources.Children.Add(more);
             }
             int unscanned = lib.Photos.Count(p => p.faces == null);
             var find = Ui.Button(unscanned > 0 ? $"Find People ({unscanned} new photos)" : "Find People", () => S.FindPeopleInLibrary());

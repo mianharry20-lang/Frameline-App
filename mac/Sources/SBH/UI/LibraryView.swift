@@ -24,6 +24,7 @@ struct LibrarySidebar: View {
     @EnvironmentObject var state: AppState
     @State private var newCollection = ""
     @State private var adding = false
+    @State private var showAllPeople = false
 
     var body: some View {
         let n = state.counts
@@ -39,11 +40,17 @@ struct LibrarySidebar: View {
                 }
                 Panel("People") {
                     if let lib = state.library {
-                        let people = lib.people.map { p in (p, lib.photos.filter { $0.faces?.contains { $0.person == p.id } == true }.count) }
+                        let all = lib.people.map { p in (p, lib.photos.filter { $0.faces?.contains { $0.person == p.id } == true }.count) }
                             .filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+                        // people seen in one photo only are usually guests in the background: listed only when asked
+                        let people = showAllPeople ? all : all.filter { $0.1 >= 2 || !$0.0.name.hasPrefix("Person ") }
+                        if !all.isEmpty {
+                            Text("Each face is a person Bildfang found. Right-click to name, merge or fix.")
+                                .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
                         ForEach(people.prefix(60), id: \.0.id) { item in
                             let person = item.0
-                            source(person.name, "person.crop.circle", "person:" + person.id, item.1)
+                            source(person.name, "person.crop.circle", "person:" + person.id, item.1, face: person.id)
                                 .contextMenu {
                                     Button("Rename…") { renamePerson(person) }
                                     Menu("Same person as…") {
@@ -64,6 +71,10 @@ struct LibrarySidebar: View {
                                         lib.scheduleSave()
                                     }
                                 }
+                        }
+                        if all.count > people.count || showAllPeople {
+                            Button(showAllPeople ? "Show main people only" : "Show \(all.count - people.count) more (seen once)") { showAllPeople.toggle() }
+                                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent)
                         }
                         let unscanned = lib.photos.filter { $0.faces == nil }.count
                         SmallButton(unscanned > 0 ? "Find People (\(unscanned) new photos)" : "Find People") { state.findPeopleInLibrary() }
@@ -170,10 +181,11 @@ struct LibrarySidebar: View {
         lib.scheduleSave()
     }
 
-    func source(_ title: String, _ icon: String, _ key: String, _ count: Int) -> some View {
+    func source(_ title: String, _ icon: String, _ key: String, _ count: Int, face: String? = nil) -> some View {
         let on = state.filter.source == key
         return HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 11)).frame(width: 16)
+            if let face { PersonFace(personID: face) }
+            else { Image(systemName: icon).font(.system(size: 11)).frame(width: 16) }
             Text(title).font(.system(size: 12)).lineLimit(1)
             Spacer()
             Text("\(count)").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.dim)
@@ -653,5 +665,47 @@ struct Filmstrip: View {
         }
         .glassPanel()
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+}
+
+/// A small round picture of a person's clearest face, so "Person 3" can be recognised at a glance.
+struct PersonFace: View {
+    let personID: String
+    @EnvironmentObject var state: AppState
+    @State private var image: NSImage?
+    static let cache = NSCache<NSString, NSImage>()
+
+    var body: some View {
+        ZStack {
+            if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }
+            else { Image(systemName: "person.crop.circle").font(.system(size: 14)).foregroundStyle(Theme.dim) }
+        }
+        .frame(width: 22, height: 22)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+        .task(id: personID) { await load() }
+    }
+
+    private func load() async {
+        if let c = PersonFace.cache.object(forKey: personID as NSString) { image = c; return }
+        guard let lib = state.library else { return }
+        var best: (url: URL, raw: Bool, face: FaceRef)?
+        for p in lib.photos {
+            for f in p.faces ?? [] where f.person == personID && f.w > (best?.face.w ?? 0) { best = (lib.url(for: p), p.isRaw, f) }
+        }
+        guard let pick = best else { return }
+        let made: NSImage? = await Task.detached(priority: .utility) {
+            let e = Engine.shared
+            guard let src = e.source(url: pick.url, isRaw: pick.raw, maxPixels: 1024, settings: DevelopSettings()) else { return nil }
+            let x = src.extent, f = pick.face, pad = 0.3
+            // face boxes are 0…1 with a top-left origin; Core Image counts from the bottom
+            var r = CGRect(x: x.minX + (f.x - f.w * pad) * x.width, y: x.minY + (1 - f.y - f.h * (1 + pad)) * x.height,
+                           width: f.w * (1 + 2 * pad) * x.width, height: f.h * (1 + 2 * pad) * x.height).intersection(x)
+            let side = min(r.width, r.height)
+            r = CGRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side).integral.intersection(x)
+            guard side > 4, let cg = e.background.createCGImage(src, from: r, format: .RGBA8, colorSpace: e.srgb) else { return nil }
+            return NSImage(cgImage: cg, size: NSSize(width: 44, height: 44))
+        }.value
+        if let made { PersonFace.cache.setObject(made, forKey: personID as NSString); image = made }
     }
 }

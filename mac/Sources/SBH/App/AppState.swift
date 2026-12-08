@@ -115,6 +115,7 @@ final class AppState: ObservableObject {
     private(set) var proxy: CIImage?            // ≈2560 px working image
     private var full: CIImage?                  // full resolution (loaded for zoom)
     private var renderQueued = false
+    private var fullBakeGen = 0                 // newest full-resolution render (older ones are dropped)
     private var histoTask: Task<Void, Never>?
     private var libSink: AnyCancellable?
     private var keyMonitor: Any?
@@ -443,7 +444,32 @@ final class AppState: ObservableObject {
         o.hdr = AppState.screenHasHDR
         let s = previewSettings ?? settings
         let out = engine.output(src, s, o)
-        displayImage = out
+        fullBakeGen += 1
+        if let f = full, src === f, previewSettings == nil, o.showMask == nil, !o.cropMode, let px = proxy {
+            // Zoomed to full resolution: never put the whole full-size RAW + edits into the screen's drawing
+            // (a slow frame there can stall the Mac's own screen). Show the quick preview at once and render the
+            // full-size picture in the background, at low GPU priority, then swap it in.
+            var po = o; po.fullScale = fullScaleOfProxy
+            displayImage = engine.output(px, s, po)
+            let gen = fullBakeGen, hdr = o.hdr
+            loading = true
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let e = Engine.shared
+                let ext = out.extent.integral
+                var baked: CIImage?
+                if ext.width > 0, ext.height > 0,
+                   let cg = e.background.createCGImage(out, from: ext, format: hdr ? .RGBAh : .RGBA8, colorSpace: hdr ? e.linearSRGB : e.p3) {
+                    baked = CIImage(cgImage: cg).transformed(by: CGAffineTransform(translationX: ext.minX, y: ext.minY))
+                }
+                await MainActor.run { [weak self] in
+                    guard let self, self.fullBakeGen == gen else { return }
+                    self.loading = false
+                    if let baked { self.displayImage = baked }
+                }
+            }
+        } else {
+            displayImage = out
+        }
         if before || split {
             var b = o; b.before = true; b.showMask = nil
             beforeImage = engine.output(src, s, b)

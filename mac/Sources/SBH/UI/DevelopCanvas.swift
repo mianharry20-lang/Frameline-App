@@ -54,8 +54,22 @@ struct MetalImageView: NSViewRepresentable {
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { view.setNeedsDisplay(view.bounds) }
 
+        /// At most one frame on the GPU at a time: if a frame is slow, newer requests wait for it and are merged
+        /// into one, instead of piling up behind it (a pile of slow frames can stall the Mac's screen).
+        private var inFlight = false
+        private var pending = false
+
         func draw(in view: MTKView) {
+            if inFlight { pending = true; return }
             guard let drawable = view.currentDrawable, let queue, let cb = queue.makeCommandBuffer() else { return }
+            inFlight = true
+            cb.addCompletedHandler { [weak self, weak view] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.inFlight = false
+                    if self.pending, let view { self.pending = false; view.setNeedsDisplay(view.bounds) }
+                }
+            }
             let ds = view.drawableSize
             let scale = view.bounds.width > 0 ? ds.width / view.bounds.width : 1
             let full = CGRect(origin: .zero, size: ds)

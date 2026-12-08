@@ -65,7 +65,7 @@ final class FaceID: @unchecked Sendable {
         var out: [FaceRef] = []
         for f in req.results ?? [] {
             let box = VNImageRectForNormalizedRect(f.boundingBox, w, h)          // bottom-left origin
-            guard box.width >= 36, let lm = f.landmarks, let le = lm.leftEye, let re = lm.rightEye, let nose = lm.nose, let lips = lm.outerLips else { continue }
+            guard box.width >= 48, let lm = f.landmarks, let le = lm.leftEye, let re = lm.rightEye, let nose = lm.nose, let lips = lm.outerLips else { continue }
             let size = CGSize(width: w, height: h)
             func centre(_ r: VNFaceLandmarkRegion2D) -> (Double, Double) {
                 let p = r.pointsInImage(imageSize: size)

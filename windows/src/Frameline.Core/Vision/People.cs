@@ -34,7 +34,7 @@ public sealed class VisionAi
     {
         var rgb = Rgb8.From(img.Long > 1024 ? img.Fit(1024) : img);
         var list = new List<FaceRef>();
-        foreach (var f in M.Faces(rgb).Where(f => f.W >= 36))
+        foreach (var f in M.Faces(rgb).Where(f => f.W >= 48))
         {
             float[] id;
             try { id = M.Identity(rgb, f); } catch { continue; }
