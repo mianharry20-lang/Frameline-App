@@ -449,10 +449,27 @@ $("cUSD").addEventListener("click", orderUi); $("cPKR").addEventListener("click"
   const ua = navigator.userAgent || "", isMac = /Mac/.test(navigator.platform || ua) && !/iPhone|iPad/.test(ua);
   if (isMac) $("dlMac").parentNode.insertBefore($("dlMac"), $("dlWin")); else $("dlMac").classList.remove("go");
   if (isMac) $("dlWin").classList.remove("go");
-  for (const [id, os] of [["dlWin", "windows"], ["dlMac", "mac"]]) $(id).addEventListener("click", () => {
+  // on a phone or tablet: Frameline runs on computers, so send this page to the computer instead of downloading
+  const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+  if (phone) {
+    $("dlWin").innerHTML = "📲 Send the download to my computer"; $("dlWin").classList.add("go");
+    $("dlMac").hidden = true;
+    $("dlMsg").className = "msg"; $("dlMsg").textContent = "Frameline runs on Windows and Mac computers. Send yourself this page, then open it on your computer to download.";
+  }
+  for (const [id, os] of [["dlWin", "windows"], ["dlMac", "mac"]]) $(id).addEventListener("click", async () => {
+    const msg = $("dlMsg");
+    if (phone) {
+      const url = location.origin + location.pathname + "#trial";
+      try { if (navigator.share) { await navigator.share({ title: "Frameline free trial", text: "Download Frameline (7-day free trial) on my computer:", url }); return; } } catch (e) { return; }
+      try { await navigator.clipboard.writeText(url); msg.className = "msg ok"; msg.textContent = "Link copied. Send it to yourself and open it on your computer."; } catch (e) { msg.textContent = url; }
+      return;
+    }
     const link = (C.downloads || {})[os];
-    if (link) { location.href = link; $("dlMsg").className = "msg ok"; $("dlMsg").textContent = "Your download is starting. Open Frameline when it is done: the 7 days start then."; return; }
-    send("free trial download", { Computer: os === "mac" ? "Mac" : "Windows", Request: "Please send me the free 7-day trial download link." }, $("dlMsg"));
+    if (link) { location.href = link; msg.className = "msg ok"; msg.textContent = "Your download is starting. Open Frameline when it is done: the 7 days start then."; return; }
+    msg.className = "msg"; msg.innerHTML = "The download link is not on this page yet. ";
+    const b = document.createElement("a"); b.href = "#"; b.textContent = "Ask Haris for it on WhatsApp";
+    b.onclick = e => { e.preventDefault(); send("free trial download", { Computer: os === "mac" ? "Mac" : "Windows", Request: "Please send me the free 7-day trial download link." }, msg); };
+    msg.appendChild(b);
   });
 }
 
