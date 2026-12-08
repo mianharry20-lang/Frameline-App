@@ -80,12 +80,12 @@ public static class MaskKind
 public static class PersonPart
 {
     public const string Entire = "entire", FaceSkin = "faceSkin", BodySkin = "bodySkin", Eyebrows = "eyebrows", Eyes = "eyes",
-        Lips = "lips", Hair = "hair", Clothes = "clothes";
-    public static readonly string[] All = { Entire, FaceSkin, BodySkin, Eyebrows, Eyes, Lips, Hair, Clothes };
+        Lips = "lips", Hair = "hair", Clothes = "clothes", Teeth = "teeth";
+    public static readonly string[] All = { Entire, FaceSkin, BodySkin, Eyebrows, Eyes, Lips, Teeth, Hair, Clothes };
     public static string Title(string p) => p switch
     {
         Entire => "Entire Person", FaceSkin => "Face Skin", BodySkin => "Body Skin", Eyebrows => "Eyebrows", Eyes => "Eyes",
-        Lips => "Lips", Hair => "Hair", Clothes => "Clothes", _ => p,
+        Lips => "Lips", Teeth => "Teeth", Hair => "Hair", Clothes => "Clothes", _ => p,
     };
 }
 
@@ -123,9 +123,10 @@ public sealed class LocalAdjust
     public double clarity { get; set; }
     public double dehaze { get; set; }
     public double sharpness { get; set; }
+    public double smooth { get; set; }       // skin smoothing 0…100
     [JsonIgnore]
     public bool IsZero => exposure == 0 && contrast == 0 && highlights == 0 && shadows == 0 && whites == 0 && blacks == 0
-        && temp == 0 && tint == 0 && saturation == 0 && clarity == 0 && dehaze == 0 && sharpness == 0;
+        && temp == 0 && tint == 0 && saturation == 0 && clarity == 0 && dehaze == 0 && sharpness == 0 && smooth == 0;
 }
 
 public sealed class Mask

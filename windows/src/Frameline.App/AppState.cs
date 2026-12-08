@@ -674,6 +674,68 @@ public sealed class AppState
         });
     }
 
+    // MARK: portrait retouch
+    public const string RetouchPrefix = "Retouch · ";
+
+    /// One-click retouch: smooth skin, brighter eyes, whiter teeth, as AI masks the user can still fine-tune.
+    /// Works on the photo in Develop or on many photos at once (each gets its own masks).
+    public void PortraitRetouch(List<string> ids, double skin, double eyes, double teeth, Action<int, int>? done = null)
+    {
+        var lib = Library; if (lib == null || ids.Count == 0) return;
+        if (Ai.Instance == null) { Flash("Retouch needs the AI models, which are not installed"); return; }
+        var activeProxy = module == Module.Develop ? Proxy : null; var activeID = ActiveID;
+        SetBusy($"Retouching 0 of {ids.Count}…");
+        Task.Run(() =>
+        {
+            int ok = 0, noFace = 0, n = 0;
+            foreach (var id in ids)
+            {
+                var masks = new List<Mask>();
+                try
+                {
+                    var p = lib.Photo(id);
+                    var src = id == activeID && activeProxy != null ? activeProxy : p == null ? null : Codec.Decode(lib.PathFor(p), ProxyLong);
+                    if (src != null) masks = RetouchMasks(lib, src, skin, eyes, teeth);
+                }
+                catch { }
+                if (masks.Count > 0) ok++; else noFace++;
+                int d = ++n; var ms = masks; var pid = id;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    SetBusy(d < ids.Count ? $"Retouching {d} of {ids.Count}…" : null);
+                    if (ms.Count > 0) Apply(new[] { pid }, "Portrait Retouch", st => { st.masks.RemoveAll(m => m.name.StartsWith(RetouchPrefix, StringComparison.Ordinal)); st.masks.AddRange(ms); return st; });
+                    if (d == ids.Count)
+                    {
+                        SetBusy(null);
+                        Flash($"Retouched {ok} photo{(ok == 1 ? "" : "s")}" + (noFace > 0 ? $" · {noFace} without a face" : ""));
+                        done?.Invoke(ok, noFace);
+                    }
+                });
+            }
+        });
+    }
+
+    static List<Mask> RetouchMasks(Library lib, ImageF src, double skin, double eyes, double teeth)
+    {
+        var list = new List<Mask>();
+        Mask? Make(string title, string[] parts, Action<LocalAdjust> adj)
+        {
+            var plane = Ai.Instance!.MakeMask(MaskKind.People, src, null, parts.ToList());
+            if (plane == null) return null;
+            string file = Guid.NewGuid().ToString().ToUpperInvariant() + ".png";
+            Directory.CreateDirectory(lib.MasksDir);
+            Codec.SaveMask(plane, Path.Combine(lib.MasksDir, file));
+            var m = new Mask { kind = MaskKind.People, aiFile = file, feather = 6, name = RetouchPrefix + title, parts = parts.ToList() };
+            adj(m.adj);
+            return m;
+        }
+        if (skin > 0 && Make("Skin", new[] { PersonPart.FaceSkin, PersonPart.BodySkin }, a => { a.smooth = skin; a.clarity = -skin * 0.1; }) is { } s) list.Add(s);
+        if (list.Count == 0 && skin > 0) return list;   // no face found: nothing else will be either
+        if (eyes > 0 && Make("Eyes", new[] { PersonPart.Eyes }, a => { a.exposure = eyes / 100 * 0.5; a.clarity = eyes * 0.25; a.saturation = eyes * 0.1; }) is { } e) list.Add(e);
+        if (teeth > 0 && Make("Teeth", new[] { PersonPart.Teeth }, a => { a.exposure = teeth / 100 * 0.35; a.saturation = -teeth * 0.7; a.temp = -teeth * 0.15; }) is { } t) list.Add(t);
+        return list;
+    }
+
     // MARK: crop helpers
     public static readonly (string key, string title)[] Aspects =
     {

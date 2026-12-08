@@ -297,6 +297,7 @@ public sealed partial class Engine
         if (a.dehaze != 0) Dehaze(img, a.dehaze);
         if (a.exposure != 0) Exposure(img, a.exposure);
         if (a.highlights < 0 || a.shadows != 0) ShadowsHighlights(img, a.shadows / 100, Math.Min(0, a.highlights) / 100, 0.03);
+        if (a.smooth > 0) Filters.SmoothSkin(img, L, a.smooth);
         if (a.clarity != 0) Filters.Unsharp(img, L * 0.012, a.clarity / 100 * 0.7);
         if (a.contrast != 0 || a.whites != 0 || a.blacks != 0 || a.saturation != 0 || a.highlights > 0)
         {

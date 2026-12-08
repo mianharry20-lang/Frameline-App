@@ -257,6 +257,7 @@ public sealed class VisionAi
     static readonly int[] BrowR = { 46, 53, 52, 65, 55, 107, 66, 105, 63, 70 };
     static readonly int[] BrowL = { 276, 283, 282, 295, 285, 336, 296, 334, 293, 300 };
     static readonly int[] Lips = { 61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185 };
+    static readonly int[] InnerLips = { 78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191 };
     static readonly int[] Oval = { 10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109 };
 
     /// White shapes on black, w×h, 0…1.
@@ -297,7 +298,7 @@ public sealed class VisionAi
         var m = p.Mask;
         if (parts.Contains(PersonPart.Entire)) return m;
 
-        float[] face = new float[n], eyes = new float[n], brows = new float[n], lips = new float[n];
+        float[] face = new float[n], eyes = new float[n], brows = new float[n], lips = new float[n], mouth = new float[n];
         double hairBottom = double.NegativeInfinity, hairX0 = 0, hairX1 = -1;
         if (p.Face?.Mesh is { } mesh)
         {
@@ -320,6 +321,7 @@ public sealed class VisionAi
                 pt.StrokeWidth = line * 0.6f; pt.StrokeJoin = SKStrokeJoin.Round; pt.Style = SKPaintStyle.StrokeAndFill;
                 using var path = Poly(mesh, Lips); c.DrawPath(path, pt);
             });
+            if (parts.Contains(PersonPart.Teeth)) mouth = Raster(w, h, (c, pt) => { using var path = Poly(mesh, InnerLips); c.DrawPath(path, pt); });
             hairBottom = fy1 - fh * 0.3;   // hair: above the lower part of the face
             hairX0 = fx0 - fw * 0.55; hairX1 = fx1 + fw * 0.55;
         }
@@ -349,6 +351,13 @@ public sealed class VisionAi
             if (parts.Contains(PersonPart.Eyes)) on = Math.Max(on, eyes[i]);
             if (parts.Contains(PersonPart.Eyebrows)) on = Math.Max(on, brows[i]);
             if (parts.Contains(PersonPart.Lips)) on = Math.Max(on, lips[i]);
+            if (mouth[i] > 0)
+            {
+                // teeth: light, not red (lips and tongue are left out)
+                var (ty, tcb, tcr) = Ycc(a.Img.P, i);
+                float t = (float)(Math.Clamp((ty - 70) / 40, 0, 1) * Math.Clamp((158 - tcr) / 14, 0, 1));
+                on = Math.Max(on, mouth[i] * t);
+            }
             if (v > 0.03f)
             {
                 double x = i % w, y = i / w;

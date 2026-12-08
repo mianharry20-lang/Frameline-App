@@ -187,6 +187,7 @@ public sealed class DevelopView : Grid
             addBtn("Subject", () => S.CreateAIMask(MaskKind.Subject), "AI: the main subject");
             addBtn("Sky", () => S.CreateAIMask(MaskKind.Sky), "AI: the sky");
             addBtn("People", () => _ = PeoplePicker(), "AI: each person, or parts like skin, eyes, hair, clothes");
+            addBtn("Retouch…", () => _ = RetouchDialog.Show(), "AI: smooth skin, brighter eyes, whiter teeth (also for many photos)");
         }
         addBtn("Brush", () => S.AddShapeMask(MaskKind.Brush), "Paint the area");
         addBtn("Linear", () => S.AddShapeMask(MaskKind.Linear), "Linear gradient");
@@ -278,6 +279,7 @@ public sealed class DevelopView : Grid
         sl("Clarity", () => a.clarity, v => a.clarity = v);
         sl("Dehaze", () => a.dehaze, v => a.dehaze = v);
         sl("Sharpness", () => a.sharpness, v => a.sharpness = v);
+        sl("Smooth skin", () => a.smooth, v => a.smooth = Math.Max(0, v));
         sec.Add(Ui.Row(
             Ui.Button("Duplicate", () => { var d = SettingsJson.Decode<Mask>(SettingsJson.Encode(m2))!; d.id = Guid.NewGuid().ToString().ToUpperInvariant(); d.name = m2.name + " copy"; St.masks.Add(d); S.SelectedMask = d.id; S.Commit("Duplicate Mask"); }),
             Ui.Button("Reset sliders", () => { m2.adj = new LocalAdjust(); S.Commit("Reset Mask"); }),

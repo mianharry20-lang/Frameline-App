@@ -133,6 +133,28 @@ public static class Filters
         });
     }
 
+    /// Skin smoothing: takes out blotches and small blemishes (mid-size detail) but keeps fine texture and
+    /// strong edges. Same formula as the Mac app.
+    public static void SmoothSkin(ImageF img, double longEdge, double amount)
+    {
+        if (amount <= 0) return;
+        var fine = Gaussian(img.P, img.W, img.H, 3, Math.Max(0.6, longEdge * 0.0012));
+        var broad = Gaussian(img.P, img.W, img.H, 3, Math.Max(2, longEdge * 0.007));
+        var P = img.P; float k = (float)Math.Min(1, amount / 100);
+        ImageF.Rows(img.H, y =>
+        {
+            int i = y * img.W * 3;
+            for (int x = 0; x < img.W; x++, i += 3)
+            {
+                float d = ImageF.Luma(broad[i] - fine[i], broad[i + 1] - fine[i + 1], broad[i + 2] - fine[i + 2]);
+                float lum = Math.Max(0.02f, ImageF.Luma(fine[i], fine[i + 1], fine[i + 2]));
+                float e = d / lum / 0.25f;
+                float w = k / (1 + e * e);          // strong edges (eyes, nostrils, outline) are kept
+                P[i] += (broad[i] - fine[i]) * w; P[i + 1] += (broad[i + 1] - fine[i + 1]) * w; P[i + 2] += (broad[i + 2] - fine[i + 2]) * w;
+            }
+        });
+    }
+
     /// Edge strength 0…1 (Sobel on luminance), softened — used to keep sharpening off flat areas.
     public static Plane Edges(ImageF img, double gain)
     {
