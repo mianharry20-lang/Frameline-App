@@ -86,7 +86,7 @@ public sealed class DevelopView : Grid
     {
         beforeBtn = new ToggleButton { Content = "Before (\\)", FontSize = 12, Margin = new Thickness(0, 0, 6, 0) };
         beforeBtn.IsCheckedChanged += (_, _) => { if (beforeBtn.Tag != null) return; S.Before = beforeBtn.IsChecked == true; S.ScheduleRender(); S.Raise(); };
-        splitBtn = new ToggleButton { Content = "Split (Y)", FontSize = 12, Margin = new Thickness(0, 0, 6, 0) };
+        splitBtn = new ToggleButton { Content = L.T("Split (Y)"), FontSize = 12, Margin = new Thickness(0, 0, 6, 0) };
         splitBtn.IsCheckedChanged += (_, _) => { if (splitBtn.Tag != null) return; S.Split = splitBtn.IsChecked == true; S.ScheduleRender(); S.Raise(); };
         ToolTip.SetTip(splitBtn, "Before / after slider: drag the line on the photo");
         toolbar.Children.Add(beforeBtn); toolbar.Children.Add(splitBtn);
@@ -146,10 +146,10 @@ public sealed class DevelopView : Grid
         sec.Add(Ui.Row(Ui.Label("Aspect", 11.5, Ui.Dim), asp, Ui.Button("⟲", () => S.SwapCropOrientation(), "Swap portrait / landscape (X)")));
         var ang = new FSlider("Angle", () => St.angle, v => St.angle = v, -45, 45, 0, 0.1, 1) { Committed = _ => S.ScheduleRender() };
         sec.Add(ang);
-        var flip = new CheckBox { Content = "Flip horizontal", IsChecked = St.flipH, FontSize = 12 };
+        var flip = new CheckBox { Content = L.T("Flip horizontal"), IsChecked = St.flipH, FontSize = 12 };
         flip.IsCheckedChanged += (_, _) => { St.flipH = flip.IsChecked == true; S.ScheduleRender(); };
         sec.Add(flip);
-        sec.Add(new TextBlock { Text = "Drag the corners to crop, inside to move, outside to rotate.", FontSize = 11, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4) });
+        sec.Add(new TextBlock { Text = L.T("Drag the corners to crop, inside to move, outside to rotate."), FontSize = 11, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4) });
         sec.Add(Ui.Row(Ui.Button("Reset", () => { St.crop = new CropRect(); St.angle = 0; St.flipH = false; S.ScheduleRender(); S.Raise(); }),
             Ui.Button("Cancel", () => S.CancelCrop()), Ui.Button("Done", () => S.Tool = Tool.None, "Enter", prominent: true)));
         return sec;
@@ -167,7 +167,7 @@ public sealed class DevelopView : Grid
             sec.Add(Sub("SELECTED SPOT"));
             sec.Add(new FSlider("Spot size", () => sp.r * 1000, v => sp.r = v / 1000, 4, 150, 20) { Committed = _ => S.Commit("Spot Size") });
             sec.Add(new FSlider("Feather", () => sp.feather, v => sp.feather = v, 0, 100, 50) { Committed = _ => S.Commit("Spot Feather") });
-            var heal = new CheckBox { Content = "Heal (match colour and light)", IsChecked = sp.heal, FontSize = 12 };
+            var heal = new CheckBox { Content = L.T("Heal (match colour and light)"), IsChecked = sp.heal, FontSize = 12 };
             heal.IsCheckedChanged += (_, _) => { sp.heal = heal.IsChecked == true; S.Commit("Spot Heal"); };
             sec.Add(heal);
             sec.Add(Ui.Button("Delete Spot", () => { St.spots.Remove(sp); S.SelectedSpot = null; S.Commit("Delete Spot"); }));
@@ -195,7 +195,7 @@ public sealed class DevelopView : Grid
         addBtn("Luminance", () => S.AddShapeMask(MaskKind.Luminance), "Bright or dark parts");
         addBtn("Colour", () => S.AddShapeMask(MaskKind.Color), "One colour");
         sec.Add(add);
-        var overlay = new CheckBox { Content = "Show overlay (O)", IsChecked = S.ShowMaskOverlay, FontSize = 11.5 };
+        var overlay = new CheckBox { Content = L.T("Show overlay (O)"), IsChecked = S.ShowMaskOverlay, FontSize = 11.5 };
         overlay.IsCheckedChanged += (_, _) => { S.ShowMaskOverlay = overlay.IsChecked == true; S.ScheduleRender(); };
         sec.Add(overlay);
         foreach (var m in St.masks)
@@ -220,7 +220,7 @@ public sealed class DevelopView : Grid
         var name = new TextBox { Text = m2.name, FontSize = 11.5 };
         name.LostFocus += (_, _) => { if (!string.IsNullOrWhiteSpace(name.Text) && name.Text != m2.name) { m2.name = name.Text.Trim(); S.Commit("Rename Mask"); } };
         sec.Add(name);
-        var inv = new CheckBox { Content = "Invert", IsChecked = m2.invert, FontSize = 11.5 };
+        var inv = new CheckBox { Content = L.T("Invert"), IsChecked = m2.invert, FontSize = 11.5 };
         inv.IsCheckedChanged += (_, _) => { m2.invert = inv.IsChecked == true; S.Commit("Invert Mask"); };
         sec.Add(inv);
         switch (m2.kind)
@@ -308,7 +308,7 @@ public sealed class DevelopView : Grid
         foreach (var p in PersonPart.All) { var cb = new CheckBox { Content = PersonPart.Title(p), IsChecked = p == PersonPart.Entire, Width = 140 }; parts.Add((cb, p)); pp.Children.Add(cb); }
         panel.Children.Add(pp);
         bool ok = false;
-        var w = new Window { Title = "People Mask", Width = 480, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(16), Child = panel } };
+        var w = new Window { Title = L.T("People Mask"), Width = 480, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(16), Child = panel } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         row.Children.Add(Ui.Button("Cancel", () => w.Close())); row.Children.Add(Ui.Button("Create Mask", () => { ok = true; w.Close(); }, prominent: true));
         panel.Children.Add(row);
@@ -371,7 +371,7 @@ public sealed class DevelopView : Grid
         }, 160);
         curve.Add(Ui.Row(ch, cp));
         curve.Add(editor);
-        curve.Add(new TextBlock { Text = "Click to add a point, drag to move, double-click to remove.", FontSize = 10.5, Foreground = Ui.Dim, Margin = new Thickness(0, 2, 0, 4) });
+        curve.Add(new TextBlock { Text = L.T("Click to add a point, drag to move, double-click to remove."), FontSize = 10.5, Foreground = Ui.Dim, Margin = new Thickness(0, 2, 0, 4) });
         curve.Add(Sub("REGIONS"));
         Sl(curve, "Highlights", () => St.pcHighlights, v => St.pcHighlights = v);
         Sl(curve, "Lights", () => St.pcLights, v => St.pcLights = v);
@@ -489,7 +489,7 @@ public sealed class DevelopView : Grid
             FillLenses(lp?.Make ?? "");
             focal.IsVisible = lp != null && lp.MaxFocal > lp.MinFocal;
         });
-        var camCorr = new CheckBox { Content = "Camera's built-in correction (RAW)", FontSize = 11.5, IsChecked = true };
+        var camCorr = new CheckBox { Content = L.T("Camera's built-in correction (RAW)"), FontSize = 11.5, IsChecked = true };
         camCorr.IsCheckedChanged += (_, _) => { if (camCorr.Tag != null) return; St.lensProfile = camCorr.IsChecked == true; S.Commit("Lens Profile"); };
         refreshers.Add(() => { camCorr.Tag = "x"; camCorr.IsChecked = St.lensProfile; camCorr.Tag = null; });
         lens.Add(camCorr);
@@ -558,7 +558,7 @@ public sealed class DevelopView : Grid
     {
         presetsBody.Children.Clear();
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 4) };
-        var adapt = new CheckBox { Content = "Fit presets to each photo", IsChecked = S.AdaptPresets, FontSize = 11 };
+        var adapt = new CheckBox { Content = L.T("Fit presets to each photo"), IsChecked = S.AdaptPresets, FontSize = 11 };
         ToolTip.SetTip(adapt, "After a preset, Balance Tone fixes this photo's highlights, shadows and faces");
         adapt.IsCheckedChanged += (_, _) => S.AdaptPresets = adapt.IsChecked == true;
         presetsBody.Children.Add(adapt);
@@ -596,9 +596,9 @@ public sealed class DevelopView : Grid
                     {
                         var lib = S.Library!;
                         var menu = new ContextMenu();
-                        var upd = new MenuItem { Header = "Update with Current Settings" };
+                        var upd = new MenuItem { Header = L.T("Update with Current Settings") };
                         upd.Click += async (_, _) => { var g = await Dialogs.Groups("Update Preset", "Update"); if (g == null) return; var u = lib.Presets.FirstOrDefault(p => p.id == it2.UserID); if (u != null) { u.json = SettingsJson.Pick(S.Settings, g.Value.groups).ToJsonString(); lib.SaveNow(); S.Flash("Preset updated"); } };
-                        var del = new MenuItem { Header = "Delete Preset" };
+                        var del = new MenuItem { Header = L.T("Delete Preset") };
                         del.Click += (_, _) => { lib.Presets.RemoveAll(p => p.id == it2.UserID); lib.SaveNow(); BuildPresets(); };
                         var folder = lib.Presets.FirstOrDefault(p => p.id == it2.UserID)?.folder;
                         var delAll = new MenuItem { Header = $"Delete Whole Folder “{folder}”" };
@@ -623,7 +623,7 @@ public sealed class DevelopView : Grid
             var row = new TextBlock { Text = s.name, FontSize = 11.5, Foreground = Ui.Text, Margin = new Thickness(6, 2), Cursor = new Cursor(StandardCursorType.Hand) };
             var s2 = s;
             row.PointerPressed += (_, e) => { if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return; S.Settings = s2.settings.Clone(); S.Commit("Snapshot: " + s2.name); };
-            var menu = new ContextMenu(); var del = new MenuItem { Header = "Delete Snapshot" };
+            var menu = new ContextMenu(); var del = new MenuItem { Header = L.T("Delete Snapshot") };
             del.Click += (_, _) => { S.Library?.Update(p.id, q => q.snapshots.RemoveAll(x => x.id == s2.id)); BuildSnapshots(); };
             menu.Items.Add(del); row.ContextMenu = menu;
             snapshotsBody.Children.Add(row);

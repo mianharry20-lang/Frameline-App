@@ -66,7 +66,7 @@ public sealed class AlbumWindow : Window
         stageBox = new Border { Background = Ui.Bg, Child = stage, ClipToBounds = true };
         stageBox.SizeChanged += (_, _) => Paint();
         var scroll = new ScrollViewer { Content = list, Width = 230, Padding = new Thickness(10), Background = Ui.Panel };
-        var help = new TextBlock { Text = "Click a photo, then click another (on any spread) to swap them.", Foreground = Ui.Dim, FontSize = 11, Margin = new Thickness(12, 0, 12, 4) };
+        var help = new TextBlock { Text = L.T("Click a photo, then click another (on any spread) to swap them."), Foreground = Ui.Dim, FontSize = 11, Margin = new Thickness(12, 0, 12, 4) };
         var root = new DockPanel();
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         DockPanel.SetDock(help, Dock.Top); root.Children.Add(help);
@@ -174,7 +174,7 @@ public sealed class AlbumWindow : Window
         }
         stage.Children.Clear();
         photoBar.Children.Clear();
-        if (d.spreads.Count == 0) { info.Text = "The album is empty"; return; }
+        if (d.spreads.Count == 0) { info.Text = L.T("The album is empty"); return; }
         cur = Math.Clamp(cur, 0, d.spreads.Count - 1);
         double bw = Math.Max(100, stageBox.Bounds.Width - 40), bh = Math.Max(60, stageBox.Bounds.Height - 40);
         double W = Math.Min(bw, bh * d.Aspect);

@@ -47,13 +47,13 @@ public static class ExportDialog
         var p = new StackPanel { Spacing = 6 };
         p.Children.Add(Ui.Label($"Export {ids.Count} Photo{(ids.Count == 1 ? "" : "s")}", 18, Ui.Text, FontWeight.SemiBold));
         var naming = Ui.Combo(new[] { ("0", "Original file name"), ("1", "File name + “-edit”"), ("2", "Custom name + sequence") }, o.Naming.ToString(), v => o.Naming = int.Parse(v), 240);
-        var custom = new TextBox { Watermark = "Custom name", Width = 240, Text = o.Custom };
+        var custom = new TextBox { Watermark = L.T("Custom name"), Width = 240, Text = o.Custom };
         p.Children.Add(Ui.Row(Ui.Label("Name", 12, Ui.Dim), naming, custom));
         var fmt = Ui.Combo(new[] { ("JPEG", "JPEG"), ("PNG", "PNG"), ("TIFF", "TIFF (16-bit)") }, o.Format, v => o.Format = v, 160);
         var q = new FSlider("Quality", () => o.Quality, v => o.Quality = v, 30, 100, 90);
         p.Children.Add(Ui.Row(Ui.Label("Format", 12, Ui.Dim), fmt));
         p.Children.Add(q);
-        var resize = new CheckBox { Content = "Resize to fit (long edge)", IsChecked = o.Resize };
+        var resize = new CheckBox { Content = L.T("Resize to fit (long edge)"), IsChecked = o.Resize };
         resize.IsCheckedChanged += (_, _) => o.Resize = resize.IsChecked == true;
         var sizes = new[] { 1080, 1600, 2048, 2560, 3000, 4096, 6000 };
         var le = Ui.Combo(sizes.Select(s => (s.ToString(), $"{s} px")), o.LongEdge.ToString(), v => o.LongEdge = int.Parse(v), 120);
@@ -63,9 +63,9 @@ public static class ExportDialog
         p.Children.Add(Ui.Row(Ui.Label("Social size", 12, Ui.Dim), social, sfit));
         var sh = Ui.Combo(new[] { ("0", "None"), ("1", "Screen"), ("2", "Print") }, o.Sharpen.ToString(), v => o.Sharpen = int.Parse(v), 120);
         p.Children.Add(Ui.Row(Ui.Label("Output sharpening", 12, Ui.Dim), sh));
-        var wm = new CheckBox { Content = "Add watermark", IsChecked = o.Watermark };
+        var wm = new CheckBox { Content = L.T("Add watermark"), IsChecked = o.Watermark };
         wm.IsCheckedChanged += (_, _) => o.Watermark = wm.IsChecked == true;
-        var wmText = new TextBox { Watermark = "Watermark text, e.g. © Shot by Haris", Width = 300, Text = o.WatermarkText };
+        var wmText = new TextBox { Watermark = L.T("Watermark text, e.g. © Shot by Haris"), Width = 300, Text = o.WatermarkText };
         p.Children.Add(Ui.Row(wm, wmText));
         p.Children.Add(new FSlider("WM size %", () => o.WatermarkSize, v => o.WatermarkSize = v, 1, 10, 3, 0.1, 1));
         p.Children.Add(new FSlider("WM opacity", () => o.WatermarkOpacity, v => o.WatermarkOpacity = v, 10, 100, 60));
@@ -76,12 +76,12 @@ public static class ExportDialog
             var f = await Dialogs.OpenFiles("Choose your logo (PNG with a transparent background)", false, ("Logo", new[] { "png", "jpg", "jpeg" }));
             if (f.Count > 0) { o.LogoPath = f[0]; logoLabel.Text = Path.GetFileName(f[0]); wm.IsChecked = true; }
         });
-        var noLogo = Ui.Button("Remove logo", () => { o.LogoPath = ""; logoLabel.Text = "No logo"; });
+        var noLogo = Ui.Button("Remove logo", () => { o.LogoPath = ""; logoLabel.Text = L.T("No logo"); });
         p.Children.Add(Ui.Row(Ui.Label("Position", 12, Ui.Dim), pos, pickLogo, logoLabel, noLogo));
         p.Children.Add(new FSlider("Logo size %", () => o.LogoSize, v => o.LogoSize = v, 4, 40, 12));
         p.Children.Add(new TextBlock { Text = "Privacy: exported files never contain camera details or GPS location.", FontSize = 11, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap });
         bool ok = false;
-        var w = new Window { Title = "Export", Width = 560, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
+        var w = new Window { Title = L.T("Export"), Width = 560, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         row.Children.Add(Ui.Button("Cancel", () => w.Close())); row.Children.Add(Ui.Button("Export…", () => { ok = true; w.Close(); }, prominent: true));
         p.Children.Add(row);

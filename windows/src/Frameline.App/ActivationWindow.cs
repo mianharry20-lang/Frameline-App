@@ -13,7 +13,7 @@ public sealed class ActivationWindow : Window
 {
     public event Action? Activated;
     readonly TextBox product = new() { Watermark = "BILD-XXXXX-XXXXX-XXXXX-XXXXX", FontSize = 13 };
-    readonly TextBox license = new() { Watermark = "License key", FontSize = 12.5, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 78, FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace") };
+    readonly TextBox license = new() { Watermark = L.T("License key"), FontSize = 12.5, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Height = 78, FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace") };
     readonly TextBlock message = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, Margin = new Thickness(0, 10, 0, 0) };
     readonly string cid = License.ComputerId(License.ThisMachine());
     bool splitting;
@@ -22,7 +22,7 @@ public sealed class ActivationWindow : Window
     /// so closing it goes back to Bildfang instead of quitting.
     public ActivationWindow(LicenseState state, TrialStatus? trial = null, bool duringTrial = false)
     {
-        Title = "Activate Bildfang"; Width = 580; SizeToContent = SizeToContent.Height; CanResize = false;
+        Title = L.T("Activate Bildfang"); Width = 580; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ui.Backdrop();
         try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))); } catch { }
@@ -58,7 +58,7 @@ public sealed class ActivationWindow : Window
         copy.Click += async (_, _) =>
         {
             if (Clipboard is { } c) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(c, cid);
-            copy.Content = "Copied ✓";
+            copy.Content = L.T("Copied ✓");
         };
         DockPanel.SetDock(copy, Dock.Right); idRow.Children.Add(copy);
         idRow.Children.Add(new Border
@@ -77,7 +77,7 @@ public sealed class ActivationWindow : Window
         {
             if (buy.Length > 0) { _ = Launcher.LaunchUriAsync(new Uri(buy)); return; }
             if (Clipboard is { } c) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(c, cid);
-            buyBtn.Content = "Computer ID copied ✓";
+            buyBtn.Content = L.T("Computer ID copied ✓");
         };
         buyBtn.Padding = new Thickness(22, 7); buyBtn.FontSize = 13; buyBtn.Margin = new Thickness(0, 10, 0, 0);
         if (TrialStore.QrCode(buy) is { } qr)
@@ -105,7 +105,7 @@ public sealed class ActivationWindow : Window
         manual.Children.Add(Caption("LICENSE KEY")); manual.Children.Add(license);
         var go = Ui.Button("Activate", Activate, prominent: true); go.Margin = new Thickness(0, 12, 0, 0); go.Padding = new Thickness(22, 7); go.FontSize = 13;
         manual.Children.Add(go);
-        root.Children.Add(new Expander { Header = "Or type the keys yourself", Content = manual, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch });
+        root.Children.Add(new Expander { Header = L.T("Or type the keys yourself"), Content = manual, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch });
 
         message.Text = state is LicenseState.Missing ? "" : License.Message(state);
         message.IsVisible = message.Text.Length > 0;
@@ -190,7 +190,7 @@ public sealed class ActivationWindow : Window
             return;
         }
         message.Foreground = Ui.Pick; message.IsVisible = true;
-        message.Text = "Activated" + (info?.Expires is DateTime d ? $" until {d:d MMM yyyy}." : ".");
+        message.Text = L.T("Activated") + (info?.Expires is DateTime d ? $" until {d:d MMM yyyy}." : ".");
         Activated?.Invoke();
     }
 }

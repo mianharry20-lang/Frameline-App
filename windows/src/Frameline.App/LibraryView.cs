@@ -20,7 +20,7 @@ public sealed class LibraryView : Grid
     readonly StackPanel sources = new() { Margin = new Thickness(0, 0, 0, 8) };
     readonly StackPanel right = new();
     readonly TextBlock status = Ui.Label("", 11.5, Ui.Dim);
-    readonly TextBox search = new() { Watermark = "Search names, keywords, camera…", Width = 230, FontSize = 12 };
+    readonly TextBox search = new() { Watermark = L.T("Search names, keywords, camera…"), Width = 230, FontSize = 12 };
     double thumb = Prefs.Num("thumbSize", 190);
     int columns = 5;
     List<Photo> visible = new();
@@ -45,7 +45,7 @@ public sealed class LibraryView : Grid
         top.Children.Add(rating);
         var flag = Ui.Combo(new[] { ("0", "All flags"), ("1", "Picks"), ("2", "Unflagged"), ("3", "Hide rejected"), ("4", "Rejected") }, "0", v => { S.Filter.Flag = int.Parse(v); Reload(); }, 130);
         top.Children.Add(flag);
-        var label = Ui.Combo(new[] { ("", "Any label"), ("red", "Red"), ("yellow", "Yellow"), ("green", "Green"), ("blue", "Blue"), ("purple", "Purple") }, "", v => { S.Filter.Label = v; Reload(); }, 110);
+        var label = Ui.Combo(new[] { ("", "Any label"), ("red", "Red"), ("yellow", "Yellow"), ("green", "Green"), ("blue", "Blue"), ("purple", "Purple") }, "", v => { S.Filter.Label = v; Reload(); }, 130);
         top.Children.Add(label);
         top.Children.Add(Gap());
         var sort = Ui.Combo(new[] { ("Captured", "Capture time"), ("Imported", "Import time"), ("Name", "File name"), ("Rating", "Rating") }, S.Sort.ToString(), v => { S.Sort = Enum.Parse<SortOrder>(v); Reload(); }, 130);
@@ -150,7 +150,7 @@ public sealed class LibraryView : Grid
                 var menu = new ContextMenu();
                 var person = pp;
                 menu.Items.Add(MenuItem("Rename…", async () => { var nn = await Dialogs.Prompt("Name this person", "Name (e.g. Bride, Groom, Ali)", person.name); if (!string.IsNullOrWhiteSpace(nn)) { person.name = nn.Trim(); lib.NotifyChanged(); } }));
-                var merge = new MenuItem { Header = "Same person as…" };
+                var merge = new MenuItem { Header = L.T("Same person as…") };
                 foreach (var (other, _) in people.Where(x => x.pp.id != person.id).Take(30))
                 {
                     var o = other;
@@ -167,7 +167,7 @@ public sealed class LibraryView : Grid
             find.Margin = new Thickness(12, 6, 12, 0); find.FontSize = 11;
             sources.Children.Add(find);
         }
-        else sources.Children.Add(new TextBlock { Text = "Needs the AI models.", FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(16, 0, 8, 0) });
+        else sources.Children.Add(new TextBlock { Text = L.T("Needs the AI models."), FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(16, 0, 8, 0) });
 
         header("COLLECTIONS");
         foreach (var c in lib.Collections.OrderBy(c => c.name)) item(c.id, c.name, c.photoIDs.Count(id => lib.Photo(id) != null));
@@ -212,7 +212,7 @@ public sealed class LibraryView : Grid
 
         header("KEYWORDS");
         var words = lib.Photos.SelectMany(p => p.keywords).GroupBy(k => k).OrderBy(g => g.Key).ToList();
-        if (words.Count == 0) sources.Children.Add(new TextBlock { Text = "No keywords yet. Add them on the right.", FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(16, 0, 8, 0), TextWrapping = TextWrapping.Wrap });
+        if (words.Count == 0) sources.Children.Add(new TextBlock { Text = L.T("No keywords yet. Add them on the right."), FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(16, 0, 8, 0), TextWrapping = TextWrapping.Wrap });
         foreach (var g in words)
         {
             bool on = S.Filter.Keyword == g.Key;
@@ -263,7 +263,7 @@ public sealed class LibraryView : Grid
     {
         var p = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 10 };
         p.Children.Add(Ui.Label("No photos here", 18, Ui.Dim));
-        p.Children.Add(new TextBlock { Text = "Import photos, or drag them onto this window.", Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center });
+        p.Children.Add(new TextBlock { Text = L.T("Import photos, or drag them onto this window."), Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center });
         var r = Ui.Row(Ui.Button("Import Photos…", () => _ = ImportDialog(), prominent: true), Ui.Button("Clear Filter", () => { S.Filter = new LibraryFilter(); search.Text = ""; Reload(); }));
         r.HorizontalAlignment = HorizontalAlignment.Center;
         p.Children.Add(r);
@@ -360,13 +360,13 @@ public sealed class LibraryView : Grid
     {
         var m = new ContextMenu();
         m.Items.Add(MenuItem("Edit in Develop", () => { S.SetActive(p.id); S.Module = Module.Develop; }));
-        var flag = new MenuItem { Header = "Flag" };
+        var flag = new MenuItem { Header = L.T("Flag") };
         flag.Items.Add(MenuItem("Pick (P)", () => S.SetFlag(1))); flag.Items.Add(MenuItem("Reject (X)", () => S.SetFlag(-1))); flag.Items.Add(MenuItem("Unflag (U)", () => S.SetFlag(0)));
         m.Items.Add(flag);
-        var rate = new MenuItem { Header = "Rating" };
+        var rate = new MenuItem { Header = L.T("Rating") };
         for (int i = 0; i <= 5; i++) { int r = i; rate.Items.Add(MenuItem(i == 0 ? "None (0)" : new string('★', i) + $" ({i})", () => S.SetRating(r))); }
         m.Items.Add(rate);
-        var lab = new MenuItem { Header = "Colour Label" };
+        var lab = new MenuItem { Header = L.T("Colour Label") };
         foreach (var (k, t) in new[] { ("red", "Red (6)"), ("yellow", "Yellow (7)"), ("green", "Green (8)"), ("blue", "Blue (9)"), ("purple", "Purple") }) lab.Items.Add(MenuItem(t, () => S.SetLabel(k)));
         m.Items.Add(lab);
         m.Items.Add(new Separator());
@@ -395,7 +395,7 @@ public sealed class LibraryView : Grid
 
     MenuItem PresetMenu()
     {
-        var root = new MenuItem { Header = "Apply Preset" };
+        var root = new MenuItem { Header = L.T("Apply Preset") };
         foreach (var (top, items) in PresetTree.Build(S.Library))
         {
             var t = new MenuItem { Header = top };
@@ -477,7 +477,7 @@ public sealed class LibraryView : Grid
         }
         if (p.keywords.Count == 0) wrap.Children.Add(Ui.Label("No keywords", 11, Ui.Dim));
         kw.Add(wrap);
-        var add = new TextBox { Watermark = "Add keywords, separated by commas", FontSize = 11.5, Margin = new Thickness(0, 4) };
+        var add = new TextBox { Watermark = L.T("Add keywords, separated by commas"), FontSize = 11.5, Margin = new Thickness(0, 4) };
         add.KeyDown += (_, e) => { if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(add.Text)) { S.AddKeywords(add.Text.Split(',')); add.Text = ""; } };
         kw.Add(add);
 

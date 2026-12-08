@@ -49,7 +49,7 @@ public static class CameraSyncDialog
                     if (selected.Count == 2 && a != null && b != null)
                         row.Children.Add(Ui.Button("Use the 2 selected photos", () => { shifts[cam] = CameraSync.ShiftFromPair(a, b); tb.Text = CameraSync.FormatShift(shifts[cam]); }));
                 }
-                else row.Children.Add(new TextBlock { Text = "reference", Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center });
+                else row.Children.Add(new TextBlock { Text = L.T("reference"), Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center });
                 rows.Children.Add(row);
             }
         }
@@ -57,12 +57,12 @@ public static class CameraSyncDialog
         p.Children.Add(Ui.Label("Reference camera and clock offsets", 12, Ui.Dim));
         p.Children.Add(rows);
         p.Children.Add(pairNote);
-        var colour = new CheckBox { Content = "Match colours to the reference camera (white balance, brightness, saturation)", IsChecked = true };
+        var colour = new CheckBox { Content = L.T("Match colours to the reference camera (white balance, brightness, saturation)"), IsChecked = true };
         p.Children.Add(colour);
         var err = new TextBlock { Foreground = Brushes.OrangeRed, FontSize = 11.5 };
         p.Children.Add(err);
         bool ok = false;
-        var w = new Window { Title = "Multi-Camera Sync", Width = 640, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
+        var w = new Window { Title = L.T("Multi-Camera Sync"), Width = 640, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
         var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         bar.Children.Add(Ui.Button("Cancel", () => w.Close()));
         bar.Children.Add(Ui.Button("Apply", () =>

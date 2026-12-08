@@ -22,9 +22,9 @@ public static class RetouchDialog
         p.Children.Add(new FSlider("Smooth skin", () => skin, v => skin = v, 0, 100, 45));
         p.Children.Add(new FSlider("Brighten eyes", () => eyes, v => eyes = v, 0, 100, 30));
         p.Children.Add(new FSlider("Whiten teeth", () => teeth, v => teeth = v, 0, 100, 30));
-        p.Children.Add(new TextBlock { Text = "Running it again replaces the earlier retouch masks.", FontSize = 11, Foreground = Ui.Dim });
+        p.Children.Add(new TextBlock { Text = L.T("Running it again replaces the earlier retouch masks."), FontSize = 11, Foreground = Ui.Dim });
         bool ok = false;
-        var w = new Window { Title = "Portrait Retouch", Width = 460, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
+        var w = new Window { Title = L.T("Portrait Retouch"), Width = 460, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Spacing = 6 };
         row.Children.Add(Ui.Button("Cancel", () => w.Close()));
         row.Children.Add(Ui.Button(ids.Count == 1 ? "Retouch" : $"Retouch {ids.Count} Photos", () => { ok = true; w.Close(); }, prominent: true));
