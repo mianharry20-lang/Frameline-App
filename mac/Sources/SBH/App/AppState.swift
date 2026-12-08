@@ -371,7 +371,7 @@ final class AppState: ObservableObject {
         let url = lib.url(for: p), s = settings, id = p.id
         loading = true
         Task.detached(priority: .userInitiated) {
-            let img = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: 2560, settings: s)
+            let img = Engine.shared.source(url: url, isRaw: p.isRaw, maxPixels: DeviceProfile.shared.proxyPixels, settings: s)
             let kelvin = p.isRaw ? Engine.shared.asShotKelvin(url: url) : nil
             await MainActor.run {
                 guard self.activeID == id else { return }
@@ -474,7 +474,12 @@ final class AppState: ObservableObject {
             let quickBefore = wantBefore ? engine.output(px, s, pb) : nil
             jobs.append(BakeJob(main: engine.output(px, s, po), before: quickBefore, maxLong: screenLong, preview: true))
             // full size only once the slider is let go
-            if previewSettings == nil { jobs.append(BakeJob(main: out, before: quickBefore, maxLong: nil, preview: false)) }
+            // (on a MacBook Air / when the Mac is hot or short of memory, at most a size it can take)
+            if previewSettings == nil {
+                let cap = DeviceProfile.shared.fullRenderLong
+                let big = Double(max(out.extent.width, out.extent.height))
+                jobs.append(BakeJob(main: out, before: quickBefore, maxLong: cap, preview: cap.map { big > $0 * 1.05 } ?? false))
+            }
         } else {
             jobs.append(BakeJob(main: out, before: wantBefore ? engine.output(src, s, bo) : nil, maxLong: screenLong,
                                 preview: needsFull && !isFull))
@@ -494,7 +499,7 @@ final class AppState: ObservableObject {
         if baking { bakeNext = (jobs, gen, hdr); return }
         guard !jobs.isEmpty else { return }
         baking = true
-        if displayImage == nil || jobs.contains(where: { $0.maxLong == nil }) { loading = true }
+        if displayImage == nil || jobs.count > 1 { loading = true }
         Task.detached(priority: .userInitiated) { [weak self] in
             for job in jobs {
                 let m = AppState.bakeOne(job.main, maxLong: job.maxLong, hdr: hdr)

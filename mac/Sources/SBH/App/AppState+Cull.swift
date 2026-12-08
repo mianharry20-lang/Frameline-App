@@ -24,12 +24,15 @@ extension AppState {
         let strict = options.strictness
         // A few photos at a time, at utility priority: the Mac stays responsive (a MacBook Air has no fan,
         // and Vision + RAW decoding on every core at once can starve the Mac's own screen drawing).
-        let workers = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        // how many depends on the Mac (MacBook Air: 2–3, MacBook Pro: more) and drops while it is hot
+        let workers = DeviceProfile.shared.maxWorkers
         Task.detached(priority: .utility) { [weak self] in
             DispatchQueue.concurrentPerform(iterations: workers) { w in
                 var i = w
                 while i < total {
                     if job.cancelled { return }
+                    // the Mac got hot, short of memory or went to Low Power Mode: this worker waits
+                    while w >= DeviceProfile.shared.workersNow && !job.cancelled { Thread.sleep(forTimeInterval: 0.4) }
                     autoreleasepool {
                         if let r = Culler.analyze(url: jobs[i].url, date: jobs[i].date) { results.set(i, r) }
                     }

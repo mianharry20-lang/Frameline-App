@@ -86,6 +86,13 @@ extension AppState {
         // draw with the app's own GPU context, as the Develop screen does, once the launch warm-up has finished
         let ctx = Engine.shared.context
         Engine.shared.warmUp(wait: true)
+        let dp = DeviceProfile.shared
+        log.info("this Mac: " + dp.summary.replacingOccurrences(of: "\n", with: " | "))
+        log.check("MacBook Air (M4, 15-inch) is known to have no fan", DeviceProfile.isFanless("Mac16,13") && !DeviceProfile.isFanless("Mac16,7"))
+        log.check("8 GB Mac works in Light mode", DeviceProfile.tier(ram: 8, perfCores: 4, fanless: true, chip: "Apple M2") == .light)
+        log.check("16 GB MacBook Air works Balanced", DeviceProfile.tier(ram: 16, perfCores: 4, fanless: true, chip: "Apple M4") == .standard)
+        log.check("MacBook Pro M4 Pro 24 GB gets Full power", DeviceProfile.tier(ram: 24, perfCores: 10, fanless: false, chip: "Apple M4 Pro") == .pro)
+        log.check("background work never takes more than the Mac's limit", dp.workersNow >= 1 && dp.workersNow <= dp.maxWorkers)
         let originalCount = lib.photos.count
         log.check("library has photos", originalCount >= 3, "\(originalCount) photos")
         let real = lib.photos.filter { FileManager.default.fileExists(atPath: lib.url(for: $0).path) }

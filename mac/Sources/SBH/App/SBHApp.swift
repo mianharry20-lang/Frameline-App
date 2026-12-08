@@ -26,6 +26,7 @@ struct SBHApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var state = AppState()
     @AppStorage("update.auto") private var autoUpdate = true
+    @AppStorage("perf.mode") private var perfMode = DeviceProfile.Mode.auto.rawValue
 
     var body: some Scene {
         WindowGroup("Bildfang") {
@@ -89,6 +90,16 @@ struct SBHApp: App {
                 Button("Auto Tone") { state.autoTone() }.keyboardShortcut("u", modifiers: .command)
                 Button("Balance Shadows & Highlights") { state.balanceTone() }
                 Button("Reset All Settings") { state.resetSettings() }.keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Picker("Performance", selection: $perfMode) {
+                    ForEach(DeviceProfile.Mode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                Button("This Mac and Bildfang…") {
+                    let a = NSAlert()
+                    a.messageText = "How Bildfang uses this Mac"
+                    a.informativeText = DeviceProfile.shared.summary + "\n\nAutomatic: Bildfang reads this Mac and sets its own limits. Cool & Quiet: least heat and fan noise. Full Speed: uses everything a Mac with a fan can give (heat and memory protection stay on)."
+                    a.runModal()
+                }
             }
             CommandGroup(after: .toolbar) {
                 Button("Zoom In") { state.zoomIn() }.keyboardShortcut("=", modifiers: .command)

@@ -276,7 +276,7 @@ struct SmallButton: View {
 /// Limits how many thumbnails are decoded at once, so fast scrolling through a big library does not
 /// start hundreds of decodes that are no longer needed by the time they would finish.
 actor ThumbGate {
-    static let shared = ThumbGate(limit: max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
+    static let shared = ThumbGate(limit: DeviceProfile.shared.thumbDecoders)
     private let limit: Int
     private var running = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []

@@ -34,6 +34,14 @@ final class Engine {
         if let d = device { context = CIContext(mtlDevice: d, options: opts) } else { context = CIContext(options: opts) }
         var low = opts; low[.priorityRequestLow] = true; low[.name] = "SBH-background"; low[.cacheIntermediates] = false   // batch work: do not keep big in-between pictures in memory
         if let d = device { background = CIContext(mtlDevice: d, options: low) } else { background = CIContext(options: low) }
+        memoryThumbs.totalCostLimit = DeviceProfile.shared.thumbCacheBytes
+        // memory running short: hand back everything that can be made again
+        DeviceProfile.shared.onMemoryPressure.append { [weak self] in
+            guard let self else { return }
+            self.memoryThumbs.removeAllObjects()
+            self.context.clearCaches(); self.background.clearCaches()
+            self.lock.lock(); self.aiCache.removeAll(); self.lock.unlock()
+        }
     }
 
     // MARK: - Warm-up
