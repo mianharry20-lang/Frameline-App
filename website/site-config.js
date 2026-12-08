@@ -20,7 +20,14 @@ window.FRAMELINE_SITE = {
     USD: { standard: 89, studio: 149, symbol: "$" },
     PKR: { standard: 12999, studio: 19999, symbol: "Rs " },
   },
-  // Where the download buttons go (your Google Drive / release links). Leave "" to ask by WhatsApp.
+  // "Continue with Google" in the order window: a Google OAuth Web client ID (console.cloud.google.com →
+  // APIs & Services → Credentials → OAuth client ID → Web application; add your website address under
+  // "Authorised JavaScript origins"). It only fills in the buyer's name and email. Leave "" to hide the button.
+  googleClientId: "",
+  // "Continue with Apple": needs an Apple Developer account. clientId = your Services ID, redirectURI = your
+  // website address (both registered at developer.apple.com → Identifiers → Services IDs). Leave "" to hide it.
+  apple: { clientId: "", redirectURI: "" },
+  // The free 7-day trial downloads (your Google Drive / release links). Leave "" to ask by WhatsApp.
   downloads: { mac: "", windows: "" },
   version: "1.6",
 };

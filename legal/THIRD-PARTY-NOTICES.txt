@@ -18,6 +18,7 @@ SkiaSharp / HarfBuzzSharp    MIT            https://github.com/mono/SkiaSharp
 Inter typeface               SIL Open Font License 1.1   https://github.com/rsms/inter
 MetadataExtractor            Apache-2.0     https://github.com/drewnoakes/metadata-extractor-dotnet
 Sdcb.LibRaw (wrapper)        MIT            https://github.com/sdcb/Sdcb.LibRaw
+QRCoder                      MIT            https://github.com/codebude/QRCoder
 
 LibRaw (libraw.dll)          LGPL-2.1 or CDDL-1.0 (used here under LGPL-2.1)
                              Copyright (C) 2008-2024 LibRaw LLC — https://www.libraw.org

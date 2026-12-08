@@ -152,6 +152,26 @@ enum EngineTest {
             log.check("a Computer ID alone is not taken for a key", n.product == nil && n.license == nil)
         }
 
+        // ── Free trial: 7 days, kept in several places, sealed to this Mac
+        do {
+            final class Box { var v: [String: String] = [:] }
+            let box = Box()
+            let slots = ["a", "b", "c"].map { n in Trial.Slot(read: { box.v[n] }, write: { box.v[n] = $0 }) }
+            let mine = License.machineHash("MAC-ONE"), other = License.machineHash("MAC-TWO")
+            let day0 = Date(timeIntervalSince1970: 1_796_724_000)
+            func t(_ d: Int, _ m: [UInt8]? = nil) -> Trial.Status { Trial.check(slots, machine: m ?? mine, now: day0.addingTimeInterval(Double(d) * 86400)) }
+            log.check("trial: first start runs, 7 days left", t(0) == Trial.Status(phase: .active, daysLeft: 7, startDay: t(0).startDay, clockBack: false))
+            log.check("trial: record written in every place", box.v.count == 3 && Set(box.v.values).count == 1)
+            log.check("trial: 7th day is the last", t(6).phase == .active && t(6).daysLeft == 1)
+            log.check("trial: 8th day it has ended", t(7).phase == .ended)
+            box.v = [:]; _ = t(0); _ = t(4)
+            log.check("trial: setting the clock back ends it", t(1).phase == .ended && t(1).clockBack)
+            box.v = [:]; _ = t(0); box.v["b"] = nil; box.v["c"] = nil
+            log.check("trial: deleting copies does not restart it", t(7).phase == .ended)
+            box.v = [:]; _ = t(0, other)
+            log.check("trial: a record from another Mac does not give a new trial", t(1).phase == .ended)
+        }
+
         // ── Match look (what Claude's match_look uses)
         do {
             var warm = DevelopSettings(); warm.temp = 45; warm.curveRGB = [CurvePoint(0, 0.14), CurvePoint(1, 0.9)]; warm.saturation = -30

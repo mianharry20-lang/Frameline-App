@@ -31,6 +31,13 @@ final class AppState: ObservableObject {
     @Published var library: Library?
     @Published var needsLibraryChoice = false
     @Published var licenseState: License.State = .missing
+    /// The free trial while Frameline is not activated (nil once it is).
+    @Published var trial: Trial.Status?
+    /// The activation sheet, opened from the trial bar ("Enter keys").
+    @Published var showActivation = false
+    /// Frameline may be used: activated, or inside the 7-day trial.
+    var unlocked: Bool { licenseState == .valid || trial?.phase == .active }
+    private var trialTimer: Timer?
     @Published var appearance: AppearanceMode = .current {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
@@ -108,14 +115,33 @@ final class AppState: ObservableObject {
         if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
         // nothing opens (library, Claude bridge, tests) until Frameline is activated on this Mac
         licenseState = LicenseStore.current().0
-        guard licenseState == .valid else { return }
+        if licenseState != .valid {
+            // not activated: the free trial runs the full app for 7 days, then the window locks
+            let t = Trial.current()
+            trial = t
+            guard t.phase == .active else { return }
+            watchTrial()
+        }
         start()
+    }
+
+    /// While the trial runs, checks every 20 minutes whether it has ended (the app may stay open for days).
+    private func watchTrial() {
+        trialTimer = Timer.scheduledTimer(withTimeInterval: 20 * 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.licenseState == .valid { self.trialTimer?.invalidate(); return }
+                let t = Trial.current()
+                if t.phase == .ended { self.library?.saveNow(); self.trialTimer?.invalidate() }
+                self.trial = t
+            }
+        }
     }
 
     /// Called once the license is checked (at launch, or right after activating).
     func activated() {
         licenseState = LicenseStore.current().0
-        if licenseState == .valid { start() }
+        if licenseState == .valid { trial = nil; showActivation = false; trialTimer?.invalidate(); start() }
     }
 
     private var started = false

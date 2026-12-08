@@ -17,6 +17,7 @@ struct RootView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
+            if let t = state.trial, t.phase == .active { TrialBar(trial: t) }
             ZStack {
                 if state.library == nil {
                     Theme.bg
@@ -31,6 +32,7 @@ struct RootView: View {
             if state.library != nil { Filmstrip() }
         }
         .background(CrystalBackdrop())
+        .sheet(isPresented: $state.showActivation) { ActivationView(duringTrial: true).environmentObject(state) }
         .overlay(alignment: .bottom) {
             if let t = state.toast {
                 Text(t).font(.system(size: 12, weight: .medium))
@@ -326,5 +328,29 @@ struct Slideshow: View {
         }
         .frame(minWidth: 1000, minHeight: 680)
         .onReceive(timer) { _ in withAnimation(.easeInOut(duration: 0.8)) { index = list.isEmpty ? 0 : (index + 1) % list.count } }
+    }
+}
+
+/// Free trial: days left, Buy now (opens the order page with this Mac's ID) and Enter keys.
+struct TrialBar: View {
+    @EnvironmentObject var state: AppState
+    let trial: Trial.Status
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(Trial.message(trial) + "  ·  everything works, nothing is limited")
+                .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.strong)
+            Spacer()
+            Button {
+                if let url = License.buyLink(License.computerID(License.thisMachine())) { NSWorkspace.shared.open(url) }
+                else { state.showActivation = true }   // no website address yet: the activation sheet shows the ID and the steps
+            } label: {
+                Text("Buy now").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 14).padding(.vertical, 4)
+                    .background(Capsule().fill(Theme.accentGradient)).foregroundStyle(.white)
+            }.buttonStyle(.plain)
+            Button("Enter keys") { state.showActivation = true }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(Theme.accent.opacity(0.14))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.accent.opacity(0.3)).frame(height: 0.8) }
     }
 }

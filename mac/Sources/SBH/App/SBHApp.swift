@@ -29,7 +29,7 @@ struct SBHApp: App {
     var body: some Scene {
         WindowGroup("Frameline") {
             Group {
-                if state.licenseState == .valid { RootView() } else { ActivationView() }
+                if state.unlocked { RootView() } else { ActivationView() }
             }
                 .environmentObject(state)
                 .preferredColorScheme(state.appearance.scheme)

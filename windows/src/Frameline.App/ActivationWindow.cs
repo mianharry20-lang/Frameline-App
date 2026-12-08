@@ -18,7 +18,9 @@ public sealed class ActivationWindow : Window
     readonly string cid = License.ComputerId(License.ThisMachine());
     bool splitting;
 
-    public ActivationWindow(LicenseState state)
+    /// `trial`: the free-trial status, shown at the top. `duringTrial`: opened from the trial bar inside the app,
+    /// so closing it goes back to Frameline instead of quitting.
+    public ActivationWindow(LicenseState state, TrialStatus? trial = null, bool duringTrial = false)
     {
         Title = "Activate Frameline"; Width = 580; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -37,6 +39,17 @@ public sealed class ActivationWindow : Window
         titles.Children.Add(Ui.Label("Two steps, about a minute", 11.5, Ui.Dim));
         head.Children.Add(titles);
         root.Children.Add(head);
+        if (trial is { } t)
+        {
+            var ended = t.Phase == TrialPhase.Ended;
+            root.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(ended ? Color.FromArgb(46, 255, 138, 128) : Color.FromArgb(40, 107, 199, 255)),
+                BorderBrush = new SolidColorBrush(ended ? Color.FromArgb(110, 255, 138, 128) : Color.FromArgb(110, 107, 199, 255)), BorderThickness = new Thickness(0.8),
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Margin = new Thickness(0, 6, 0, 0),
+                Child = new TextBlock { Text = Trial.Message(t), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Ui.Strong, TextWrapping = TextWrapping.Wrap },
+            });
+        }
 
         // ── step 1: Computer ID and buying
         root.Children.Add(Step("1", "Get your licence"));
@@ -56,14 +69,28 @@ public sealed class ActivationWindow : Window
         root.Children.Add(Ui.Label("Your Computer ID", 11, Ui.Dim));
         root.Children.Add(idRow);
         var buy = License.BuyLink(cid);
-        if (buy.Length > 0)
+        var buyHint = Hint(buy.Length > 0
+            ? "Buy now opens the order page with your Computer ID already filled in. Pay there, and your keys come by email."
+            : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email.");
+        var buyBtn = Ui.Button("Buy now", () => { }, prominent: true);
+        buyBtn.Click += async (_, _) =>
         {
-            var buyBtn = Ui.Button("Buy Frameline", () => _ = Launcher.LaunchUriAsync(new Uri(buy)), prominent: true);
-            buyBtn.Padding = new Thickness(22, 7); buyBtn.FontSize = 13; buyBtn.Margin = new Thickness(0, 10, 0, 0);
-            root.Children.Add(buyBtn);
-            root.Children.Add(Hint("Opens the order page with your Computer ID already filled in. Pay there, and your keys come by email."));
+            if (buy.Length > 0) { _ = Launcher.LaunchUriAsync(new Uri(buy)); return; }
+            if (Clipboard is { } c) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(c, cid);
+            buyBtn.Content = "Computer ID copied ✓";
+        };
+        buyBtn.Padding = new Thickness(22, 7); buyBtn.FontSize = 13; buyBtn.Margin = new Thickness(0, 10, 0, 0);
+        if (TrialStore.QrCode(buy) is { } qr)
+        {
+            // on a phone: scan the code and the order page opens there with this computer's ID filled in
+            var phone = new StackPanel { Spacing = 4, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            phone.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = new Image { Source = qr, Width = 104, Height = 104 } });
+            phone.Children.Add(new TextBlock { Text = "Or scan with\nyour phone", FontSize = 11, Foreground = Ui.Dim, TextAlignment = TextAlignment.Center });
+            var left = new StackPanel { Spacing = 4 }; left.Children.Add(buyBtn); left.Children.Add(buyHint);
+            var row = new DockPanel(); DockPanel.SetDock(phone, Dock.Right); row.Children.Add(phone); row.Children.Add(left);
+            root.Children.Add(row);
         }
-        else root.Children.Add(Hint("Press Copy and paste the ID into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email."));
+        else { root.Children.Add(buyBtn); root.Children.Add(buyHint); }
 
         // ── step 2: keys from the email
         root.Children.Add(Step("2", "Paste the keys from your email"));
@@ -83,7 +110,7 @@ public sealed class ActivationWindow : Window
         message.Text = state is LicenseState.Missing ? "" : License.Message(state);
         message.IsVisible = message.Text.Length > 0;
         root.Children.Add(message);
-        var quit = Ui.Button("Quit", Close); quit.Margin = new Thickness(0, 12, 0, 0); quit.Padding = new Thickness(16, 6);
+        var quit = Ui.Button(duringTrial ? "Back to Frameline" : "Quit", Close); quit.Margin = new Thickness(0, 12, 0, 0); quit.Padding = new Thickness(16, 6);
         root.Children.Add(quit);
         root.Children.Add(new TextBlock { Text = "The keys are checked on this computer only: Frameline sends nothing over the internet, and never your photos.", FontSize = 11, Foreground = Ui.Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
         Content = root;

@@ -329,6 +329,39 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("with two keys in one email, each computer takes its own", got1.license == k1 && got2.license == k2 && For(m2, got2.product!, got2.license!));
 }
 
+// ── free trial: 7 days, kept in several places, sealed to this computer
+{
+    var mine = Frameline.Licensing.License.MachineHash("PC-ONE");
+    var other = Frameline.Licensing.License.MachineHash("PC-TWO");
+    var store = new Dictionary<string, string?>();
+    var slots = new[] { "reg", "roam", "local" }.Select(n => (Frameline.Licensing.Trial.ISlot)new MemSlot(store, n)).ToList();
+    var day0 = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
+    Frameline.Licensing.TrialStatus T(int day, byte[]? m = null) => Frameline.Licensing.Trial.Check(slots, m ?? mine, day0.AddDays(day));
+    var t0 = T(0);
+    Check("first start: trial runs, 7 days left", t0.Phase == Frameline.Licensing.TrialPhase.Active && t0.DaysLeft == 7);
+    Check("the trial record is written in every place", store.Count == 3 && store.Values.All(v => v == store["reg"]));
+    Check("after 3 days: 4 days left", T(3).DaysLeft == 4);
+    Check("7th day (the last): 1 day left", T(6) is { Phase: Frameline.Licensing.TrialPhase.Active, DaysLeft: 1 });
+    Check("8th day: the trial has ended", T(7).Phase == Frameline.Licensing.TrialPhase.Ended);
+    store.Clear(); T(0); T(4);
+    Check("setting the clock back ends the trial", T(1) is { Phase: Frameline.Licensing.TrialPhase.Ended, ClockBack: true });
+    store.Clear(); T(0); store["roam"] = null; store["local"] = null;
+    Check("deleting two of the three copies does not restart the trial", T(7).Phase == Frameline.Licensing.TrialPhase.Ended);
+    store.Clear(); T(0); var rec = store["reg"]!;
+    foreach (var k in store.Keys.ToList()) store[k] = rec.Replace(".", ".9", StringComparison.Ordinal).Substring(0, rec.Length);
+    Check("an edited record does not give a new trial", T(1).Phase == Frameline.Licensing.TrialPhase.Ended);
+    store.Clear(); T(0, other);
+    Check("a record copied from another computer does not give a new trial", T(1).Phase == Frameline.Licensing.TrialPhase.Ended);
+    store.Clear(); T(0); var early = store["reg"]; store.Clear(); T(5); store["local"] = early;
+    Check("the earliest start found wins", T(5).DaysLeft == 2);
+}
+
 lines.Add(fails == 0 ? "RESULT PASS" : $"RESULT FAIL ({fails})");
 Console.WriteLine(lines[^1]);
 return fails == 0 ? 0 : 1;
+
+sealed class MemSlot(Dictionary<string, string?> store, string name) : Frameline.Licensing.Trial.ISlot
+{
+    public string? Read() => store.TryGetValue(name, out var v) ? v : null;
+    public void Write(string value) => store[name] = value;
+}

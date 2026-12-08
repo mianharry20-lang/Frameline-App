@@ -18,6 +18,7 @@
    LAYOUT laptop: title column left, photo right running full height; phone: title, photo, buttons */
 :root{color-scheme:dark;--bg:#0d111b;--bg2:#141127;--panel:#171b28;--panel2:#1d2233;--ink:#eceef3;--dim:#a3a8b6;--edge:rgba(255,255,255,.12);--a1:#6bc7ff;--a2:#9e8fff;--gold:#f2bd4d;--ok:#5fd39a}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
 img{max-width:100%;display:block}
@@ -114,12 +115,19 @@ details summary{cursor:pointer;font-weight:600;font-size:17px;list-style:none}
 details summary::after{content:"+";float:right;color:var(--dim)}
 details[open] summary::after{content:"–"}
 details p{color:var(--dim);margin-top:10px;max-width:75ch}
+.trial{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(24px,4vw,56px);align-items:center}
+.trialsteps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.trialsteps li{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px 18px;display:grid;gap:4px}
+.trialsteps b{color:var(--a1);font-size:14px}.trialsteps span{color:var(--dim);font-size:15px}
+.sso{display:grid;gap:8px;margin-top:14px}.sso button{width:100%}
+.sso .apple{background:#fff;color:#000}
+.or{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px;margin-top:12px}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--edge)}
 dialog{border:1px solid var(--edge);border-radius:18px;background:var(--panel2);color:var(--ink);padding:26px;width:min(520px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(5,7,12,.7)}
 footer{border-top:1px solid var(--edge);color:var(--dim);font-size:14px}
 footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 .sample{font-size:12.5px;color:var(--dim)}
-@media(max-width:900px){.hero .wrap,.cost,.feature,.help{grid-template-columns:minmax(0,1fr)}.feature:nth-of-type(even) .shot{order:0}.plans{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.trial,.hero .wrap,.cost,.feature,.help{grid-template-columns:minmax(0,1fr)}.feature:nth-of-type(even) .shot{order:0}.plans{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){nav .links{display:none}.bar{grid-template-columns:minmax(0,7em) minmax(0,1fr) 5.5em;font-size:14px}.row2{grid-template-columns:minmax(0,1fr)}.looks{gap:8px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.look img{transition:none}}
 </style>
@@ -127,7 +135,7 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 <body>
 <nav><div class="wrap">
   <a class="brand" href="#top"><img src="assets/icon.png" alt=""><span>Frameline<small>by Haris</small></span></a>
-  <div class="links"><a href="#features">Features</a><a href="#cost">Price</a><a href="#privacy">Privacy</a><a href="#support">Support</a></div>
+  <div class="links"><a href="#trial">Free trial</a><a href="#features">Features</a><a href="#cost">Price</a><a href="#privacy">Privacy</a><a href="#support">Support</a></div>
   <a class="btn go" href="#pricing">Buy Frameline</a>
 </div></nav>
 
@@ -135,7 +143,7 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
   <div>
     <h1>Cull, edit and deliver a whole wedding on your own computer</h1>
     <p class="lead">Frameline picks your best shots, edits them in your style with presets made for weddings, mehndi, baraat and walima, and exports them ready for the client. Pay once and keep it. Your clients' photos never leave your computer.</p>
-    <div class="ctas"><a class="btn go" href="#pricing">See plans</a><a class="btn" href="#features">What it does</a><span class="price-hint" id="heroPrice"></span></div>
+    <div class="ctas"><a class="btn go" href="#trial">Try it free for 7 days</a><a class="btn" href="#pricing">See plans</a><span class="price-hint" id="heroPrice"></span></div>
     <div class="facts">
       <div><b>One payment</b>no subscription</div>
       <div><b>Mac + Windows</b>same looks on both</div>
@@ -167,6 +175,20 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
     <div class="bars" id="bars"></div>
     <p class="src">Lightroom plan $14.99 a month (Adobe, 2026 price) and Aftershoot Select $10 a month billed yearly (Aftershoot's own pricing), over 36 months. Frameline Standard, one payment.</p>
   </div>
+</div></section>
+
+<section class="band" id="trial"><div class="wrap trial">
+  <div>
+    <h2>Use everything free for 7 days</h2>
+    <p class="lead" style="margin-top:14px">Download Frameline and edit a real shoot with it: every feature, every preset, no watermark, no account and no card. Your photos stay on your computer the whole time.</p>
+    <div class="ctas" style="margin-top:22px"><button class="btn go" id="dlWin" type="button">⊞ Download for Windows</button><button class="btn go" id="dlMac" type="button"><svg width="15" height="18" viewBox="0 0 384 512" aria-hidden="true" style="vertical-align:-3px"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg> Download for Mac</button></div>
+    <div class="msg" id="dlMsg" role="status"></div>
+  </div>
+  <ol class="trialsteps">
+    <li><b>Day 1 to 7</b><span>Frameline works fully. A small bar shows the days left.</span></li>
+    <li><b>Like it?</b><span>Press <i>Buy now</i> in the app, on your laptop or by scanning its code with your phone: this site opens with your Computer ID already filled in.</span></li>
+    <li><b>Keys by email</b><span>Copy the email and press <i>Paste keys from email</i>. Your photos and edits from the trial are all still there.</span></li>
+  </ol>
 </div></section>
 
 <section class="band" id="features"><div class="wrap">
@@ -217,7 +239,7 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
       <button class="btn go" data-plan="Studio">Buy Studio</button></div>
   </div>
   <div class="steps">
-    <div><b>1</b><h3>Install</h3><p>Download Frameline and open it. The first screen shows your Computer ID and a Buy button that brings it here.</p></div>
+    <div><b>1</b><h3>Try</h3><p><a href="#trial">Download Frameline</a> and use it free for 7 days. Then press <i>Buy now</i> in the app: this page opens with your Computer ID filled in.</p></div>
     <div><b>2</b><h3>Pay</h3><p>Pay with PayPal or card, or in rupees by bank transfer, JazzCash or Easypaisa. Your Computer ID goes with the order.</p></div>
     <div><b>3</b><h3>Activate</h3><p>Your keys arrive by email. Copy the whole email and press <i>Paste keys from email</i> in Frameline. Done.</p></div>
   </div>
@@ -272,8 +294,10 @@ footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
     <p class="sample" id="oSub" style="margin-top:6px"></p>
     <div class="row2"><div><label for="oPlan">Plan</label><select id="oPlan"><option>Standard</option><option>Studio</option></select></div>
       <div><label for="oOS">Computer</label><select id="oOS"><option>Windows</option><option>Mac</option><option>Mac and Windows</option></select></div></div>
+    <div class="sso" id="sso" hidden><div id="gBtn"></div><button type="button" class="btn apple" id="aBtn" hidden><svg width="15" height="18" viewBox="0 0 384 512" aria-hidden="true" style="vertical-align:-3px"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg> Continue with Apple</button></div>
+    <div class="or" id="ssoOr" hidden>or fill in</div>
     <label for="oName">Your name or studio</label><input id="oName" required autocomplete="name">
-    <label for="oEmail">Email (your keys are sent here)</label><input id="oEmail" type="email" required autocomplete="email">
+    <label for="oEmail">Email (your keys are sent here)</label><input id="oEmail" type="email" required autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" list="oEmailList"><datalist id="oEmailList"></datalist>
     <label for="oPhone">WhatsApp number (optional)</label><input id="oPhone" autocomplete="tel" inputmode="tel">
     <label for="oCid">Computer ID</label><input id="oCid" placeholder="ABCD-EFGH-JKMN-PQRS" spellcheck="false" autocomplete="off">
     <div class="sample" id="oCidNote" style="margin-top:4px">Open Frameline: the ID is on its first screen. <a href="#faq-cid" id="oCidHelp">Show me</a></div>
@@ -386,6 +410,7 @@ function openOrder(plan) {
   if (plan) $("oPlan").value = plan;
   $("oMsg").textContent = ""; orderUi();
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  if (window.flSso) window.flSso();
 }
 for (const b of document.querySelectorAll("[data-plan]")) b.addEventListener("click", () => openOrder(b.dataset.plan));
 $("oPay").addEventListener("click", async () => {
@@ -397,6 +422,7 @@ $("oPay").addEventListener("click", async () => {
   if (!later && !cid) { $("oCid").focus(); msg.className = "msg err"; msg.innerHTML = "Please enter your Computer ID (16 letters and digits from Frameline's first screen), or tick the box if you have not installed it yet."; return; }
   const p = C.prices[cur], plan = $("oPlan").value, amount = plan === "Studio" ? p.studio : p.standard;
   const ids = [cid, cid2].filter(Boolean).join(", ") || "(will send after paying)";
+  if (window.flRememberEmail) window.flRememberEmail($("oEmail").value.trim());
   const fields = { Name: $("oName").value.trim(), Email: $("oEmail").value.trim(), WhatsApp: $("oPhone").value.trim() || "(not given)", Plan: plan, Price: fmt(amount, cur), Computer: $("oOS").value, "Computer ID": ids };
   if (!payPal()) { send("order", fields, msg); return; }
   // tell the order inbox first (if one is set up), then go to PayPal
@@ -417,6 +443,68 @@ $("oPay").addEventListener("click", async () => {
 if (params.get("paid") === "1") { const t = $("thanks"); if (t.showModal) t.showModal(); else t.setAttribute("open", ""); history.replaceState(null, "", location.pathname); }
 else if (location.hash === "#buy") { document.getElementById("pricing").scrollIntoView(); openOrder("Standard"); }
 $("cUSD").addEventListener("click", orderUi); $("cPKR").addEventListener("click", orderUi);
+
+// free trial downloads: the visitor's own system first; without a link, ask for it by WhatsApp / email
+{
+  const ua = navigator.userAgent || "", isMac = /Mac/.test(navigator.platform || ua) && !/iPhone|iPad/.test(ua);
+  if (isMac) $("dlMac").parentNode.insertBefore($("dlMac"), $("dlWin")); else $("dlMac").classList.remove("go");
+  if (isMac) $("dlWin").classList.remove("go");
+  for (const [id, os] of [["dlWin", "windows"], ["dlMac", "mac"]]) $(id).addEventListener("click", () => {
+    const link = (C.downloads || {})[os];
+    if (link) { location.href = link; $("dlMsg").className = "msg ok"; $("dlMsg").textContent = "Your download is starting. Open Frameline when it is done: the 7 days start then."; return; }
+    send("free trial download", { Computer: os === "mac" ? "Mac" : "Windows", Request: "Please send me the free 7-day trial download link." }, $("dlMsg"));
+  });
+}
+
+// email suggestions on the keyboard: the visitor's earlier emails on this site, then the usual providers
+{
+  const known = () => { try { return JSON.parse(localStorage.getItem("fl.emails") || "[]"); } catch (e) { return []; } };
+  const providers = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"];
+  const fill = () => {
+    const v = $("oEmail").value.trim(), at = v.indexOf("@");
+    const user = at < 0 ? v : v.slice(0, at), dom = at < 0 ? "" : v.slice(at + 1).toLowerCase();
+    const list = known().filter(e => !v || e.toLowerCase().startsWith(v.toLowerCase()));
+    if (user && /^[^\s@]+$/.test(user)) for (const d of providers) if (d.startsWith(dom)) list.push(user + "@" + d);
+    $("oEmailList").innerHTML = [...new Set(list)].slice(0, 6).map(e => `<option value="${esc(e)}">`).join("");
+  };
+  $("oEmail").addEventListener("input", fill); $("oEmail").addEventListener("focus", fill);
+  window.flRememberEmail = e => { try { localStorage.setItem("fl.emails", JSON.stringify([e, ...known().filter(x => x !== e)].slice(0, 3))); } catch (x) {} };
+}
+
+// "Continue with Google / Apple": only fills in the buyer's name and email (nothing is stored on a server)
+{
+  const jwt = t => { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return {}; } };
+  const signedIn = (name, email, by) => {
+    if (name && !$("oName").value.trim()) $("oName").value = name;
+    if (email) $("oEmail").value = email;
+    $("oMsg").className = "msg ok"; $("oMsg").textContent = `Signed in with ${by}${email ? " as " + email : ""}. Now check the Computer ID and pay.`;
+  };
+  const load = src => new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.async = true; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+  let ready = false;
+  window.flSso = async () => {
+    if (ready) return; ready = true;
+    const g = C.googleClientId, a = C.apple && C.apple.clientId;
+    if (!g && !a) return;
+    $("sso").hidden = false; $("ssoOr").hidden = false;
+    if (g) try {
+      await load("https://accounts.google.com/gsi/client");
+      google.accounts.id.initialize({ client_id: g, callback: r => { const p = jwt(r.credential); signedIn(p.name, p.email, "Google"); } });
+      google.accounts.id.renderButton($("gBtn"), { theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: Math.min(460, $("gBtn").clientWidth || 320) });
+    } catch (e) { $("gBtn").hidden = true; }
+    if (a) try {
+      await load("https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js");
+      AppleID.auth.init({ clientId: a, scope: "name email", redirectURI: C.apple.redirectURI || location.origin + location.pathname, usePopup: true });
+      $("aBtn").hidden = false;
+      $("aBtn").addEventListener("click", async () => {
+        try {
+          const r = await AppleID.auth.signIn(), p = jwt(r.authorization.id_token), n = r.user && r.user.name;
+          signedIn(n ? [n.firstName, n.lastName].filter(Boolean).join(" ") : "", p.email, "Apple");
+        } catch (e) { /* closed by the visitor */ }
+      });
+    } catch (e) { $("aBtn").hidden = true; }
+  };
+  if (dlg.open) window.flSso();
+}
 
 // support
 $("supportForm").addEventListener("submit", e => {

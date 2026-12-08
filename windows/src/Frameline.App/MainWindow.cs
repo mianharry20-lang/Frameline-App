@@ -26,7 +26,24 @@ public sealed class MainWindow : Window
     readonly List<(Module module, ToggleButton button)> tabs = new();
     DispatcherTimer? toastTimer;
 
-    public MainWindow(AppState state, bool startEmpty = false)
+    /// Shows or hides the free-trial bar.
+    public void ShowTrial(Frameline.Licensing.TrialStatus? t)
+    {
+        trialBar.IsVisible = t is { Phase: Frameline.Licensing.TrialPhase.Active };
+        if (t != null) trialText.Text = Frameline.Licensing.Trial.Message(t) + "  ·  everything works, nothing is limited";
+    }
+
+    void EnterKeys()
+    {
+        var aw = new ActivationWindow(Frameline.Licensing.LicenseState.Missing, TrialStore.Current(), duringTrial: true);
+        aw.Activated += () => { aw.Close(); ShowTrial(null); Flash("Frameline is activated. Thank you!"); };
+        _ = aw.ShowDialog(this);
+    }
+
+    readonly Border trialBar = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(38, 107, 199, 255)), BorderBrush = new SolidColorBrush(Color.FromArgb(70, 107, 199, 255)), BorderThickness = new Thickness(0, 0, 0, 0.8), Padding = new Thickness(16, 6) };
+    readonly TextBlock trialText = new() { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Ui.Strong, VerticalAlignment = VerticalAlignment.Center };
+
+    public MainWindow(AppState state, bool startEmpty = false, Frameline.Licensing.TrialStatus? trial = null)
     {
         Instance = this; S = state;
         Title = "Frameline"; Width = 1480; Height = 920; MinWidth = 1100; MinHeight = 680;
@@ -83,6 +100,23 @@ public sealed class MainWindow : Window
             else BeginMoveDrag(e);
         };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+        // free trial: days left, Buy now (opens the order page with this computer's ID) and Enter keys
+        var trialRow = new DockPanel();
+        var trialBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buyNow = Ui.Button("Buy now", () => { }, "Open the order page with this computer's ID filled in", prominent: true);
+        buyNow.Click += async (_, _) =>
+        {
+            var link = TrialStore.BuyLink;
+            if (link.Length > 0) { _ = Launcher.LaunchUriAsync(new Uri(link)); return; }
+            EnterKeys();   // no website address yet: the activation window shows the ID, Copy and the steps
+            await Task.CompletedTask;
+        };
+        var keys = Ui.Button("Enter keys", EnterKeys, "Activate with the product key and licence key from your email");
+        trialBtns.Children.Add(buyNow); trialBtns.Children.Add(keys);
+        DockPanel.SetDock(trialBtns, Dock.Right); trialRow.Children.Add(trialBtns); trialRow.Children.Add(trialText);
+        trialBar.Child = trialRow;
+        DockPanel.SetDock(trialBar, Dock.Top); root.Children.Add(trialBar);
+        ShowTrial(trial);
         var body = new Grid();
         body.Children.Add(Library); body.Children.Add(Develop); body.Children.Add(Cull);
         toast.Child = toastText; busy.Child = busyText;

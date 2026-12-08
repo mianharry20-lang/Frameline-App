@@ -6,6 +6,10 @@ import AppKit
 /// and one button that takes both keys out of the email the customer copied.
 struct ActivationView: View {
     @EnvironmentObject var state: AppState
+    /// Opened from the trial bar: closing it goes back to Frameline instead of quitting.
+    var duringTrial = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var buyCopied = false
     @State private var product = LicenseStore.load().product ?? ""
     @State private var license = ""
     @State private var message = ""
@@ -27,6 +31,14 @@ struct ActivationView: View {
                     }
                 }
                 .padding(.bottom, 4)
+                if let t = state.trial {
+                    Text(Trial.message(t)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.strong)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill((t.phase == .ended ? Color(red: 1, green: 0.54, blue: 0.5) : Theme.accent).opacity(0.16)))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder((t.phase == .ended ? Color(red: 1, green: 0.54, blue: 0.5) : Theme.accent).opacity(0.45), lineWidth: 0.8))
+                        .padding(.top, 4)
+                }
 
                 // step 1: Computer ID and buying
                 step("1", "Get your licence")
@@ -42,12 +54,27 @@ struct ActivationView: View {
                         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(computerID, forType: .string); copied = true
                     }
                 }
-                if let buy = License.buyLink(computerID) {
-                    prominent("Buy Frameline") { NSWorkspace.shared.open(buy) }.padding(.top, 6)
-                    hint("Opens the order page with your Computer ID already filled in. Pay there, and your keys come by email.")
-                } else {
-                    hint("Press Copy and paste the ID into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email.")
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        prominent(buyCopied ? "Computer ID copied ✓" : "Buy now") {
+                            if let buy = License.buyLink(computerID) { NSWorkspace.shared.open(buy); return }
+                            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(computerID, forType: .string); buyCopied = true
+                        }
+                        hint(License.buyLink(computerID) != nil
+                             ? "Buy now opens the order page with your Computer ID already filled in. Pay there, and your keys come by email."
+                             : "Press Buy now: your Computer ID is copied. Paste it into the order form on the Frameline website, or send it to Haris on WhatsApp. Your keys come by email.")
+                    }
+                    Spacer(minLength: 0)
+                    // on a phone: scan the code and the order page opens there with this Mac's ID filled in
+                    if let link = License.buyLink(computerID), let qr = Trial.qrCode(link.absoluteString) {
+                        VStack(spacing: 4) {
+                            Image(nsImage: qr).interpolation(.none).resizable().frame(width: 104, height: 104)
+                                .padding(4).background(RoundedRectangle(cornerRadius: 8).fill(.white))
+                            Text("Or scan with\nyour phone").font(.system(size: 11)).foregroundStyle(Theme.dim).multilineTextAlignment(.center)
+                        }
+                    }
                 }
+                .padding(.top, 6)
 
                 // step 2: keys from the email
                 step("2", "Paste the keys from your email")
@@ -77,7 +104,7 @@ struct ActivationView: View {
                     Text(message).font(.system(size: 12.5)).foregroundStyle(failed ? Color(red: 1, green: 0.54, blue: 0.5) : .green)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
-                Button("Quit") { NSApp.terminate(nil) }.padding(.top, 10)
+                Button(duringTrial ? "Back to Frameline" : "Quit") { if duringTrial { dismiss() } else { NSApp.terminate(nil) } }.padding(.top, 10)
                 Text("The keys are checked on this Mac only: Frameline sends nothing over the internet, and never your photos.")
                     .font(.system(size: 11)).foregroundStyle(Theme.faint).padding(.top, 8)
             }

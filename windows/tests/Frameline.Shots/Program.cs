@@ -89,6 +89,16 @@ async Task<int> Script()
     act.CaptureRenderedFrame()?.Save(Path.Combine(outDir, "0-activation.png"));
     Console.WriteLine("SHOT 0-activation");
     act.Close();
+    var ended = new ActivationWindow(Frameline.Licensing.LicenseState.Missing, new Frameline.Licensing.TrialStatus(Frameline.Licensing.TrialPhase.Ended, 0, 0, false));
+    ended.Show();
+    await Task.Delay(800);
+    AvaloniaHeadlessPlatform.ForceRenderTimerTick(); await Task.Delay(50);
+    ended.CaptureRenderedFrame()?.Save(Path.Combine(outDir, "0-trial-ended.png"));
+    Console.WriteLine("SHOT 0-trial-ended");
+    ended.Close();
+    w.ShowTrial(new Frameline.Licensing.TrialStatus(Frameline.Licensing.TrialPhase.Active, 5, 0, false));
+    await snap("9-trial-bar", 800);
+    w.ShowTrial(null);
     try { Directory.Delete(Path.GetDirectoryName(lib)!, true); } catch { }
     return result;
 }

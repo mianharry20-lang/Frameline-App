@@ -50,13 +50,15 @@ public sealed class App : Application
                     base.OnFrameworkInitializationCompleted();
                     return;
                 }
-                var aw = new ActivationWindow(license);
-                d.MainWindow = aw;
-                aw.Activated += () =>
+                // not activated: the free trial runs the full app for 7 days, then the window locks
+                var trial = TrialStore.Current();
+                if (trial.Phase == Frameline.Licensing.TrialPhase.Active)
                 {
-                    var main = new MainWindow(new AppState());
-                    d.MainWindow = main; main.Show(); aw.Close();
-                };
+                    var tw = new MainWindow(new AppState(), trial: trial);
+                    d.MainWindow = tw;
+                    WatchTrial(d);
+                }
+                else Lock(d, license, trial);
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
@@ -71,6 +73,38 @@ public sealed class App : Application
             else d.MainWindow = new MainWindow(state);
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// Shows the activation window instead of the app; once the keys are in, the app opens.
+    static void Lock(IClassicDesktopStyleApplicationLifetime d, Frameline.Licensing.LicenseState license, Frameline.Licensing.TrialStatus trial)
+    {
+        var aw = new ActivationWindow(license, trial);
+        aw.Activated += () =>
+        {
+            var main = new MainWindow(new AppState());
+            d.MainWindow = main; main.Show(); aw.Close();
+        };
+        var old = d.MainWindow;
+        d.MainWindow = aw;
+        if (old != null) { aw.Show(); old.Close(); }
+    }
+
+    /// While the trial runs, checks every 20 minutes whether it has ended (the app may stay open for days).
+    static void WatchTrial(IClassicDesktopStyleApplicationLifetime d)
+    {
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(20) };
+        timer.Tick += (_, _) =>
+        {
+            if (Frameline.Licensing.LicenseStore.Current().state == Frameline.Licensing.LicenseState.Valid) { timer.Stop(); return; }
+            var t = TrialStore.Current();
+            if (d.MainWindow is MainWindow m) m.ShowTrial(t);
+            if (t.Phase == Frameline.Licensing.TrialPhase.Ended)
+            {
+                timer.Stop();
+                Lock(d, Frameline.Licensing.LicenseState.Missing, t);
+            }
+        };
+        timer.Start();
     }
 }
 
