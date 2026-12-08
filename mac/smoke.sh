@@ -78,32 +78,40 @@ if [ ! -e "$CLAUDE_CFG" ]; then
 fi
 open -n "$APP" --args -SBHAppearance dark
 sleep 8
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sbh_status","arguments":{}}}' \
-  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_photos","arguments":{"scope":"all","limit":3}}}' \
-  '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"view_photo","arguments":{"id":"sample1.jpg","size":512}}}' \
-  '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"edit_photo","arguments":{"ids":["sample2.jpg"],"settings":{"exposure":0.3,"temp":12},"label":"smoke test"}}}' \
-  | "$APP/Contents/MacOS/Frameline" --mcp > "$OUT/mcp.txt" 2>&1
-python3 - "$OUT/mcp.txt" > "$OUT/mcp-check.txt" <<'PY2'
-import json, sys
-res = {}
-for line in open(sys.argv[1]):
-    try: m = json.loads(line)
-    except Exception: print("bad line:", line[:200]); continue
-    res[m.get("id")] = m
-def ok(name, cond): print(("PASS " if cond else "FAIL ") + name)
-ok("mcp initialize", res.get(1, {}).get("result", {}).get("serverInfo", {}).get("name") == "frameline")
-ok("mcp tools/list", len(res.get(2, {}).get("result", {}).get("tools", [])) >= 10)
-st = res.get(3, {}).get("result", {})
-ok("mcp sbh_status reaches the app", not st.get("isError") and "photos_total" in st.get("content", [{}])[0].get("text", ""))
-ok("mcp list_photos", "sample" in json.dumps(res.get(4, {}).get("result", {})))
-img = res.get(5, {}).get("result", {}).get("content", [{}])[0]
-ok("mcp view_photo returns a jpeg", img.get("type") == "image" and len(img.get("data", "")) > 1000)
-ed = res.get(6, {}).get("result", {})
-ok("mcp edit_photo", not ed.get("isError") and '"edited"' in ed.get("content", [{}])[0].get("text", ""))
-for k in (3, 4, 6): print(json.dumps(res.get(k, {}))[:600])
+# drive "Frameline --mcp" the way Claude does: one request at a time, using the photo ids it gives back
+python3 - "$APP/Contents/MacOS/Frameline" "$OUT/mcp.txt" > "$OUT/mcp-check.txt" <<'PY2'
+import json, subprocess, sys
+p = subprocess.Popen([sys.argv[1], "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+log = open(sys.argv[2], "w"); n = [0]
+def rpc(method, params=None, notify=False):
+    msg = {"jsonrpc": "2.0", "method": method}
+    if params is not None: msg["params"] = params
+    if not notify: n[0] += 1; msg["id"] = n[0]
+    p.stdin.write(json.dumps(msg) + "\n"); p.stdin.flush()
+    if notify: return {}
+    line = p.stdout.readline(); log.write(line)
+    try: return json.loads(line)
+    except Exception: return {}
+def tool(name, args):
+    r = rpc("tools/call", {"name": name, "arguments": args}).get("result", {})
+    txt = (r.get("content") or [{}])[0].get("text", "")
+    return r, txt
+def ok(name, cond, extra=""): print(("PASS " if cond else "FAIL ") + name + (f"  ({extra})" if extra else ""))
+ok("mcp initialize", rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "1"}}).get("result", {}).get("serverInfo", {}).get("name") == "frameline")
+rpc("notifications/initialized", notify=True)
+ok("mcp tools/list", len(rpc("tools/list").get("result", {}).get("tools", [])) >= 10)
+st, t = tool("sbh_status", {})
+ok("mcp sbh_status reaches the app", not st.get("isError") and "photos_total" in t)
+lp, t = tool("list_photos", {"scope": "all", "limit": 3})
+try: ids = [x["id"] for x in json.loads(t).get("photos", [])]
+except Exception: ids = []
+ok("mcp list_photos gives photo ids", not lp.get("isError") and len(ids) >= 2, f"{len(ids)} ids")
+ok("mcp list_photos shows no file names", ".jpg" not in t.lower() and "sample" not in t.lower())
+vp, t = tool("view_photo", {"id": ids[0] if ids else "x", "size": 512})
+ok("mcp view_photo refuses (client photos never reach Claude)", vp.get("isError") and not any(c.get("type") == "image" for c in vp.get("content", [])))
+ed, t = tool("edit_photo", {"ids": ids[1:2], "settings": {"exposure": 0.3, "temp": 12}, "label": "smoke test"})
+ok("mcp edit_photo", not ed.get("isError") and '"edited"' in t, t[:120])
+p.stdin.close(); p.wait(timeout=20)
 PY2
 cat "$OUT/mcp-check.txt"
 grep -q "^FAIL" "$OUT/mcp-check.txt" && { echo "CLAUDE CONNECTOR TEST FAILED"; status=1; }
