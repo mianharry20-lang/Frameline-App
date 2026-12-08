@@ -28,6 +28,6 @@ window.BILDFANG_SITE = {
   // website address (both registered at developer.apple.com → Identifiers → Services IDs). Leave "" to hide it.
   apple: { clientId: "", redirectURI: "" },
   // The free 7-day trial downloads (your Google Drive / release links). Leave "" to ask by WhatsApp.
-  downloads: { mac: "", windows: "" },
+  downloads: { mac: "https://github.com/mianharry20-lang/Frameline-App/releases/download/mac-latest-intel/Bildfang-mac.zip", windows: "https://github.com/mianharry20-lang/Frameline-App/releases/download/windows-latest/Bildfang-Setup.exe" },
   version: "1.7",
 };
