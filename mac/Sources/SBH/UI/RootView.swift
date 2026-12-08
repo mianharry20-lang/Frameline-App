@@ -80,6 +80,10 @@ struct RootView: View {
             return true
         }
         .sheet(isPresented: $state.needsLibraryChoice) { LibraryChooser().environmentObject(state) }
+        .sheet(isPresented: $state.showBranding) { BrandingSheet().environmentObject(state) }
+        .overlay {
+            if let q = state.splashQuote { SplashView(quote: q).environmentObject(state).transition(.opacity) }
+        }
         .sheet(isPresented: $state.showExport) { ExportSheet().environmentObject(state) }
         .sheet(isPresented: $state.showRetouch) { RetouchSheet().environmentObject(state) }
         .sheet(isPresented: $state.showCameraSync) { CameraSyncSheet().environmentObject(state) }
@@ -102,13 +106,22 @@ struct TopBar: View {
         HStack(spacing: 12) {
             Spacer().frame(width: 64)   // traffic lights
             HStack(spacing: 7) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high)
-                    .frame(width: 30, height: 30)
+                Image(nsImage: Branding.logo() ?? NSApp.applicationIconImage).resizable().interpolation(.high)
+                    .aspectRatio(contentMode: .fit).frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Bildfang").font(.system(size: 14, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.strong)
-                    Text("by Haris").font(.system(size: 9)).foregroundStyle(Theme.dim)
+                    if Branding.name.isEmpty {
+                        Text("Bildfang").font(.system(size: 14, weight: .heavy)).tracking(0.6).foregroundStyle(Theme.strong)
+                        Text("by Haris").font(.system(size: 9)).foregroundStyle(Theme.dim)
+                    } else {
+                        Text(Branding.name).font(.system(size: 14, weight: .heavy)).foregroundStyle(Theme.strong).lineLimit(1)
+                        Text("Bildfang").font(.system(size: 9)).foregroundStyle(Theme.dim)
+                    }
                 }
+                .frame(maxWidth: 260, alignment: .leading)
             }
+            .id(state.brandVersion)
+            .onTapGesture(count: 2) { state.showBranding = true }
+            .help("Studio Branding: double-click to change your studio name and logo")
             .fixedSize()
             Spacer(minLength: 8)
             // Crystal segmented switch

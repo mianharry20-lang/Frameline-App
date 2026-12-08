@@ -1,5 +1,5 @@
 {
-  "about": "Bildfang reads this file only when someone clicks Check for Updates. Raise the version and add the download link when you publish a new build.",
+  "about": "Bildfang reads this file once a day when it starts (and when someone clicks Check for Updates). To announce a new build: raise the version here and keep the download link pointing at the new file. Every customer then sees an Update available message.",
   "mac": {
     "version": "1.7",
     "download": "https://github.com/mianharry20-lang/Frameline-App/releases/download/mac-latest-intel/Bildfang-mac.zip"
@@ -8,5 +8,5 @@
     "version": "1.7.0",
     "download": "https://github.com/mianharry20-lang/Frameline-App/releases/download/windows-latest/Bildfang-Setup.exe"
   },
-  "notes": "Client Gallery, Album Design, Night Mode, Find People, Multi-Camera Sync, Portrait Retouch, Instagram sizes and logo watermark and Check for Updates."
+  "notes": "Client Gallery, Album Design, Night Mode, Find People, Multi-Camera Sync, Portrait Retouch, Instagram sizes and logo watermark Check for Updates, Studio Branding with your own name and logo, and a welcome screen."
 }

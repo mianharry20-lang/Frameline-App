@@ -552,12 +552,47 @@ extension AppState {
             }
         }
 
-        // ───────── Update check (only on click)
+        // ───────── Update check (menu + automatic)
         do {
             let j = #"{"mac":{"version":"1.10","download":"http://bad"},"windows":{"version":"1.6.0","download":""},"notes":"n"}"#.data(using: .utf8)!
             let m = UpdateCheck.parse(j, platform: "mac", current: "1.9.2")
             log.check("update check compares versions and keeps only https links", m?.newer == true && m?.download == "" && UpdateCheck.compare("1.6", "1.6.0") == 0
                       && UpdateCheck.parse(Data("x".utf8), platform: "mac", current: "1") == nil && UpdateCheck.parse(j, platform: "windows", current: "1.6")?.newer == false)
+            // automatic check: announces only a newer, not-skipped version; at most once every 20 hours; can be off
+            let ud = UserDefaults.standard, oldAuto = ud.object(forKey: "update.auto"), oldLast = ud.object(forKey: "update.last")
+            let skipOK = m.map { UpdateCheck.shouldAnnounce($0, skipped: "") && !UpdateCheck.shouldAnnounce($0, skipped: "1.10.0") } ?? false
+            ud.set(Date().timeIntervalSince1970 - 3600, forKey: "update.last"); UpdateCheck.auto = true
+            let notYet = !UpdateCheck.autoDue()
+            ud.set(Date().timeIntervalSince1970 - 21 * 3600, forKey: "update.last")
+            let due = UpdateCheck.autoDue()
+            UpdateCheck.auto = false; let off = !UpdateCheck.autoDue()
+            if let v = oldAuto { ud.set(v, forKey: "update.auto") } else { ud.removeObject(forKey: "update.auto") }
+            if let v = oldLast { ud.set(v, forKey: "update.last") } else { ud.removeObject(forKey: "update.last") }
+            log.check("automatic update check: once a day, skip a version, can be turned off", skipOK && notYet && due && off)
+        }
+
+        // ───────── Studio branding and the welcome screen
+        do {
+            let oldName = Branding.name, oldTag = Branding.tagline, hadLogo = Branding.logo() != nil
+            Branding.name = "  SBH – Shot by Haris "; Branding.tagline = "Wedding Photography"
+            log.check("studio name is saved (trimmed)", Branding.name == "SBH – Shot by Haris" && Branding.tagline == "Wedding Photography")
+            let png = FileManager.default.temporaryDirectory.appendingPathComponent("sbh-test-logo.png")
+            let big = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                       isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            try? big.representation(using: .png, properties: [:])?.write(to: png)
+            if !hadLogo {
+                let ok = Branding.setLogo(from: png)
+                let l = Branding.logo()
+                let px = l.flatMap { $0.representations.first }.map { max($0.pixelsWide, $0.pixelsHigh) } ?? 0
+                log.check("studio logo is stored, at most 512 px", ok && l != nil && px > 0 && px <= 512, "\(px) px")
+                Branding.removeLogo()
+                log.check("studio logo can be removed", Branding.logo() == nil)
+            }
+            let q1 = Branding.nextQuote(), q2 = Branding.nextQuote()
+            log.check("welcome screen shows a different line each start", !q1.isEmpty && q1 != q2 && Branding.quotes.count >= 20)
+            log.check("no welcome screen or branding question during automatic tests", Branding.automated && splashQuote == nil && !showBranding)
+            Branding.name = oldName; Branding.tagline = oldTag
+            brandChanged()
         }
 
         // ───────── Album design

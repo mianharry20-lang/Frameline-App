@@ -192,6 +192,28 @@ public static class SelfTest
             check("decoy outside the library survives delete-all", File.Exists(decoy));
             check("catalog empty after delete-all", S.Library.Photos.Count == 0);
 
+            // studio branding and the welcome screen
+            {
+                string oldName = Branding.Name, oldTag = Branding.Tagline; bool hadLogo = File.Exists(Branding.LogoPath);
+                Branding.Name = "  SBH – Shot by Haris  "; Branding.Tagline = "Weddings";
+                bool nameOk = Branding.Name == "SBH – Shot by Haris" && Branding.Tagline == "Weddings";
+                Branding.NotifyChanged();
+                bool logoOk = true, removeOk = true;
+                if (!hadLogo)
+                {
+                    var big = Path.Combine(root, "logo.png");
+                    using (var bmp = new SkiaSharp.SKBitmap(1200, 600)) { bmp.Erase(new SkiaSharp.SKColor(200, 30, 60, 255)); using var im = SkiaSharp.SKImage.FromBitmap(bmp); using var d = im.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100); File.WriteAllBytes(big, d.ToArray()); }
+                    logoOk = Branding.SetLogo(big) && Branding.Logo() is { } lb && Math.Max(lb.PixelSize.Width, lb.PixelSize.Height) <= 512;
+                    Branding.RemoveLogo(); removeOk = !File.Exists(Branding.LogoPath) && Branding.Logo() == null;
+                }
+                var q1 = Branding.NextQuote(); var q2 = Branding.NextQuote();
+                check("studio branding: name and tagline saved, trimmed", nameOk);
+                check("studio branding: logo stored at most 512 px, and can be removed", logoOk && removeOk);
+                check("welcome screen: a different motivational line each start", q1 != q2 && Branding.Quotes.Length >= 20);
+                check("no welcome screen or questions during automated tests", Branding.Automated && !BrandingDialog.IsOpen);
+                Branding.Name = oldName; Branding.Tagline = oldTag; Branding.NotifyChanged();
+            }
+
             // preferences hold no photo data
             var prefs = File.Exists(Path.Combine(Prefs.Dir, "prefs.json")) ? File.ReadAllText(Path.Combine(Prefs.Dir, "prefs.json")) : "";
             check("preferences hold no photo names or settings", !prefs.Contains("test1") && !prefs.Contains("exposure"));

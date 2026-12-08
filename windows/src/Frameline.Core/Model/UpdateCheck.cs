@@ -40,6 +40,12 @@ public static class UpdateCheck
         return 0;
     }
 
+    /// Automatic check on start: at most once every 20 hours, and only while switched on.
+    public static bool AutoDue(bool on, double lastUnix, double nowUnix) => on && (lastUnix <= 0 || nowUnix - lastUnix > 20 * 3600 || nowUnix < lastUnix);
+
+    /// The automatic check announces only a newer version the user did not choose to skip.
+    public static bool ShouldAnnounce(Info info, string? skipped) => info.Newer && (string.IsNullOrEmpty(skipped) || Compare(info.Latest, skipped) != 0);
+
     public static async Task<(Info? info, string? error)> Run(string url, string platform, string current)
     {
         if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return (null, "The update address must start with https://");

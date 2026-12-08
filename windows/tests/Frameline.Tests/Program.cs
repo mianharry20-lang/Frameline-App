@@ -445,6 +445,10 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("update check compares versions and keeps only https links", w is { Newer: true, Download: "https://example.com/x.exe" } && m is { Newer: false, Download: "" }
         && UpdateCheck.Compare("1.6", "1.6.0") == 0 && UpdateCheck.Parse("nonsense", "mac", "1") == null);
     var repo = Path.Combine(AppContext.BaseDirectory, "../../../../../../update.json");
+    { var nw = new UpdateCheck.Info("1.10", "", "", true); double now = 2_000_000_000;
+      Check("automatic update check: once a day, skip a version, can be turned off",
+        UpdateCheck.AutoDue(true, 0, now) && !UpdateCheck.AutoDue(true, now - 3600, now) && UpdateCheck.AutoDue(true, now - 21 * 3600, now) && !UpdateCheck.AutoDue(false, 0, now)
+        && UpdateCheck.ShouldAnnounce(nw, null) && !UpdateCheck.ShouldAnnounce(nw, "1.10.0") && UpdateCheck.ShouldAnnounce(nw, "1.9") && !UpdateCheck.ShouldAnnounce(nw with { Newer = false }, null)); }
     if (File.Exists(repo)) Check("update.json in the repository is valid", UpdateCheck.Parse(File.ReadAllText(repo), "windows", "0") is { Newer: true } && UpdateCheck.Parse(File.ReadAllText(repo), "mac", "0") != null);
 }
 

@@ -60,17 +60,10 @@ public sealed class MainWindow : Window
         var root = new DockPanel();
         var top = new Grid { Background = Ui.Bar, Height = 52, ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
         // brand
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        try
-        {
-            var logo = new Image { Width = 28, Height = 28, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))) };
-            brand.Children.Add(new Border { CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = logo });
-        }
-        catch { }
-        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = -2 };
-        names.Children.Add(Ui.Label("Bildfang", 14, Ui.Strong, FontWeight.Bold));
-        names.Children.Add(Ui.Label("by Haris", 9.5, Ui.Dim));
-        brand.Children.Add(names);
+        var brand = brandPanel;
+        RefreshBrand();
+        Branding.Changed += RefreshBrand;
+        brandPanel.PointerPressed += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; _ = BrandingDialog.Show(); } };
         top.Children.Add(brand);
         // module switcher: a pill with the selected tab in the accent gradient
         var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -89,9 +82,14 @@ public sealed class MainWindow : Window
         var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Bildfang library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
         var exp = Ui.Button("⤴  Export", () => _ = ExportDialog.Show(), "Export the selected photos (Ctrl+Shift+E)"); exp.Margin = new Thickness(0);
         var more = new Button { Content = "⋯", FontSize = 15, Padding = new Thickness(10, 2), Background = Ui.Fill, Foreground = Ui.Text, CornerRadius = new CornerRadius(8) };
-        ToolTip.SetTip(more, "More: check for updates, version");
+        ToolTip.SetTip(more, "More: studio branding, updates, version");
         var mf = new MenuFlyout();
+        var brandItem = new MenuItem { Header = "Studio Branding…" }; brandItem.Click += (_, _) => _ = BrandingDialog.Show(); mf.Items.Add(brandItem);
+        mf.Items.Add(new Separator());
         var upd = new MenuItem { Header = "Check for Updates…" }; upd.Click += (_, _) => _ = UpdateDialog.Show(); mf.Items.Add(upd);
+        var autoUpd = new MenuItem { Header = "Check for Updates Automatically", ToggleType = MenuItemToggleType.CheckBox, IsChecked = UpdateDialog.Auto };
+        autoUpd.Click += (_, _) => { UpdateDialog.Auto = !UpdateDialog.Auto; autoUpd.IsChecked = UpdateDialog.Auto; };
+        mf.Items.Add(autoUpd);
         var ver = new MenuItem { Header = $"Bildfang {UpdateDialog.Current}", IsEnabled = false }; mf.Items.Add(ver);
         more.Flyout = mf;
         actions.Children.Add(imp); actions.Children.Add(exp); actions.Children.Add(more);
@@ -128,7 +126,9 @@ public sealed class MainWindow : Window
         toast.Child = toastText; busy.Child = busyText;
         body.Children.Add(toast); body.Children.Add(busy);
         root.Children.Add(body);
-        Content = root;
+        var shell = new Grid();
+        shell.Children.Add(root);
+        Content = shell;
 
         S.Toast += Flash;
         S.Busy += m => { busy.IsVisible = m != null; busyText.Text = m ?? ""; };
@@ -145,10 +145,98 @@ public sealed class MainWindow : Window
         Closing += (_, _) => { S.Library?.SaveNow(); };
         if (!startEmpty) Opened += async (_, _) =>
         {
+            bool splash = Branding.SplashOn && !Branding.Automated;
+            if (splash) _ = RunSplash(shell, Branding.NextQuote());
+            if (!Branding.Automated) _ = UpdateDialog.AutoCheck(() => splashOn || BrandingDialog.IsOpen || choosingLibrary || !IsActive);
             var saved = Prefs.Str("library");
             if (saved != null && Directory.Exists(saved)) S.OpenLibrary(saved);
-            else await ChooseLibrary(first: true);
+            else { choosingLibrary = true; try { await ChooseLibrary(first: true); } finally { choosingLibrary = false; } }
+            if (!splash) { await Task.Delay(800); await AskBrandingIfNeeded(); }
         };
+    }
+
+    // MARK: studio branding (top bar) and the welcome screen
+    readonly StackPanel brandPanel = new() { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
+    bool splashOn, choosingLibrary;
+
+    static Avalonia.Media.Imaging.Bitmap? AppIcon()
+    {
+        try { return new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Bildfang/Assets/icon-256.png"))); } catch { return null; }
+    }
+
+    void RefreshBrand()
+    {
+        brandPanel.Children.Clear();
+        var custom = Branding.Logo();
+        var pic = custom ?? AppIcon();
+        if (pic != null)
+        {
+            var img = new Image { Width = custom != null ? 34 : 28, Height = 28, Stretch = Stretch.Uniform, Source = pic };
+            brandPanel.Children.Add(custom != null ? img : new Border { CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = img });
+        }
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = -2 };
+        bool own = Branding.Name != "";
+        var title = Ui.Label(own ? Branding.Name : "Bildfang", 14, Ui.Strong, FontWeight.Bold); title.MaxWidth = 260;
+        names.Children.Add(title);
+        names.Children.Add(Ui.Label(own ? "Bildfang" : "by Haris", 9.5, Ui.Dim));
+        brandPanel.Children.Add(names);
+        ToolTip.SetTip(brandPanel, "Double-click to set your studio name and logo");
+    }
+
+    async Task AskBrandingIfNeeded()
+    {
+        if (Branding.Asked || Branding.Automated || S.Library == null || splashOn || BrandingDialog.IsOpen) return;
+        await BrandingDialog.Show(firstStart: true);
+    }
+
+    /// Motivational line while the library opens (at least 2.6 s, at most 8 s), then the studio's welcome, then a fade.
+    async Task RunSplash(Grid shell, string quote)
+    {
+        splashOn = true;
+        var bg = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.Parse("#0D1119"), 0), new GradientStop(Color.Parse("#17122A"), 1) },
+        };
+        var layer = new Grid { Background = bg, Opacity = 1 };
+        layer.Transitions = new Avalonia.Animation.Transitions { new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(700) } };
+        // phase 1: the quote
+        var q = new StackPanel { Spacing = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 760, Opacity = 0 };
+        q.Transitions = new Avalonia.Animation.Transitions { new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(600) } };
+        q.Children.Add(new TextBlock { Text = "\u201C" + quote + "\u201D", FontFamily = new FontFamily("Georgia, Cambria, Times New Roman, serif"), FontSize = 30, FontStyle = FontStyle.Italic, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
+        q.Children.Add(new ProgressBar { IsIndeterminate = true, Width = 140, Height = 3, MinHeight = 3, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.AccentGradient, Background = Ui.Fill });
+        layer.Children.Add(q);
+        shell.Children.Add(layer);
+        await Task.Delay(30); q.Opacity = 1;
+        var t0 = DateTime.UtcNow;
+        bool hasSaved = Prefs.Str("library") is { } p && Directory.Exists(p);
+        while (true)
+        {
+            double el = (DateTime.UtcNow - t0).TotalSeconds;
+            if (el >= 8 || (el >= 2.6 && (S.Library != null || !hasSaved || choosingLibrary))) break;
+            await Task.Delay(100);
+        }
+        // phase 2: welcome with the studio's logo and name
+        q.Opacity = 0; await Task.Delay(450);
+        layer.Children.Remove(q);
+        var welcome = new StackPanel { Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
+        welcome.Transitions = new Avalonia.Animation.Transitions { new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(600) } };
+        var custom = Branding.Logo();
+        if ((custom ?? AppIcon()) is { } pic)
+        {
+            var img = new Image { Width = 150, Height = 150, Stretch = Stretch.Uniform, Source = pic, HorizontalAlignment = HorizontalAlignment.Center };
+            welcome.Children.Add(custom != null ? img : new Border { CornerRadius = new CornerRadius(32), ClipToBounds = true, Child = img, HorizontalAlignment = HorizontalAlignment.Center });
+        }
+        welcome.Children.Add(new TextBlock { Text = Branding.Name != "" ? "Welcome, " + Branding.Name : "Welcome to Bildfang", FontSize = 30, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 800 });
+        if (Branding.Tagline != "") welcome.Children.Add(new TextBlock { Text = Branding.Tagline, FontSize = 15, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center });
+        layer.Children.Add(welcome);
+        await Task.Delay(30); welcome.Opacity = 1;
+        await Task.Delay(1700);
+        // fade out into the app
+        layer.Opacity = 0; await Task.Delay(750);
+        shell.Children.Remove(layer);
+        splashOn = false;
+        await AskBrandingIfNeeded();
     }
 
     Module shown = Module.Library;
@@ -215,6 +303,7 @@ public sealed class MainWindow : Window
     // MARK: keyboard (single keys like Lightroom; ignored while typing)
     void OnKey(object? sender, KeyEventArgs e)
     {
+        if (splashOn) { e.Handled = true; return; }
         if (FocusManager?.GetFocusedElement() is TextBox) return;
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         bool handled = true;

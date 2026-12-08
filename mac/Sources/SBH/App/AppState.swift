@@ -92,6 +92,10 @@ final class AppState: ObservableObject {
     @Published var showClaudeConnect = false
     @Published var claudeConnected = ClaudeDesktopConfig.isConnected()
     @Published var showShortcuts = false
+    /// Studio branding: the first-start question, and the welcome screen at every start
+    @Published var showBranding = false
+    @Published var splashQuote: String? = nil
+    @Published var brandVersion = 0
     @Published var recordingShortcut: String?               // action id waiting for a key press
     @Published var recordedShortcut: (id: String, shortcut: Shortcut)?
     struct VisibleKey: Equatable { var lib: ObjectIdentifier; var revision: Int; var filter: LibraryFilter; var sort: SortOrder }
@@ -154,6 +158,9 @@ final class AppState: ObservableObject {
     private func start() {
         guard !started else { return }
         started = true
+        if Branding.splashOn && !Branding.automated { splashQuote = Branding.nextQuote() }
+        else { Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 800_000_000); self?.askBrandingIfNeeded() } }
+        UpdateCheck.autoCheck(state: self)  // at most once a day, silent unless a new version is out
         engine.warmUp()                     // compile the GPU effects in the background, so the first edit is quick
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
@@ -224,6 +231,7 @@ final class AppState: ObservableObject {
             libSink = lib.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
             UserDefaults.standard.set(url.path, forKey: "libraryPath")
             needsLibraryChoice = false
+            if splashQuote == nil { Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 600_000_000); self?.askBrandingIfNeeded() } }
             let last = UserDefaults.standard.string(forKey: "activeID").flatMap(UUID.init(uuidString:))
             setActive(lib.photo(last)?.id ?? visible.first?.id)
         } catch {
@@ -1132,7 +1140,7 @@ final class AppState: ObservableObject {
             return true
         }
         if let r = NSApp.keyWindow?.firstResponder, r is NSTextView { return false }
-        if NSApp.modalWindow != nil || groupDialog != nil || showExport || showRetouch || showCameraSync || showProofing || showImportPicks || album != nil || showShortcuts || showCull || showClaudeConnect { return false }
+        if NSApp.modalWindow != nil || splashQuote != nil || showBranding || groupDialog != nil || showExport || showRetouch || showCameraSync || showProofing || showImportPicks || album != nil || showShortcuts || showCull || showClaudeConnect { return false }
         guard let sc = Shortcut(event: e) else { return false }
         return KeyMap.handle(sc, self)
     }
@@ -1245,4 +1253,14 @@ extension AppState {
         Album.save(lib, d); refreshAlbums()
         album = d
     }
+}
+
+extension AppState {
+    func splashDone() { splashQuote = nil; askBrandingIfNeeded() }
+    /// First start only, once a library is open and nothing else is on screen.
+    func askBrandingIfNeeded() {
+        guard !Branding.asked, !Branding.automated, library != nil, !needsLibraryChoice, !showActivation, splashQuote == nil else { return }
+        showBranding = true
+    }
+    func brandChanged() { brandVersion += 1 }
 }

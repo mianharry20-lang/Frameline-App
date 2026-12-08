@@ -25,6 +25,7 @@ enum SBHMain {
 struct SBHApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var state = AppState()
+    @AppStorage("update.auto") private var autoUpdate = true
 
     var body: some Scene {
         WindowGroup("Bildfang") {
@@ -100,6 +101,8 @@ struct SBHApp: App {
             }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { UpdateCheck.run() }
+                Toggle("Check for Updates Automatically", isOn: $autoUpdate)
+                Button("Studio Branding…") { state.showBranding = true }
             }
             CommandGroup(replacing: .help) {
                 Button("Bildfang Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)
