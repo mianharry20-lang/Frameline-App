@@ -32,16 +32,16 @@ public sealed class CullView : Grid
     public CullView()
     {
         ColumnDefinitions = new ColumnDefinitions("300,*,280");
-        Background = Ui.Bg;
-        var ls = new ScrollViewer { Content = left, Background = Ui.Panel };
+        Background = Ui.Panel;
+        var ls = new ScrollViewer { Content = left };
         Children.Add(ls);
-        var center = new DockPanel();
+        var center = new DockPanel { Background = Ui.Bg };
         var bar = new StackPanel { Margin = new Thickness(12, 8), Spacing = 4 };
         bar.Children.Add(progressText); bar.Children.Add(progress);
         DockPanel.SetDock(bar, Dock.Top); center.Children.Add(bar);
         center.Children.Add(new ScrollViewer { Content = results });
         Grid.SetColumn(center, 1); Children.Add(center);
-        var rs = new ScrollViewer { Content = detail, Background = Ui.Panel };
+        var rs = new ScrollViewer { Content = detail };
         Grid.SetColumn(rs, 2); Children.Add(rs);
         BuildLeft();
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && IsVisible) { BuildLeft(); BuildResults(); BuildDetail(); } };
@@ -151,7 +151,7 @@ public sealed class CullView : Grid
             var fl = Ui.Label(p.flag == 1 ? "⚑" : p.flag == -1 ? "✕" : "", 12, p.flag == 1 ? Ui.Pick : Ui.Reject); DockPanel.SetDock(fl, Dock.Right); line.Children.Add(fl);
             line.Children.Add(Ui.Label(cap, 11, Ui.Dim));
             st.Children.Add(line);
-            var cell = new Border { Child = st, Padding = new Thickness(5), Margin = new Thickness(4), CornerRadius = new CornerRadius(4), Background = Ui.Panel, BorderThickness = new Thickness(2), BorderBrush = p.id == S.ActiveID ? Ui.Accent : Brushes.Transparent, Opacity = p.flag == -1 ? 0.5 : 1, Cursor = new Cursor(StandardCursorType.Hand) };
+            var cell = new Border { Child = st, Padding = new Thickness(5), Margin = new Thickness(4), CornerRadius = new CornerRadius(10), Background = Ui.Card, BorderThickness = new Thickness(2), BorderBrush = p.id == S.ActiveID ? Ui.Accent : Brushes.Transparent, Opacity = p.flag == -1 ? 0.5 : 1, Cursor = new Cursor(StandardCursorType.Hand) };
             var id = p.id;
             cell.PointerPressed += (_, e) => { if (e.ClickCount == 2) { S.SetActive(id); S.Module = Module.Develop; return; } S.Selection.Clear(); S.Selection.Add(id); S.SetActive(id); BuildResults(); };
             results.Children.Add(cell);

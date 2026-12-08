@@ -60,7 +60,7 @@ public static class ExportDialog
         p.Children.Add(new FSlider("WM opacity", () => o.WatermarkOpacity, v => o.WatermarkOpacity = v, 10, 100, 60));
         p.Children.Add(new TextBlock { Text = "Privacy: exported files never contain camera details or GPS location.", FontSize = 11, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap });
         bool ok = false;
-        var w = new Window { Title = "Export", Width = 560, SizeToContent = SizeToContent.Height, Background = Ui.Panel, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
+        var w = new Window { Title = "Export", Width = 560, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(18), Child = p } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         row.Children.Add(Ui.Button("Cancel", () => w.Close())); row.Children.Add(Ui.Button("Export…", () => { ok = true; w.Close(); }, prominent: true));
         p.Children.Add(row);

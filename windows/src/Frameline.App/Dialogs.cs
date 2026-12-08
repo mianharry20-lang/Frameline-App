@@ -20,7 +20,7 @@ public static class Dialogs
     {
         var w = new Window
         {
-            Title = title, Width = width, SizeToContent = SizeToContent.Height, CanResize = false, Background = Ui.Panel,
+            Title = title, Width = width, SizeToContent = SizeToContent.Height, CanResize = false, Background = Ui.DialogBg,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
             Content = new Border { Padding = new Thickness(18), Child = content },
         };

@@ -2,6 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 
 namespace Frameline.App;
 
@@ -24,6 +28,7 @@ public sealed class App : Application
     {
         Styles.Add(new FluentTheme());
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+        Theme.Apply(this);
     }
     public override void OnFrameworkInitializationCompleted()
     {
@@ -41,5 +46,62 @@ public sealed class App : Application
             else d.MainWindow = new MainWindow(state);
         }
         base.OnFrameworkInitializationCompleted();
+    }
+}
+
+/// The Mac "Crystal" look for the standard controls: glass fills, hairline rims, ice-blue accent.
+static class Theme
+{
+    public static void Apply(Application app)
+    {
+        var r = app.Resources;
+        Color A(string hex) => Color.Parse(hex);
+        r["SystemAccentColor"] = Ui.AccentColor;
+        r["SystemAccentColorLight1"] = A("#8AD3FF"); r["SystemAccentColorLight2"] = A("#A9DFFF"); r["SystemAccentColorLight3"] = A("#C8EBFF");
+        r["SystemAccentColorDark1"] = A("#4FB0EC"); r["SystemAccentColorDark2"] = A("#3696D2"); r["SystemAccentColorDark3"] = A("#1F7AB4");
+        r["ControlCornerRadius"] = new CornerRadius(6);
+        r["OverlayCornerRadius"] = new CornerRadius(10);
+        var clear = Brushes.Transparent;
+        void set(string key, object v) => r[key] = v;
+        foreach (var k in new[] { "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
+                                  "ToggleButtonBorderBrush", "ToggleButtonBorderBrushPointerOver", "ToggleButtonBorderBrushPressed",
+                                  "ToggleButtonBorderBrushChecked", "ToggleButtonBorderBrushCheckedPointerOver", "ToggleButtonBorderBrushCheckedPressed" }) set(k, clear);
+        set("ButtonBackground", Ui.FillStrong); set("ButtonBackgroundPointerOver", new SolidColorBrush(A("#33FFFFFF"))); set("ButtonBackgroundPressed", Ui.Fill);
+        set("ButtonForeground", Ui.Text); set("ButtonForegroundPointerOver", Ui.Strong); set("ButtonForegroundPressed", Ui.Text);
+        set("ToggleButtonBackground", Ui.FillStrong); set("ToggleButtonBackgroundPointerOver", new SolidColorBrush(A("#33FFFFFF"))); set("ToggleButtonBackgroundPressed", Ui.Fill);
+        set("ToggleButtonForeground", Ui.Text); set("ToggleButtonForegroundPointerOver", Ui.Strong);
+        set("ToggleButtonBackgroundChecked", Ui.AccentGradient); set("ToggleButtonBackgroundCheckedPointerOver", Ui.AccentGradient); set("ToggleButtonBackgroundCheckedPressed", Ui.AccentGradient);
+        set("ToggleButtonForegroundChecked", Brushes.White); set("ToggleButtonForegroundCheckedPointerOver", Brushes.White); set("ToggleButtonForegroundCheckedPressed", Brushes.White);
+        set("ComboBoxBackground", Ui.Fill); set("ComboBoxBackgroundPointerOver", Ui.FillStrong); set("ComboBoxBorderBrush", Ui.GlassEdge); set("ComboBoxBorderBrushPointerOver", Ui.GlassEdge);
+        set("ComboBoxDropDownBackground", Ui.DialogBg); set("ComboBoxDropDownBorderBrush", Ui.GlassEdge);
+        set("TextControlBackground", Ui.Fill); set("TextControlBackgroundPointerOver", Ui.FillStrong); set("TextControlBackgroundFocused", new SolidColorBrush(A("#40000000")));
+        set("TextControlBorderBrush", Ui.GlassEdge); set("TextControlBorderBrushPointerOver", Ui.GlassEdge); set("TextControlBorderBrushFocused", Ui.Accent);
+        set("SliderTrackFill", Ui.FillStrong); set("SliderTrackFillPointerOver", Ui.FillStrong); set("SliderTrackValueFill", Ui.AccentGradient); set("SliderTrackValueFillPointerOver", Ui.AccentGradient);
+        set("SliderThumbBackground", Brushes.White); set("SliderThumbBackgroundPointerOver", Brushes.White); set("SliderThumbBackgroundPressed", Brushes.White);
+        set("MenuFlyoutPresenterBackground", Ui.DialogBg); set("MenuFlyoutPresenterBorderBrush", Ui.GlassEdge);
+        set("ToolTipBackground", Ui.DialogBg); set("ToolTipBorderBrush", Ui.GlassEdge); set("ToolTipForeground", Ui.Text);
+        set("CheckBoxCheckBackgroundFillChecked", Ui.Accent); set("CheckBoxCheckBackgroundFillCheckedPointerOver", Ui.Accent);
+        set("CheckBoxCheckBackgroundStrokeChecked", Ui.Accent); set("CheckBoxCheckGlyphForegroundChecked", Brushes.White);
+        set("ListBoxItemBackgroundSelected", Ui.FillStrong); set("ListBoxItemBackgroundSelectedPointerOver", Ui.FillStrong);
+
+        // the prominent button: accent gradient, white text, in every state
+        foreach (var state in new[] { "", ":pointerover", ":pressed" })
+        {
+            var st = new Style(x => (state == "" ? x.OfType<Button>().Class("accent") : x.OfType<Button>().Class("accent").Class(state)).Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"));
+            st.Setters.Add(new Setter(ContentPresenter.BackgroundProperty, Ui.AccentGradient));
+            st.Setters.Add(new Setter(ContentPresenter.ForegroundProperty, Brushes.White));
+            app.Styles.Add(st);
+        }
+        // module tabs: transparent until selected
+        foreach (var state in new[] { "", ":pointerover", ":pressed" })
+        {
+            var st = new Style(x => (state == "" ? x.OfType<ToggleButton>().Class("tab") : x.OfType<ToggleButton>().Class("tab").Class(state)).Not(y => y.Class(":checked")).Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"));
+            st.Setters.Add(new Setter(ContentPresenter.BackgroundProperty, state == ":pointerover" ? Ui.Fill : Brushes.Transparent));
+            st.Setters.Add(new Setter(ContentPresenter.ForegroundProperty, state == ":pointerover" ? Ui.Strong : Ui.Dim));
+            app.Styles.Add(st);
+        }
+        var font = new Style(x => x.OfType<TopLevel>());
+        font.Setters.Add(new Setter(Avalonia.Controls.Documents.TextElement.FontFamilyProperty, new FontFamily("Segoe UI Variable Text, Segoe UI, Inter, sans-serif")));
+        app.Styles.Add(font);
     }
 }

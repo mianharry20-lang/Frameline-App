@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import CoreImage
+import ImageIO
 
 /// Claude tools for "make a preset like this screenshot and put it on my photos".
 /// - save_preset: Claude has read the slider values from a screenshot (Lightroom, Camera Raw, Frameline …)
@@ -191,7 +192,19 @@ extension AppState {
         guard referenceDirs().contains(where: { $0.path == parent }) else { return nil }
         if let lib = library, Library.isInside(url, lib.root.resolvingSymlinksInPath()) { return nil }
         guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        guard !Self.isCameraPhoto(url) else { return nil }
         return url
+    }
+
+    /// A picture straight from a camera or phone (it names the camera that took it) is treated as a client
+    /// photo and never shown to Claude, even if it sits in Downloads or on the Desktop. Screenshots carry no camera.
+    static func isCameraPhoto(_ url: URL) -> Bool {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return true }
+        let tiff = p[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+        let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        let make = (tiff[kCGImagePropertyTIFFMake] as? String ?? "") + (tiff[kCGImagePropertyTIFFModel] as? String ?? "")
+        return !make.trimmingCharacters(in: .whitespaces).isEmpty || exif[kCGImagePropertyExifLensModel] != nil || exif[kCGImagePropertyExifFNumber] != nil || p[kCGImagePropertyGPSDictionary] != nil
     }
 
     /// Recent pictures where screenshots and downloads land.
@@ -203,7 +216,7 @@ extension AppState {
         var out: [(URL, Date)] = []
         for d in dirs {
             let items = (try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
-            for u in items where exts.contains(u.pathExtension.lowercased()) && seen.insert(u.path).inserted {
+            for u in items where exts.contains(u.pathExtension.lowercased()) && seen.insert(u.path).inserted && allowedReference(u.path) != nil {
                 let date = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 out.append((u, date))
             }

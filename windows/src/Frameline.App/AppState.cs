@@ -743,13 +743,23 @@ public static class Platform
     {
         try
         {
+            path = Path.GetFullPath(path);
+            if (!File.Exists(path) || path.Contains('"')) return;
             if (OperatingSystem.IsWindows()) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
             else System.Diagnostics.Process.Start("xdg-open", Path.GetDirectoryName(path) ?? path);
         }
         catch { }
     }
-    public static void Open(string pathOrUrl)
+    /// Opens a folder in Explorer. Only real folders: never a file or a link that would run something.
+    public static void Open(string folder)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(pathOrUrl) { UseShellExecute = true }); } catch { }
+        try
+        {
+            var full = Path.GetFullPath(folder);
+            if (!Directory.Exists(full) || new DirectoryInfo(full).LinkTarget != null) return;
+            if (OperatingSystem.IsWindows()) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { full }, UseShellExecute = false });
+            else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { full } });
+        }
+        catch { }
     }
 }

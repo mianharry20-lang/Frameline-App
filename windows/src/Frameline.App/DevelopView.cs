@@ -28,7 +28,7 @@ public sealed class DevelopView : Grid
     {
         ColumnDefinitions = new ColumnDefinitions("240,*,330");
         RowDefinitions = new RowDefinitions("Auto,*,Auto");
-        Background = Ui.Bg;
+        Background = Ui.Panel;
 
         // left: presets, snapshots, history
         left.Children.Add(new Section("Presets", accessory: new StackPanel()) { });
@@ -36,14 +36,14 @@ public sealed class DevelopView : Grid
         presets.Add(presetsBody);
         var snaps = new Section("Snapshots"); snaps.Add(snapshotsBody); left.Children.Add(snaps);
         var hist = new Section("History"); hist.Add(historyBody); left.Children.Add(hist);
-        var ls = new ScrollViewer { Content = left, Background = Ui.Panel };
+        var ls = new ScrollViewer { Content = left };
         Grid.SetRowSpan(ls, 3); Children.Add(ls);
 
         // toolbar above the photo
         BuildToolbar();
         Grid.SetColumn(toolbar, 1); Children.Add(toolbar);
         Grid.SetColumn(Canvas, 1); Grid.SetRow(Canvas, 1); Children.Add(Canvas);
-        var fs = new ScrollViewer { Content = filmstrip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Height = 92, Background = Ui.Panel };
+        var fs = new ScrollViewer { Content = filmstrip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Height = 92 };
         Grid.SetColumn(fs, 1); Grid.SetRow(fs, 2); Children.Add(fs);
 
         // right: histogram, tools, panels
@@ -52,7 +52,7 @@ public sealed class DevelopView : Grid
         right.Children.Add(ToolButtons());
         right.Children.Add(toolPanel);
         BuildPanels(right);
-        var rs = new ScrollViewer { Content = right, Background = Ui.Panel };
+        var rs = new ScrollViewer { Content = right };
         Grid.SetColumn(rs, 2); Grid.SetRowSpan(rs, 3); Children.Add(rs);
 
         S.SettingsChanged += Refresh;
@@ -303,7 +303,7 @@ public sealed class DevelopView : Grid
         foreach (var p in PersonPart.All) { var cb = new CheckBox { Content = PersonPart.Title(p), IsChecked = p == PersonPart.Entire, Width = 140 }; parts.Add((cb, p)); pp.Children.Add(cb); }
         panel.Children.Add(pp);
         bool ok = false;
-        var w = new Window { Title = "People Mask", Width = 480, SizeToContent = SizeToContent.Height, Background = Ui.Panel, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(16), Child = panel } };
+        var w = new Window { Title = "People Mask", Width = 480, SizeToContent = SizeToContent.Height, Background = Ui.DialogBg, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(16), Child = panel } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         row.Children.Add(Ui.Button("Cancel", () => w.Close())); row.Children.Add(Ui.Button("Create Mask", () => { ok = true; w.Close(); }, prominent: true));
         panel.Children.Add(row);
@@ -649,7 +649,7 @@ public sealed class DevelopView : Grid
         {
             var img = new Image { Width = 104, Height = 70, Stretch = Stretch.Uniform };
             var b = Thumbs.Get(lib, p, x => img.Source = x); if (b != null) img.Source = b;
-            var cell = new Border { Child = img, BorderThickness = new Thickness(2), BorderBrush = p.id == S.ActiveID ? Ui.Accent : Brushes.Transparent, CornerRadius = new CornerRadius(3), Cursor = new Cursor(StandardCursorType.Hand) };
+            var cell = new Border { Child = img, BorderThickness = new Thickness(2), BorderBrush = p.id == S.ActiveID ? Ui.Accent : Brushes.Transparent, CornerRadius = new CornerRadius(6), Cursor = new Cursor(StandardCursorType.Hand) };
             var id = p.id;
             cell.PointerPressed += (_, _) => S.SetActive(id);
             filmstrip.Children.Add(cell);

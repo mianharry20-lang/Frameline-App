@@ -572,6 +572,16 @@ extension AppState {
             let outside = await claudeTool("view_image_file", ["path": tmpRef.path])
             log.check("Privacy: Claude cannot open pictures outside the screenshot folders", outside.isError)
             try? FileManager.default.removeItem(at: tmpRef)
+            // a camera photo (it names the camera) is refused even inside the screenshot folder
+            let camURL = shotDir.appendingPathComponent("frameline-cam-\(UUID().uuidString).jpg")
+            if let cg = NSImage(contentsOf: refURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+               let dst = CGImageDestinationCreateWithURL(camURL as CFURL, "public.jpeg" as CFString, 1, nil) {
+                CGImageDestinationAddImage(dst, cg, [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "Canon", kCGImagePropertyTIFFModel: "EOS R5"]] as CFDictionary)
+                CGImageDestinationFinalize(dst)
+            }
+            let cam = await claudeTool("view_image_file", ["path": camURL.path])
+            log.check("Privacy: Claude cannot open a camera photo, even among screenshots", FileManager.default.fileExists(atPath: camURL.path) && cam.isError)
+            try? FileManager.default.removeItem(at: camURL)
             try? FileManager.default.removeItem(at: refURL)
             if madeShotDir { try? FileManager.default.removeItem(at: shotDir) }
             lib.presets.removeAll { $0.name == "Test Screenshot Look" || $0.name == "Test Matched" }

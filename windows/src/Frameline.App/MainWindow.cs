@@ -19,35 +19,69 @@ public sealed class MainWindow : Window
     public readonly LibraryView Library;
     public readonly DevelopView Develop;
     public readonly CullView Cull;
-    readonly Border toast = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(230, 30, 32, 36)), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 110), IsHitTestVisible = false };
+    readonly Border toast = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(235, 34, 37, 45)), BorderBrush = Ui.GlassEdge, BorderThickness = new Thickness(0.8), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 110), IsHitTestVisible = false };
     readonly TextBlock toastText = new() { Foreground = Brushes.White, FontSize = 13 };
-    readonly Border busy = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(230, 30, 32, 36)), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 60, 0, 0) };
+    readonly Border busy = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(235, 34, 37, 45)), BorderBrush = Ui.GlassEdge, BorderThickness = new Thickness(0.8), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 60, 0, 0) };
     readonly TextBlock busyText = new() { Foreground = Brushes.White, FontSize = 13 };
-    readonly List<ToggleButton> tabs = new();
+    readonly List<(Module module, ToggleButton button)> tabs = new();
     DispatcherTimer? toastTimer;
 
     public MainWindow(AppState state, bool startEmpty = false)
     {
         Instance = this; S = state;
         Title = "Frameline"; Width = 1480; Height = 920; MinWidth = 1100; MinHeight = 680;
-        Background = Ui.Bg;
+        // the Mac look: a dark cool backdrop (Windows 11 Mica shows through a little) and the toolbar in the title bar
+        Background = Ui.Backdrop();
+        TransparencyLevelHint = new[] { WindowTransparencyLevel.Mica, WindowTransparencyLevel.None };
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 52;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         try { Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))); } catch { }
+        Opened += (_, _) => { if (ActualTransparencyLevel == WindowTransparencyLevel.Mica) Background = Ui.Backdrop(215); };
 
         Library = new LibraryView(); Develop = new DevelopView { IsVisible = false }; Cull = new CullView { IsVisible = false };
         var root = new DockPanel();
-        var top = new DockPanel { Background = Ui.Panel, Height = 46 };
-        var brand = Ui.Label("Frameline", 16, Ui.Accent, FontWeight.Bold); brand.Margin = new Thickness(16, 0, 24, 0);
-        DockPanel.SetDock(brand, Dock.Left); top.Children.Add(brand);
-        var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0) };
-        foreach (var (t, m, key) in new[] { ("Library", Module.Library, "G"), ("Develop", Module.Develop, "D"), ("AI Culling", Module.Cull, "C") })
+        var top = new Grid { Background = Ui.Bar, Height = 52, ColumnDefinitions = new ColumnDefinitions("*,Auto,*") };
+        // brand
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        try
         {
-            var b = new ToggleButton { Content = t, FontSize = 13, Padding = new Thickness(16, 6), IsChecked = m == Module.Library };
-            ToolTip.SetTip(b, $"{t} ({key})");
-            var mm = m; b.Click += (_, _) => S.Module = mm;
-            tabs.Add(b); tabRow.Children.Add(b);
+            var logo = new Image { Width = 28, Height = 28, Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Frameline/Assets/icon-256.png"))) };
+            brand.Children.Add(new Border { CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = logo });
         }
-        top.Children.Add(tabRow);
+        catch { }
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = -2 };
+        names.Children.Add(Ui.Label("Frameline", 14, Ui.Strong, FontWeight.Bold));
+        names.Children.Add(Ui.Label("by Haris", 9.5, Ui.Dim));
+        brand.Children.Add(names);
+        top.Children.Add(brand);
+        // module switcher: a pill with the selected tab in the accent gradient
+        var tabRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        foreach (var (t, m, key) in new[] { ("▦  Library", Module.Library, "G"), ("◈  AI Culling", Module.Cull, "C"), ("≡  Develop", Module.Develop, "D") })
+        {
+            var b = new ToggleButton { Content = t, FontSize = 13, FontWeight = FontWeight.SemiBold, Padding = new Thickness(18, 6), IsChecked = m == Module.Library, CornerRadius = new CornerRadius(14) };
+            b.Classes.Add("tab");
+            ToolTip.SetTip(b, $"{t.Substring(3)} ({key})");
+            var mm = m; b.Click += (_, _) => { S.Module = mm; SyncModule(true); };
+            tabs.Add((mm, b)); tabRow.Children.Add(b);
+        }
+        var pill = new Border { Child = tabRow, CornerRadius = new CornerRadius(17), Padding = new Thickness(2), Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), BorderBrush = Ui.GlassEdge, BorderThickness = new Thickness(0.8), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(pill, 1); top.Children.Add(pill);
+        // import / export
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Frameline library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
+        var exp = Ui.Button("⤴  Export", () => _ = ExportDialog.Show(), "Export the selected photos (Ctrl+Shift+E)"); exp.Margin = new Thickness(0);
+        actions.Children.Add(imp); actions.Children.Add(exp);
+        Grid.SetColumn(actions, 2); top.Children.Add(actions);
+        PropertyChanged += (_, e) => { if (e.Property == WindowDecorationMarginProperty) actions.Margin = new Thickness(0, 0, 16 + WindowDecorationMargin.Right, 0); };
+        // the bar drags the window, double-click maximises (it sits where the title bar was)
+        top.PointerPressed += (_, e) =>
+        {
+            if (e.Source != top && e.Source != brand && e.Source is not TextBlock) return;
+            if (!e.GetCurrentPoint(top).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            else BeginMoveDrag(e);
+        };
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
         var body = new Grid();
         body.Children.Add(Library); body.Children.Add(Develop); body.Children.Add(Cull);
@@ -78,12 +112,13 @@ public sealed class MainWindow : Window
     }
 
     Module shown = Module.Library;
-    void SyncModule()
+    void SyncModule() => SyncModule(false);
+    void SyncModule(bool force)
     {
-        if (S.Module == shown) return;
+        if (S.Module == shown && !force) return;
         shown = S.Module;
         Library.IsVisible = shown == Module.Library; Develop.IsVisible = shown == Module.Develop; Cull.IsVisible = shown == Module.Cull;
-        for (int i = 0; i < tabs.Count; i++) tabs[i].IsChecked = i == (int)shown;
+        foreach (var (m, b) in tabs) b.IsChecked = m == shown;
     }
 
     public void Flash(string msg)

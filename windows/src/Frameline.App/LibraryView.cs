@@ -30,10 +30,10 @@ public sealed class LibraryView : Grid
     {
         ColumnDefinitions = new ColumnDefinitions("230,*,280");
         RowDefinitions = new RowDefinitions("Auto,*,Auto");
-        Background = Ui.Bg;
+        Background = Ui.Panel;
 
         // left: sources
-        var left = new ScrollViewer { Content = sources, Background = Ui.Panel };
+        var left = new ScrollViewer { Content = sources };
         Grid.SetRowSpan(left, 3); Children.Add(left);
 
         // top bar: filters
@@ -54,9 +54,6 @@ public sealed class LibraryView : Grid
         ToolTip.SetTip(desc, "Reverse order");
         desc.IsCheckedChanged += (_, _) => { S.SortDescending = desc.IsChecked == true; Reload(); };
         top.Children.Add(desc);
-        top.Children.Add(Gap());
-        top.Children.Add(Ui.Button("Import Photos…", () => _ = ImportDialog(), "Copy photos into your Frameline library (Ctrl+Shift+I)", prominent: true));
-        top.Children.Add(Ui.Button("AI Cull…", () => S.Module = Module.Cull, "Let the AI pick the best photos"));
         Grid.SetColumn(top, 1); Children.Add(top);
 
         // grid of rows (virtualised)
@@ -90,7 +87,7 @@ public sealed class LibraryView : Grid
         Grid.SetColumn(bottom, 1); Grid.SetRow(bottom, 2); Children.Add(bottom);
 
         // right: info, quick develop, keywords
-        var rs = new ScrollViewer { Content = right, Background = Ui.Panel };
+        var rs = new ScrollViewer { Content = right };
         Grid.SetColumn(rs, 2); Grid.SetRowSpan(rs, 3); Children.Add(rs);
 
         S.LibraryChanged += () => { if (IsVisible) Reload(); };
@@ -227,7 +224,7 @@ public sealed class LibraryView : Grid
         var img = new Image { Stretch = Stretch.Uniform, Width = thumb - 12, Height = thumb - 40 };
         var bmp = Thumbs.Get(lib, p, b => img.Source = b);
         if (bmp != null) img.Source = bmp;
-        var stars = Ui.Label(p.rating > 0 ? new string('★', p.rating) : "", 11, Ui.Accent);
+        var stars = Ui.Label(p.rating > 0 ? new string('★', p.rating) : "", 11, Ui.Gold);
         var name = Ui.Label(p.DisplayName, 11, Ui.Dim); name.MaxWidth = thumb - 70;
         var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         if (p.flag == 1) badges.Children.Add(Ui.Label("⚑", 12, Ui.Pick));
@@ -243,8 +240,8 @@ public sealed class LibraryView : Grid
         var stack = new StackPanel(); stack.Children.Add(img); stack.Children.Add(info);
         var cell = new Border
         {
-            Width = thumb, Height = thumb, Padding = new Thickness(6), CornerRadius = new CornerRadius(4), Child = stack,
-            Background = Ui.Panel, BorderThickness = new Thickness(2), Opacity = p.flag == -1 ? 0.45 : 1,
+            Width = thumb, Height = thumb, Padding = new Thickness(6), CornerRadius = new CornerRadius(10), Child = stack,
+            Background = Ui.Card, BorderThickness = new Thickness(2), Opacity = p.flag == -1 ? 0.45 : 1,
         };
         cells[p.id] = cell;
         Style(cell, p.id);
@@ -267,8 +264,8 @@ public sealed class LibraryView : Grid
     void Style(Border cell, string id)
     {
         bool active = id == S.ActiveID, sel = S.Selection.Contains(id);
-        cell.BorderBrush = active ? Ui.Accent : sel ? Ui.Dim : Brushes.Transparent;
-        cell.Background = active || sel ? Ui.Panel2 : Ui.Panel;
+        cell.BorderBrush = active ? Ui.Accent : sel ? Ui.Accent2 : Brushes.Transparent;
+        cell.Background = active || sel ? Ui.CardSelected : Ui.Card;
     }
     void RefreshSelection()
     {
@@ -369,7 +366,7 @@ public sealed class LibraryView : Grid
             Ui.Button("⚑ Pick", () => S.SetFlag(1)), Ui.Button("✕ Reject", () => S.SetFlag(-1)), Ui.Button("Unflag", () => S.SetFlag(0)));
         info.Add(flags);
         var stars = new StackPanel { Orientation = Orientation.Horizontal };
-        for (int i = 1; i <= 5; i++) { int r = i; var b = new Button { Content = i <= p.rating ? "★" : "☆", FontSize = 15, Padding = new Thickness(4, 0), Background = Brushes.Transparent, Foreground = Ui.Accent }; b.Click += (_, _) => S.SetRating(p.rating == r ? 0 : r); stars.Children.Add(b); }
+        for (int i = 1; i <= 5; i++) { int r = i; var b = new Button { Content = i <= p.rating ? "★" : "☆", FontSize = 15, Padding = new Thickness(4, 0), Background = Brushes.Transparent, Foreground = Ui.Gold }; b.Click += (_, _) => S.SetRating(p.rating == r ? 0 : r); stars.Children.Add(b); }
         info.Add(stars);
         if (p.cull is { } c)
         {
