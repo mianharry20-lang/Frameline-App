@@ -176,7 +176,8 @@ sleep 11; screencapture -x "$OUT/effects.png"; pkill -x Bildfang; sleep 2
 FT="$(getconf DARWIN_USER_TEMP_DIR)sbh-fulltest.txt"
 for try in 1 2 3; do
   rm -f "$FT"
-  "$APP/Contents/MacOS/Bildfang" -SBHAppearance dark -SBHFullTest YES >/dev/null 2>&1 &
+  hide=NO; [ $try -gt 1 ] && hide=YES
+  "$APP/Contents/MacOS/Bildfang" -SBHAppearance dark -SBHFullTest YES -SBHFullTestHidden $hide >/dev/null 2>&1 &
   pid=$!; for i in $(seq 1 300); do kill -0 $pid 2>/dev/null || break; sleep 1; done; kill $pid 2>/dev/null; wait $pid
   cp "$FT" "$OUT/fulltest-try$try.txt" 2>/dev/null
   grep -q "^RESULT PASS\|^RESULT FAIL" "$FT" 2>/dev/null && break

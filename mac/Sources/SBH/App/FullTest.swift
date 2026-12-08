@@ -67,6 +67,12 @@ extension AppState {
     func runFullSelfTest() {
         Task { @MainActor in
             let log = FullTestLog()
+            // -SBHFullTestHidden YES: run without the window on screen (GitHub's virtual Macs can crash inside
+            // Apple's own window drawing); every check drives AppState and the engine, not the window
+            if UserDefaults.standard.bool(forKey: "SBHFullTestHidden") {
+                NSApp.windows.forEach { $0.orderOut(nil) }
+                log.info("window hidden for this run (the virtual Mac crashed while drawing it)")
+            }
             await fullTestBody(log)
             log.lines.insert("RESULT \(log.fails == 0 ? "PASS" : "FAIL") — \(log.fails) failed, \(log.slow) slow", at: 0)
             try? log.lines.joined(separator: "\n").write(toFile: FullTestLog.path, atomically: true, encoding: .utf8)
