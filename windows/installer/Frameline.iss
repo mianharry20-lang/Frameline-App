@@ -1,6 +1,6 @@
 ; Inno Setup script for Bildfang for Windows (built by .github/workflows/windows-app.yml)
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.7.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\publish"

@@ -29,5 +29,5 @@ window.BILDFANG_SITE = {
   apple: { clientId: "", redirectURI: "" },
   // The free 7-day trial downloads (your Google Drive / release links). Leave "" to ask by WhatsApp.
   downloads: { mac: "", windows: "" },
-  version: "1.6",
+  version: "1.7",
 };

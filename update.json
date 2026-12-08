@@ -1,6 +1,6 @@
 {
   "about": "Bildfang reads this file only when someone clicks Check for Updates. Raise the version and add the download link when you publish a new build.",
-  "mac": { "version": "1.6", "download": "" },
-  "windows": { "version": "1.6.0", "download": "" },
+  "mac": { "version": "1.7", "download": "" },
+  "windows": { "version": "1.7.0", "download": "" },
   "notes": "Client Gallery, Album Design, Night Mode, Find People, Multi-Camera Sync, Portrait Retouch, Instagram sizes and logo watermark."
 }
