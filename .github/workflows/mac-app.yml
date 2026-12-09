@@ -28,7 +28,7 @@ jobs:
           - { runner: macos-15-intel, tag: mac-latest-intel }
     name: build (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Build app
@@ -55,6 +55,35 @@ jobs:
         continue-on-error: true
         working-directory: mac
         run: TEST_APP="$PWD/dist-test/Bildfang.app" ./smoke.sh 2>&1 | tee smoke.log
+      - name: Auto check on the owner's photos (encrypted both ways; only while mac/autocheck/claude.pub is in the repo)
+        if: success() && matrix.runner == 'macos-15' && hashFiles('mac/autocheck/claude.pub') != ''
+        continue-on-error: true
+        timeout-minutes: 30
+        working-directory: mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          O="$(brew --prefix openssl@3)/bin/openssl"; ID=$GITHUB_RUN_ID; W=$(mktemp -d)
+          # a one-time key that never leaves this machine: the photos are sent encrypted to it
+          "$O" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$W/runner.key" 2>/dev/null
+          "$O" pkey -in "$W/runner.key" -pubout -out "$W/runner-$ID.pub"
+          gh release view autocheck >/dev/null 2>&1 || gh release create autocheck --title "Auto check (encrypted, temporary)" --notes "Encrypted test exchange, removed after use." --prerelease --target "$GITHUB_SHA"
+          gh release upload autocheck "$W/runner-$ID.pub" --clobber
+          for i in $(seq 1 100); do
+            if gh release download autocheck -p "photos-$ID.enc" -p "photos-$ID.key" -D "$W" 2>/dev/null && [ -s "$W/photos-$ID.key" ]; then break; fi
+            sleep 15
+          done
+          "$O" pkeyutl -decrypt -inkey "$W/runner.key" -pkeyopt rsa_padding_mode:oaep -in "$W/photos-$ID.key" -out "$W/k"
+          "$O" enc -d -aes-256-cbc -pbkdf2 -pass file:"$W/k" -in "$W/photos-$ID.enc" -out "$W/photos.tgz"
+          mkdir "$W/in" && tar xzf "$W/photos.tgz" -C "$W/in"
+          dist-test/Bildfang.app/Contents/MacOS/Bildfang --autocheck "$W/in" "$W/out" | tail -60
+          tar czf "$W/res.tgz" -C "$W" out
+          "$O" rand -hex 32 > "$W/rk"
+          "$O" enc -aes-256-cbc -pbkdf2 -pass file:"$W/rk" -in "$W/res.tgz" -out "$W/result-$ID.enc"
+          "$O" pkeyutl -encrypt -pubin -inkey autocheck/claude.pub -pkeyopt rsa_padding_mode:oaep -in "$W/rk" -out "$W/result-$ID.key"
+          gh release upload autocheck "$W/result-$ID.enc" "$W/result-$ID.key" --clobber
+          rm -rf "$W"
       - name: Publish build (release "mac-latest")
         if: always()
         working-directory: mac
