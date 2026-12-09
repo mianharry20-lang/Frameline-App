@@ -129,6 +129,11 @@ final class Engine {
         guard var out = img else { return nil }
         out = out.transformed(by: CGAffineTransform(translationX: -out.extent.minX, y: -out.extent.minY)).insertingIntermediate(cache: true)
         lock.lock()
+        if maxPixels == nil {
+            // a full-size picture is big (a 45 MP photo is hundreds of MB in memory): keep only the newest one
+            for k in sourceOrder where k.contains("|0|") || k.hasSuffix("|0") { sources.removeValue(forKey: k) }
+            sourceOrder.removeAll { $0.contains("|0|") || $0.hasSuffix("|0") }
+        }
         sources[key] = out; sourceOrder.append(key)
         while sourceOrder.count > 6 { sources.removeValue(forKey: sourceOrder.removeFirst()) }
         lock.unlock()
@@ -885,8 +890,11 @@ final class Engine {
         let castyShadows = shadowCast > 0.45
 
         // Exposure: bring the mid-tones toward a target that suits the scene, and never blow the highlights.
-        let target = night ? 0.22 : lowKey ? 0.32 : highKey ? max(p50, 0.62) : 0.46
-        var ev = log2(pow(target / max(p50, 0.02), 2.2)) * 0.6
+        // A photo whose middle grey is already in a good range keeps its own brightness (a bright, airy
+        // wedding photo is meant to be bright); only photos outside the range are brought into it.
+        let lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.72
+        let target = min(hi, max(lo, p50))
+        var ev = log2(pow(target / max(p50, 0.02), 2.2)) * 0.9
         let maxUp = night ? 0.6 : lowKey ? 0.9 : 1.8
         let headroom = log2(pow(0.98 / max(p99, 0.05), 2.2))   // stops before the brightest 0.5 % clips
         ev = min(ev, max(0, headroom) + (night ? 0.3 : 0.5), maxUp)

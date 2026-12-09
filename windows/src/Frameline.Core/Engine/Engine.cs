@@ -694,8 +694,11 @@ public sealed partial class Engine
         double shadowCast = (Math.Max(r10, Math.Max(g10, b10)) - Math.Min(r10, Math.Min(g10, b10))) / Math.Max(0.03, (r10 + g10 + b10) / 3);
         bool castyShadows = shadowCast > 0.45;
 
-        double target = night ? 0.22 : lowKey ? 0.32 : highKey ? Math.Max(p50, 0.62) : 0.46;
-        double ev = Math.Log2(Math.Pow(target / Math.Max(p50, 0.02), 2.2)) * 0.6;
+        // Mid-tones: a photo whose middle grey is already in a good range keeps its own brightness (a bright,
+        // airy wedding photo is meant to be bright); only photos outside the range are brought into it.
+        double lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.72;
+        double target = Math.Clamp(p50, lo, hi);
+        double ev = Math.Log2(Math.Pow(target / Math.Max(p50, 0.02), 2.2)) * 0.9;
         double maxUp = night ? 0.6 : lowKey ? 0.9 : 1.8;
         double headroom = Math.Log2(Math.Pow(0.98 / Math.Max(p99, 0.05), 2.2));
         ev = Math.Min(Math.Min(ev, Math.Max(0, headroom) + (night ? 0.3 : 0.5)), maxUp);
@@ -726,14 +729,18 @@ public sealed partial class Engine
         return (Math.Clamp(Math.Round(t * 100), -100, 100), Math.Clamp(Math.Round(m * 100), -100, 100));
     }
 
-    /// Auto white balance: grey world mixed with white patch, ignoring black, clipped and very saturated pixels.
+    /// Auto white balance. Starts from grey world mixed with white patch, then keeps only the pixels that are
+    /// near-neutral under that guess (white dress, grey suit, walls, sky haze) and measures again, a few times.
+    /// Big coloured areas (a red lehenga, gold decor, green grass) are then left out instead of being read as
+    /// the colour of the light. With few neutral pixels the correction is made gentler.
     public (double temp, double tint)? AutoWhiteBalance(ImageF src)
     {
         var neutral = new DevelopSettings();
         var img = Developed(src.Fit(512), neutral, new Options()).Fit(256);
+        int N = img.W * img.H;
         double sr = 0, sg = 0, sb = 0, n = 0;
         var bright = new List<(double s, double r, double g, double b)>();
-        for (int i = 0; i < img.W * img.H; i++)
+        for (int i = 0; i < N; i++)
         {
             double r = img.P[i * 3], g = img.P[i * 3 + 1], b = img.P[i * 3 + 2];
             double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
@@ -746,11 +753,33 @@ public sealed partial class Engine
         bright.Sort((a, c) => c.s.CompareTo(a.s));
         var top = bright.Take(Math.Max(10, bright.Count / 20)).ToList();
         double tr = top.Sum(t => t.r), tg = top.Sum(t => t.g), tb = top.Sum(t => t.b);
-        static (double, double, double) Norm(double r, double g, double b) { double m = Math.Max(Math.Max(r, g), Math.Max(b, 1e-6)); return (r / m * 0.5, g / m * 0.5, b / m * 0.5); }
-        var a1 = Norm(sr, sg, sb); var b1 = Norm(tr, tg, tb);
-        var mix = (0.55 * a1.Item1 + 0.45 * b1.Item1, 0.55 * a1.Item2 + 0.45 * b1.Item2, 0.55 * a1.Item3 + 0.45 * b1.Item3);
-        var wb = WhiteBalancePick(mix);
+        // the light's colour as gains relative to green
+        double gr = 0.55 * sr / Math.Max(sg, 1e-6) + 0.45 * tr / Math.Max(tg, 1e-6);
+        double gb = 0.55 * sb / Math.Max(sg, 1e-6) + 0.45 * tb / Math.Max(tg, 1e-6);
+        double share = 0;
+        double[] tol = { 0.32, 0.24, 0.18, 0.14, 0.14 };
+        for (int round = 0; round < tol.Length; round++)
+        {
+            double nr = 0, ng = 0, nb = 0, cnt = 0;
+            foreach (var p in bright)
+            {
+                double r = p.r / gr, g = p.g, b = p.b / gb;
+                double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+                if ((mx - mn) / mx > tol[round]) continue;
+                double w = Math.Sqrt(p.s);       // brighter neutrals are more reliable
+                nr += p.r * w; ng += p.g * w; nb += p.b * w; cnt++;
+            }
+            share = cnt / N;
+            if (cnt < Math.Max(30, N * 0.01)) break;
+            gr = nr / ng; gb = nb / ng;
+        }
+        var wb = WhiteBalancePick((gr * 0.5 / Math.Max(1, Math.Max(gr, gb)), 0.5 / Math.Max(1, Math.Max(gr, gb)), gb * 0.5 / Math.Max(1, Math.Max(gr, gb))));
         if (wb == null) return null;
-        return (Math.Clamp(wb.Value.temp, -80, 80), Math.Clamp(wb.Value.tint, -60, 60));
+        double conf = share < 0.02 ? 0.6 : 1;   // hardly anything neutral in the picture: be gentle
+        double temp = wb.Value.temp * conf;
+        // Strong cooling is softened: red and gold decor, henna and warm lamps read as a "cast" to the maths,
+        // but a wedding photo cooled all the way to neutral looks cold and lifeless.
+        if (temp < -30) temp = -30 + (temp + 30) * 0.55;
+        return (Math.Clamp(Math.Round(temp), -80, 80), Math.Clamp(Math.Round(wb.Value.tint * conf), -60, 60));
     }
 }

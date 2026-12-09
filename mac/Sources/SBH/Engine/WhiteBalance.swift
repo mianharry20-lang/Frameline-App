@@ -37,8 +37,8 @@ extension Engine {
         return k > 1500 && k < 50000 ? k : nil
     }
 
-    /// Auto white balance: mixes the average colour of the scene (grey world) with the colour of its
-    /// brightest, not-clipped parts (white patch), ignoring very saturated colours. Returns temp and tint.
+    /// Auto white balance: measures the colour of the light from the near-neutral parts of the picture,
+    /// leaving big coloured areas out. Returns temp and tint.
     func autoWhiteBalance(_ src: CIImage) -> (Double, Double)? {
         var neutral = DevelopSettings(); neutral.crop = .full
         let img0 = developed(src, neutral, Options())
@@ -64,13 +64,34 @@ extension Engine {
         let top = bright.prefix(max(10, bright.count / 20))
         var tb = (0.0, 0.0, 0.0)
         for t in top { tb.0 += t.1; tb.1 += t.2; tb.2 += t.3 }
-        func norm(_ c: (Double, Double, Double)) -> (Double, Double, Double) {
-            let m = max(c.0, c.1, c.2, 1e-6); return (c.0 / m * 0.5, c.1 / m * 0.5, c.2 / m * 0.5)
+        // Start from grey world mixed with white patch (the light's colour as gains relative to green), then
+        // keep only the pixels that look neutral under that guess (white dress, grey suit, walls) and measure
+        // again. Big coloured areas (a red lehenga, gold decor, grass) are then left out instead of being read
+        // as the colour of the light. With hardly any neutral pixels the correction is made gentler.
+        let N = Double(w * h)
+        var gr = 0.55 * sum.0 / max(sum.1, 1e-6) + 0.45 * tb.0 / max(tb.1, 1e-6)
+        var gb = 0.55 * sum.2 / max(sum.1, 1e-6) + 0.45 * tb.2 / max(tb.1, 1e-6)
+        var share = 0.0
+        for tol in [0.32, 0.24, 0.18, 0.14, 0.14] {
+            var nr = 0.0, ng = 0.0, nb = 0.0, cnt = 0.0
+            for p in bright {
+                let r = p.1 / gr, g = p.2, b = p.3 / gb
+                let mx = max(r, g, b), mn = min(r, g, b)
+                if (mx - mn) / mx > tol { continue }
+                let wt = p.0.squareRoot()              // brighter neutrals are more reliable
+                nr += p.1 * wt; ng += p.2 * wt; nb += p.3 * wt; cnt += 1
+            }
+            share = cnt / N
+            if cnt < max(30, N * 0.01) { break }
+            gr = nr / ng; gb = nb / ng
         }
-        let a = norm(sum), b = norm(tb)
-        let mix = (0.55 * a.0 + 0.45 * b.0, 0.55 * a.1 + 0.45 * b.1, 0.55 * a.2 + 0.45 * b.2)
-        guard let wb = whiteBalance(pick: mix) else { return nil }
-        // stay gentle: auto never swings further than most real scenes need
-        return (min(80, max(-80, wb.0)), min(60, max(-60, wb.1)))
+        let m = max(1, gr, gb)
+        guard let wb = whiteBalance(pick: (gr * 0.5 / m, 0.5 / m, gb * 0.5 / m)) else { return nil }
+        let conf = share < 0.02 ? 0.6 : 1
+        var temp = wb.0 * conf
+        // Strong cooling is softened: red and gold decor, henna and warm lamps read as a "cast" to the maths,
+        // but a wedding photo cooled all the way to neutral looks cold and lifeless.
+        if temp < -30 { temp = -30 + (temp + 30) * 0.55 }
+        return (min(80, max(-80, temp.rounded())), min(60, max(-60, (wb.1 * conf).rounded())))
     }
 }

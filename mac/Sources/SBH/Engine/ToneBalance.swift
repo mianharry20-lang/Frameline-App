@@ -18,8 +18,15 @@ extension Engine {
     /// What changed, in words (for the toast).
     struct BalanceReport { var settings: DevelopSettings; var notes: [String] }
 
-    func toneStats(_ src: CIImage, _ s: DevelopSettings, faces: [CGRect]) -> ToneStats {
-        let img = output(src, s, Options())
+    func toneStats(_ src: CIImage, _ s0: DevelopSettings, faces: [CGRect]) -> ToneStats {
+        // Brightness only: measure on a ~400 px copy and leave out the detail work (Denoise, noise reduction,
+        // sharpening, grain), which does not move the tones but made Balance with Denoise on very slow.
+        let srcLong = max(src.extent.width, src.extent.height)
+        let src = srcLong > 420 ? src.samplingLinear().transformed(by: CGAffineTransform(scaleX: 400 / srcLong, y: 400 / srcLong)) : src
+        var s = s0
+        s.denoise = 0; s.nrLuminance = 0; s.nrColor = 0; s.sharpenAmount = 0; s.grainAmount = 0
+        var opt = Options(); opt.fullScale = min(1, 400 / srcLong)
+        let img = output(src, s, opt)
         let ext = img.extent
         let long = max(ext.width, ext.height)
         guard long > 0 else { return ToneStats() }
@@ -89,6 +96,8 @@ extension Engine {
         let raw = toneStats(src, plain, faces: [])
         let night = raw.p50 < 0.16 && raw.p995 > 0.55
         let lowKey = !night && raw.p50 < 0.3
+        // a dark photo whose brightest parts are dull too is under-exposed, not a deliberate low-key image
+        let underExposed = !night && raw.p50 < 0.34 && raw.p995 < 0.72
         let hiTol = night ? 0.02 : 0.004
 
         // the preset's intent: a matte / faded look lifts its blacks on purpose
@@ -131,6 +140,15 @@ extension Engine {
                     s.blacks = max(-100, s.blacks - 6); changed = true
                 } else if st.p005 < 0.004 && st.crushed > 0.04 && s.blacks < start.blacks + 15 {
                     s.blacks = min(100, s.blacks + 5); changed = true
+                }
+            }
+
+            // far too dark or too bright overall (not night or low-key): move exposure toward a usable middle
+            if !night && (!lowKey || underExposed) {
+                if st.p50 < 0.40 && (st.face ?? 0) < 0.6 && s.exposure < start.exposure + 1.5 {
+                    s.exposure = ((s.exposure + min(0.4, (0.52 - st.p50) * 3)) * 100).rounded() / 100; changed = true
+                } else if st.p50 > 0.84 && (st.face ?? 1) > 0.5 && s.exposure > start.exposure - 1.5 {
+                    s.exposure = ((s.exposure - min(0.4, (st.p50 - 0.72) * 3)) * 100).rounded() / 100; changed = true
                 }
             }
 

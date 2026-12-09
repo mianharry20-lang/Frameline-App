@@ -70,6 +70,8 @@ public sealed partial class Engine
         var raw = MeasureTone(src, plain, new());
         bool night = raw.P50 < 0.16 && raw.P995 > 0.55;
         bool lowKey = !night && raw.P50 < 0.3;
+        // a dark photo whose brightest parts are dull too is under-exposed, not a deliberate low-key image
+        bool underExposed = !night && raw.P50 < 0.34 && raw.P995 < 0.72;
         double hiTol = night ? 0.02 : 0.004;
 
         var c0 = s.curveRGB.OrderBy(p => p.x).FirstOrDefault();
@@ -112,6 +114,12 @@ public sealed partial class Engine
                 else if (st.P005 < 0.004 && st.Crushed > 0.04 && s.blacks < start.blacks + 15) { s.blacks = Math.Min(100, s.blacks + 5); changed = true; }
             }
 
+            // far too dark or too bright overall (not night or low-key): move exposure toward a usable middle
+            if (!night && (!lowKey || underExposed))
+            {
+                if (st.P50 < 0.40 && (st.Face ?? 0) < 0.6 && s.exposure < start.exposure + 1.5) { s.exposure = Math.Round((s.exposure + Math.Min(0.4, (0.52 - st.P50) * 3)) * 100) / 100; changed = true; }
+                else if (st.P50 > 0.84 && (st.Face ?? 1) > 0.5 && s.exposure > start.exposure - 1.5) { s.exposure = Math.Round((s.exposure - Math.Min(0.4, (st.P50 - 0.72) * 3)) * 100) / 100; changed = true; }
+            }
             if (st.Face is double f)
             {
                 if (f < (night || lowKey ? 0.3 : 0.38))
