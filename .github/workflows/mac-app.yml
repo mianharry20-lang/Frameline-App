@@ -72,8 +72,10 @@ jobs:
           # whichever Mac gets here first does the check; the other one skips it
           if gh release view autocheck --json assets -q '.assets[].name' | grep -qx "runner-$ID.pub"; then echo "the other Mac does the check"; exit 0; fi
           gh release upload autocheck "$W/runner-$ID.pub" --clobber
+          # the photos arrive encrypted to that key in autocheck-data/ on this branch
           for i in $(seq 1 100); do
-            if gh release download autocheck -p "photos-$ID.enc" -p "photos-$ID.key" -D "$W" 2>/dev/null && [ -s "$W/photos-$ID.key" ]; then break; fi
+            if git fetch -q origin "$GITHUB_REF_NAME" 2>/dev/null && git show "FETCH_HEAD:autocheck-data/photos-$ID.key" > "$W/photos-$ID.key" 2>/dev/null \
+               && git show "FETCH_HEAD:autocheck-data/photos-$ID.enc" > "$W/photos-$ID.enc" 2>/dev/null; then break; fi
             sleep 15
           done
           "$O" pkeyutl -decrypt -inkey "$W/runner.key" -pkeyopt rsa_padding_mode:oaep -in "$W/photos-$ID.key" -out "$W/k"
