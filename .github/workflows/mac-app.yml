@@ -26,7 +26,6 @@ jobs:
         include:
           - { runner: macos-15, tag: mac-latest }   # Apple silicon (macos-26 runners kept not starting for lack of capacity)
           - { runner: macos-15-intel, tag: mac-latest-intel }
-          - { runner: macos-14, tag: mac-latest-m1 }          # second Apple silicon machine, for when macos-15 is busy
     name: build (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 70
@@ -57,7 +56,7 @@ jobs:
         working-directory: mac
         run: TEST_APP="$PWD/dist-test/Bildfang.app" ./smoke.sh 2>&1 | tee smoke.log
       - name: Auto check on the owner's photos (encrypted both ways; only while mac/autocheck/claude.pub is in the repo)
-        if: success() && matrix.runner != 'macos-15-intel' && hashFiles('mac/autocheck/claude.pub') != ''
+        if: success() && hashFiles('mac/autocheck/claude.pub') != ''
         continue-on-error: true
         timeout-minutes: 30
         working-directory: mac
@@ -70,7 +69,7 @@ jobs:
           "$O" genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$W/runner.key" 2>/dev/null
           "$O" pkey -in "$W/runner.key" -pubout -out "$W/runner-$ID.pub"
           gh release view autocheck >/dev/null 2>&1 || gh release create autocheck --title "Auto check (encrypted, temporary)" --notes "Encrypted test exchange, removed after use." --prerelease --target "$GITHUB_SHA"
-          # the first Apple silicon machine here does the check; the other one skips it
+          # whichever Mac gets here first does the check; the other one skips it
           if gh release view autocheck --json assets -q '.assets[].name' | grep -qx "runner-$ID.pub"; then echo "the other Mac does the check"; exit 0; fi
           gh release upload autocheck "$W/runner-$ID.pub" --clobber
           for i in $(seq 1 100); do
