@@ -117,8 +117,8 @@ public sealed partial class Engine
             // far too dark or too bright overall (not night or low-key): move exposure toward a usable middle
             if (!night && (!lowKey || underExposed))
             {
-                if (st.P50 < 0.40 && (st.Face ?? 0) < 0.6 && s.exposure < start.exposure + 1.5) { s.exposure = Math.Round((s.exposure + Math.Min(0.4, (0.52 - st.P50) * 3)) * 100) / 100; changed = true; }
-                else if (st.P50 > 0.84 && (st.Face ?? 1) > 0.5 && s.exposure > start.exposure - 1.5) { s.exposure = Math.Round((s.exposure - Math.Min(0.4, (st.P50 - 0.72) * 3)) * 100) / 100; changed = true; }
+                if (st.P50 < 0.40 && st.P995 < 0.93 && (st.Face ?? 0) < 0.6 && s.exposure < start.exposure + 1.0) { s.exposure = Math.Round((s.exposure + Math.Min(0.4, (0.52 - st.P50) * 3)) * 100) / 100; changed = true; }
+                else if (st.P50 > 0.84 && (st.Face ?? 1) > 0.5 && s.exposure > start.exposure - 1.0) { s.exposure = Math.Round((s.exposure - Math.Min(0.4, (st.P50 - 0.72) * 3)) * 100) / 100; changed = true; }
             }
             if (st.Face is double f)
             {

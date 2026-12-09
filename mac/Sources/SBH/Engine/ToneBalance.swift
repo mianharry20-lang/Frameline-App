@@ -145,9 +145,9 @@ extension Engine {
 
             // far too dark or too bright overall (not night or low-key): move exposure toward a usable middle
             if !night && (!lowKey || underExposed) {
-                if st.p50 < 0.40 && (st.face ?? 0) < 0.6 && s.exposure < start.exposure + 1.5 {
+                if st.p50 < 0.40 && st.p995 < 0.93 && (st.face ?? 0) < 0.6 && s.exposure < start.exposure + 1.0 {
                     s.exposure = ((s.exposure + min(0.4, (0.52 - st.p50) * 3)) * 100).rounded() / 100; changed = true
-                } else if st.p50 > 0.84 && (st.face ?? 1) > 0.5 && s.exposure > start.exposure - 1.5 {
+                } else if st.p50 > 0.84 && (st.face ?? 1) > 0.5 && s.exposure > start.exposure - 1.0 {
                     s.exposure = ((s.exposure - min(0.4, (st.p50 - 0.72) * 3)) * 100).rounded() / 100; changed = true
                 }
             }
