@@ -41,7 +41,7 @@ struct CullSettings: Codable, Hashable {
 /// Watches every clip and finds the usable parts: drops shaky, out-of-focus, too dark/bright parts,
 /// the junk at the start/end of a recording and camera moves between shots; clips where people talk are kept whole.
 enum VideoCull {
-    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double }
+    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0 }
 
     static func analyze(_ m: Media, settings: CullSettings, keepWhole: Bool? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> CullResult {
         let asset = AssetCache.shared.asset(m.path)
@@ -79,6 +79,10 @@ enum VideoCull {
         var prevCols: [Double] = [], prevRows: [Double] = []
         var frame = 0
         let gw = 160, gh = max(16, Int(160 * aspect))
+        // coarse 40-wide grids of the last ~0.33 s: how much the picture changed (catches zooms, fast pans, reframing)
+        let cw = gw / 4, chh = gh / 4
+        let lag = max(1, Int((fps / Double(step) * 0.33).rounded()))
+        var history: [[Double]] = []
         while let sb = out.copyNextSampleBuffer() {
             defer { frame += 1 }
             if frame % step != 0 { continue }
@@ -129,10 +133,26 @@ enum VideoCull {
                 dy = Double(bestShift(prevRows, rows, range: 10)) / Double(gh)
             }
             prevCols = cols; prevRows = rows
-            samples.append(Sample(t: t, luma: mean, clipped: Double(clip) / n, sharp: sharp, dx: dx, dy: dy))
+            var coarse = [Double](repeating: 0, count: cw * chh)
+            for y in 0..<(chh * 4) { for x in 0..<(cw * 4) { coarse[(y / 4) * cw + x / 4] += g[y * gw + x] / 16 } }
+            let cm = coarse.reduce(0, +) / Double(coarse.count)
+            let csd = (coarse.map { ($0 - cm) * ($0 - cm) }.reduce(0, +) / Double(coarse.count)).squareRoot()
+            var change = -1.0
+            if history.count >= lag {
+                let old = history[history.count - lag]
+                var d = 0.0
+                for i in 0..<coarse.count { d += abs(coarse[i] - old[i]) }
+                change = d / Double(coarse.count) / (csd + 0.05)
+            }
+            history.append(coarse)
+            if history.count > lag + 1 { history.removeFirst() }
+            samples.append(Sample(t: t, luma: mean, clipped: Double(clip) / n, sharp: sharp, dx: dx, dy: dy, change: change))
             if samples.count % 30 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
+        if let firstKnown = samples.first(where: { $0.change >= 0 })?.change {
+            for i in samples.indices where samples[i].change < 0 { samples[i].change = firstKnown }
+        } else { for i in samples.indices { samples[i].change = 0 } }
         return samples
     }
 
@@ -165,8 +185,9 @@ enum VideoCull {
         reader.add(out)
         guard reader.startReading() else { return [] }
         var res: [(Double, Double)] = []
-        let win = 1000   // 1/8 s at 8 kHz
+        let win = 250    // 1/32 s at 8 kHz
         var acc = 0.0, cnt = 0, t = 0.0
+        var hp = Biquad.highPass(250, rate: 8000), lp = Biquad.lowPass(3500, rate: 8000)   // speech band
         while let sb = out.copyNextSampleBuffer() {
             guard let bb = CMSampleBufferGetDataBuffer(sb) else { continue }
             var len = 0
@@ -174,7 +195,7 @@ enum VideoCull {
             guard CMBlockBufferGetDataPointer(bb, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &len, dataPointerOut: &ptr) == noErr, let ptr else { continue }
             let f = UnsafeRawPointer(ptr).assumingMemoryBound(to: Float.self)
             for i in 0..<(len / 4) {
-                let v = Double(f[i]); acc += v * v; cnt += 1
+                let v = lp.process(hp.process(Double(f[i]))); acc += v * v; cnt += 1
                 if cnt == win { res.append((t, 10 * log10(max(acc / Double(cnt), 1e-10)))); t += Double(win) / 8000; acc = 0; cnt = 0 }
             }
         }
@@ -183,25 +204,34 @@ enum VideoCull {
 
     // MARK: deciding
 
-    /// Is somebody talking? Speech is loud often and its level jumps with every syllable/pause
-    /// (steady music or crowd noise does not). Returns the first/last moment of talking.
-    static func detectSpeech(_ audio: [(Double, Double)]) -> (Bool, Double, Double) {
-        guard audio.count >= 48 else { return (false, 0, 0) }
-        let active = audio.filter { $0.1 > -40 }
-        let activeFrac = Double(active.count) / Double(audio.count)
-        var stds: [Double] = []
+    /// Is somebody talking? Works on the speech-band level every 1/32 s. In speech the level drops >10 dB between
+    /// syllables and words many times a second; steady music, wind or crowd noise does not. Tuned on real hall
+    /// recordings (distant speaker, echo). Returns (talking, first moment, last moment).
+    static func detectSpeech(_ audio: [(Double, Double)], duration: Double = 0) -> (Bool, Double, Double) {
+        let n = audio.count
+        guard n >= 64 else { return (false, 0, 0) }
+        let e = audio.map(\.1)
+        let floor = e.sorted()[n / 10]
+        var windows = 0, speechWindows = 0
+        var first: Double? = nil, last = 0.0
         var i = 0
-        while i + 8 <= audio.count {
-            let blk = audio[i..<(i + 8)].map { max(-70, $0.1) }
-            let mean = blk.reduce(0, +) / 8
-            if mean > -42 { stds.append((blk.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / 8).squareRoot()) }
-            i += 8
+        while i + 32 <= n {
+            let w = e[i..<(i + 32)]
+            let mx = w.max() ?? -100
+            let dips = Double(w.filter { mx - $0 > 10 }.count) / 32
+            windows += 1
+            if mx > floor + 10 && dips >= 0.15 && dips <= 0.75 {
+                speechWindows += 1
+                if first == nil { first = audio[i].0 }
+                last = audio[i + 31].0 + 1.0 / 32
+            }
+            i += 16
         }
-        guard !stds.isEmpty else { return (false, 0, 0) }
-        let med = stds.sorted()[stds.count / 2]
-        let talkTime = Double(active.count) * 0.125
-        let speech = activeFrac > 0.35 && med > 4.0 && talkTime > 6
-        return (speech, active.first?.0 ?? 0, (active.last?.0 ?? 0) + 0.125)
+        let talk = Double(speechWindows) * 0.5
+        let frac = Double(speechWindows) / Double(max(1, windows))
+        let dur = max(duration, (audio.last?.0 ?? 0) + 1.0 / 32)
+        let speech = frac > 0.4 && talk >= 3 && (talk > 6 || talk >= 0.5 * dur)
+        return (speech, first ?? 0, last)
     }
 
     static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil) -> CullResult {
@@ -230,6 +260,11 @@ enum VideoCull {
             let sharpSorted = samples.map(\.sharp).sorted()
             let p90 = sharpSorted[min(n - 1, Int(Double(n) * 0.9))]
             let sharpS = smooth(samples.map(\.sharp))
+            let half2 = max(1, Int(rate * 0.15))
+            let changeS: [Double] = (0..<n).map { (i: Int) -> Double in
+                let a = max(0, i - half2), b = min(n - 1, i + half2)
+                return samples[a...b].map(\.change).reduce(0, +) / Double(b - a + 1)
+            }
             for i in 0..<n {
                 var r = Set<String>()
                 let sm = samples[i]
@@ -238,10 +273,10 @@ enum VideoCull {
                 if s.exposure && bright { r.insert("too bright") }
                 if s.blur && !dark && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
                 if s.shake && jitter[i] > 0.011 * k { r.insert("shaky") }
-                if speed[i] > 0.045 * k { r.insert("camera moving") }
+                if speed[i] > 0.045 * k || changeS[i] > 0.35 * k { r.insert("camera moving") }
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
-                res.shake.append(Float(jitter[i])); res.motion.append(Float(speed[i]))
+                res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
             }
             if s.headTail {
                 let limit = min(3.0, dur * 0.3)
@@ -252,7 +287,7 @@ enum VideoCull {
             }
         }
         // people talking: keep the whole clip (only junk before the first / after the last word is trimmed)
-        let sp = detectSpeech(audio)
+        let sp = detectSpeech(audio, duration: dur)
         res.speechDetected = sp.0
         if keepWhole ?? (s.protectSpeech && sp.0) {
             res.keptWhole = true
@@ -318,5 +353,27 @@ enum VideoCull {
         // good parts too short to use → bad
         segs = merge(segs.map { x in var y = x; if x.good && x.duration < minKeep { y.good = false; y.reasons = ["too short"] }; return y })
         return segs
+    }
+}
+
+/// Small IIR filter (RBJ cookbook) for the speech band.
+struct Biquad {
+    var b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0
+    var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+    static func make(_ f: Double, rate: Double, high: Bool) -> Biquad {
+        let w = 2 * Double.pi * f / rate, c = cos(w), al = sin(w) / (2 * 0.7071)
+        let a0 = 1 + al
+        var q = Biquad()
+        if high { q.b0 = (1 + c) / 2 / a0; q.b1 = -(1 + c) / a0; q.b2 = (1 + c) / 2 / a0 }
+        else { q.b0 = (1 - c) / 2 / a0; q.b1 = (1 - c) / a0; q.b2 = (1 - c) / 2 / a0 }
+        q.a1 = -2 * c / a0; q.a2 = (1 - al) / a0
+        return q
+    }
+    static func highPass(_ f: Double, rate: Double) -> Biquad { make(f, rate: rate, high: true) }
+    static func lowPass(_ f: Double, rate: Double) -> Biquad { make(f, rate: rate, high: false) }
+    mutating func process(_ x: Double) -> Double {
+        let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y
     }
 }

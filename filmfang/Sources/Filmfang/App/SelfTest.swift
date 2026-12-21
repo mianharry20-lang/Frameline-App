@@ -155,9 +155,9 @@ enum SelfTest {
 
         // --- speech detection (pure)
         var speech: [(Double, Double)] = []
-        for i in 0..<240 { speech.append((Double(i) * 0.125, (i / 3) % 2 == 0 ? -22 + Double(i % 5) : -52)) }
+        for i in 0..<640 { speech.append((Double(i) / 32, i % 8 < 5 ? -22 + Double(i % 3) : -52)) }   // ~4 syllables a second
         check("Speech detected (talking)", VideoCull.detectSpeech(speech).0)
-        let music = (0..<240).map { (Double($0) * 0.125, -20 + sin(Double($0) / 9)) }
+        let music = (0..<640).map { (Double($0) / 32, -20 + sin(Double($0) / 30)) }
         check("Steady music is not speech", !VideoCull.detectSpeech(music).0)
         let r = VideoCull.evaluate(samples: (0..<300).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: $0 % 30 < 6 ? (Double($0 % 2) - 0.5) * 0.06 : 0, dy: 0) },
                                    audio: speech, duration: 20, settings: CullSettings())
