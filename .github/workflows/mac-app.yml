@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: mac-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: filmfang-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
