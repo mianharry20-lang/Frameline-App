@@ -1,0 +1,63 @@
+name: Build Filmfang for Mac
+
+on:
+  push:
+    paths:
+      - 'filmfang/**'
+      - '.github/workflows/filmfang-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: filmfang-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, tag: filmfang-latest }
+          - { runner: macos-15-intel, tag: filmfang-latest-intel }
+    name: build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app
+        working-directory: filmfang
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log
+      - name: Self test (engine, culling, transitions, 16-bit export, portrait)
+        if: success()
+        continue-on-error: true
+        working-directory: filmfang
+        run: |
+          set -o pipefail
+          timeout 900 dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest.txt" 2>&1 | tail -80 | tee selftest.log
+      - name: Screenshots of every page
+        if: success()
+        continue-on-error: true
+        working-directory: filmfang
+        run: |
+          mkdir -p shots
+          (timeout 120 dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots.log 2>&1 || true)
+          ls -la shots
+      - name: Publish build
+        if: always()
+        working-directory: filmfang
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=${{ matrix.tag }}
+          if [ -f "dist/Filmfang-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
+          touch build.log
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of Filmfang." --prerelease --target "$GITHUB_SHA"
+          gh release upload "$TAG" build.log status.txt --clobber
+          if [ -f "dist/Filmfang-mac.zip" ]; then gh release upload "$TAG" "dist/Filmfang-mac.zip" --clobber; fi
+          for f in selftest.txt selftest.log shots.log shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
+          true

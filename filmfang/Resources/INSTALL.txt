@@ -1,0 +1,6 @@
+Filmfang (Mac) – install
+========================
+1. Unzip Filmfang-mac.zip and drag Filmfang.app into Applications.
+2. First time only: open it, then System Settings > Privacy & Security > "Open Anyway".
+3. Media > Import: your videos are NOT copied. Filmfang edits them where they are (NAS, SSD, card),
+   so keep that drive connected while you work.
