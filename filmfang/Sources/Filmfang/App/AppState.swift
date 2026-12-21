@@ -51,6 +51,7 @@ final class AppState: ObservableObject {
     @Published var zoom: Double = 6          // points per frame (timeline)
     @Published var previewQuality: PreviewQuality = .half
     @Published var status: String = ""
+    @Published var showClaude = false
     @Published var warnings: [String] = []
     @Published var busy: String? = nil
     @Published var progress: Double = 0

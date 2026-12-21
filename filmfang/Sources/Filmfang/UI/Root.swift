@@ -24,6 +24,7 @@ struct RootView: View {
         .font(FF.font)
         .foregroundStyle(FF.text)
         .onChange(of: app.page) { _, p in if p == .color { app.updateScopes() } }
+        .sheet(isPresented: $app.showClaude) { ClaudeConnectSheet() }
     }
 }
 
@@ -63,6 +64,7 @@ struct TopBar: View {
                 Text(app.status).foregroundStyle(FF.dim).lineLimit(1).truncationMode(.tail)
             }
             Spacer()
+            IconButton(icon: "sparkles", help: "Edit with Claude (privacy-safe connector)") { app.showClaude = true }
             IconButton(icon: "arrow.uturn.backward", help: "Undo \(app.undoName) (⌘Z)") { app.undo() }.disabled(!app.canUndo)
             IconButton(icon: "arrow.uturn.forward", help: "Redo (⇧⌘Z)") { app.redo() }.disabled(!app.canRedo)
             Picker("", selection: $app.previewQuality) {

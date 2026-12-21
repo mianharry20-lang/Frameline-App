@@ -6,6 +6,7 @@ import AppKit
 struct FilmfangMain {
     static func main() {
         let args = CommandLine.arguments
+        if args.contains("--mcp") { MCPServer.run() }      // Claude starts this; it only forwards to the open app
         if args.contains("--snapshots") || args.contains("--gpu-info") {
             print("GPU: \(MTLCreateSystemDefaultDevice()?.name ?? "none")  safeUI: \(FF.safeUI)")
             fflush(stdout)
@@ -37,6 +38,7 @@ struct FilmfangApp: App {
                 .frame(minWidth: 1180, minHeight: 720)
                 .onAppear {
                     app.openLastProject()
+                    if ClaudeDesktopConfig.isConnected() { ClaudeBridge.shared.start(state: app) }
                     if monitor == nil { monitor = KeyHandler.install(app) }
                     if let i = CommandLine.arguments.firstIndex(of: "--snapshots"), i + 1 < CommandLine.arguments.count {
                         Snapshots.run(app, dir: CommandLine.arguments[i + 1])
@@ -74,6 +76,9 @@ struct FilmfangApp: App {
                 Button("Paste Grade") { app.pasteGrade() }.keyboardShortcut("v", modifiers: [.command, .option])
                 Button("Bypass Grade") { app.updateGrade { $0.bypass.toggle() } }.keyboardShortcut("d", modifiers: [.shift])
                 Button("Load LUT…") { app.loadLUT() }
+            }
+            CommandMenu("Claude") {
+                Button("Connect Claude…") { app.showClaude = true }
             }
             CommandMenu("Workspace") {
                 ForEach(Array(Page.allCases.enumerated()), id: \.offset) { i, p in

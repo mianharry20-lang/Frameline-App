@@ -310,6 +310,54 @@ enum SelfTest {
         let back = try ProjectStore.load(pu)
         check("Project save/load", back.sequences.first?.clips.count == ts.clips.count && back.media.first?.cull?.segments.count == cr.segments.count)
         UserDefaults.standard.set(pu.path, forKey: "lastProject")
+
+        // --- Claude connector: the stdio server lists its tools, and tool answers never leak names or paths
+        switch ClaudeDesktopConfig.selfTest() {
+        case .success(let n): check("Claude connector lists tools", n == MCPServer.tools.count, "\(n) tools")
+        case .failure(let e): check("Claude connector lists tools", false, e.localizedDescription)
+        }
+        await claudeToolsTest(p)
+    }
+
+    @MainActor static func claudeToolsTest(_ p: Project) async {
+        let app = AppState()
+        app.projectURL = FileManager.default.temporaryDirectory.appendingPathComponent("claude-test.filmfang")
+        app.project = p
+        var leaks: [String] = []
+        var texts: [String] = []
+        func run(_ t: String, _ a: [String: Any] = [:]) async -> (String, Bool) {
+            let r = await app.claudeTool(t, a)
+            let s = r.content.compactMap { $0["text"] as? String }.joined()
+            texts.append(s)
+            return (s, r.isError)
+        }
+        let (st, e1) = await run("filmfang_status")
+        check("Claude: status", !e1 && st.contains("\"clips\""))
+        let (lc, e2) = await run("list_clips")
+        check("Claude: list clips uses anonymous ids", !e2 && lc.contains("clip-1") && lc.contains("clip-\(p.media.count)"))
+        let (gc, e3) = await run("get_clip", ["id": "clip-1"])
+        check("Claude: clip parts", !e3 && gc.contains("\"parts\""), String(gc.prefix(120)))
+        let (_, e4) = await run("set_part", ["id": "clip-1", "index": 0, "keep": false])
+        check("Claude: change a part", !e4 && app.project.media[0].cull?.segments[0].good == false)
+        _ = await run("undo")
+        check("Claude: undo", app.project.media[0].cull?.segments[0].good == p.media[0].cull?.segments[0].good)
+        let (tl, e5) = await run("list_timeline")
+        check("Claude: list timeline", !e5 && tl.contains("shot-1"))
+        let (_, e6) = await run("grade_shots", ["ids": ["shot-1"], "settings": ["temp": 12, "saturation": 1.1, "gain": ["x": 0.05, "y": 0.05, "master": 0.02]]])
+        let first = app.seq?.clips.filter { $0.kind == .video }.min { $0.start < $1.start }
+        check("Claude: grade goes into its own node", !e6 && first?.grade.nodes.contains { $0.name == "Claude" && $0.temp == 12 && $0.saturation == 1.1 } == true)
+        let (_, e7) = await run("apply_look", ["name": "warm wedding"])
+        check("Claude: apply look", !e7)
+        let (_, e8) = await run("add_transitions", ["kind": "cross dissolve", "seconds": 0.5])
+        check("Claude: add transitions", !e8)
+        let (_, e9) = await run("get_clip", ["id": "clip-99"])
+        check("Claude: unknown id is an error", e9)
+        for m in p.media {
+            for secret in [m.name, m.path, URL(fileURLWithPath: m.path).deletingLastPathComponent().path] where !secret.isEmpty {
+                if texts.contains(where: { $0.contains(secret) }) { leaks.append(secret) }
+            }
+        }
+        check("Claude: no file names or paths in any answer (privacy)", leaks.isEmpty, leaks.joined(separator: ", "))
     }
 }
 
