@@ -112,7 +112,7 @@ enum Culler {
         let printReq = VNGenerateImageFeaturePrintRequest()
         var requests: [VNRequest] = [landmarks, quality, printReq]
         var aesthetics: VNRequest?
-        if #available(macOS 15.0, *) {
+        if #available(macOS 15.0, iOS 18.0, *) {
             let a = VNCalculateImageAestheticsScoresRequest()
             aesthetics = a; requests.append(a)
         }
@@ -136,7 +136,7 @@ enum Culler {
         info.subjectSharpness = faceSharp.max() ?? 0
         let q = (quality.results ?? []).compactMap { $0.faceCaptureQuality }.map(Double.init)
         info.faceQuality = q.isEmpty ? 0 : q.reduce(0, +) / Double(q.count)
-        if #available(macOS 15.0, *), let a = aesthetics as? VNCalculateImageAestheticsScoresRequest, let o = a.results?.first {
+        if #available(macOS 15.0, iOS 18.0, *), let a = aesthetics as? VNCalculateImageAestheticsScoresRequest, let o = a.results?.first {
             info.aesthetic = Double(o.overallScore)
         }
         return Raw(info: info, print: printReq.results?.first, date: date)
