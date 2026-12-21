@@ -334,11 +334,15 @@ enum VideoCull {
                 let dark = sm.luma < 0.07 / k, bright = sm.clipped > 0.45 * k || sm.luma > 0.93
                 if s.exposure && dark { r.insert("too dark") }
                 if s.exposure && bright { r.insert("too bright") }
-                if s.blur && !dark && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
+                // the old 160-px check is only a fallback: it calls a close-up "soft" next to a wide shot full of fine detail
+                if s.blur && !dark && detS[i] < 0 && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
                 // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
-                if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.72 / k))) { r.insert("out of focus") }
-                // handheld wobble: steady clips stay under 0.0025, a visible tremble starts near 0.004
-                if s.shake && jitter[i] > 0.0045 * k { r.insert("shaky") }
+                // (a deliberate focus pull to soft flowers drops less than a real miss: 0.70× of the clip, not 0.58×)
+                if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) { r.insert("out of focus") }
+                // wobble, measured on 116 parts of the owner's 4K wedding footage checked by eye: good handheld moves stay
+                // under 0.0062, bad pans reach 0.0096+. The first and last 0.6 s are stricter (the jerk of start / stop).
+                let edge = sm.t < 0.6 || dur - sm.t < 0.6
+                if s.shake && jitter[i] > (edge ? 0.0045 : 0.0065) * k { r.insert("shaky") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
@@ -368,7 +372,7 @@ enum VideoCull {
                 if j < bad.count - 1 { b = max(j >= 0 ? bad[j].0 + 0.1 : 0, sp.0 ? min(dur, sp.2 + 0.5) : 0) }
                 if b - a < 1 { a = 0; b = dur }
             }
-            // Talking is kept whole, but not footage nobody can use: long shaky / blurred / dark stretches (2.5 s or more)
+            // Talking is kept whole, but not footage nobody can use: long shaky / blurred / dark stretches (1.5 s or more)
             // are still cut, and a clip that is unusable most of the time is dropped. Camera moves are fine here.
             // (When the editor chose "keep whole", everything stays.)
             let unusable: Set<String> = ["shaky", "out of focus", "too dark", "too bright"]
@@ -381,7 +385,7 @@ enum VideoCull {
                     var j = i, why = r
                     while j + 1 < bad.count, !bad[j + 1].1.intersection(unusable).isEmpty, bad[j + 1].0 < b { j += 1; why.formUnion(bad[j].1.intersection(unusable)) }
                     let s0 = bad[i].0, s1 = j + 1 < bad.count ? bad[j + 1].0 : b
-                    if s1 - s0 >= 2.5 { runs.append((s0, min(b, s1), why)) }
+                    if s1 - s0 >= 1.5 { runs.append((s0, min(b, s1), why)) }
                     i = j + 1
                 }
             }
@@ -419,11 +423,11 @@ enum VideoCull {
 
     /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not
     /// tremble and the picture stays clear. A swing to the next subject is very fast, shaky or smeared.
-    /// Good gimbal moves tremble less than 0.0035; anything above counts as shaky.
+    /// Good gimbal / smooth handheld moves tremble less than 0.0055 (owner's footage, checked by eye).
     static func smoothMoves(_ moving: [Double], jitter: [Double], sharp: [Double], k: Double) -> [Bool] {
         let n = moving.count
         var ok = [Bool](repeating: false, count: n)
-        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0035 * k && sharp[i] >= 0.55 / k }
+        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0055 * k && sharp[i] >= 0.55 / k }
         var i = 0
         while i < n {
             guard moving[i] > 1, steady(i) else { i += 1; continue }

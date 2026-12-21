@@ -196,7 +196,7 @@ enum SelfTest {
         check("Sharp clip is kept", abs(clip(detail: 0.8).keepSeconds - 8) < 0.01)
         check("Soft clip (missed focus) is dropped", clip(detail: 0.45).keepSeconds < 0.5, "\(clip(detail: 0.45).keepSeconds) s kept")
         check("Clip without texture is not called blurred", abs(clip(detail: -1).keepSeconds - 8) < 0.01)
-        check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.009).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.009).keepSeconds) s kept")
+        check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.012).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.012).keepSeconds) s kept")
         check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
