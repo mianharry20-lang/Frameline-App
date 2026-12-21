@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import Metal
 
 /// Filmfang's own look: "crystal" glass panels over a slowly moving aurora backdrop that takes the colour of
 /// the page you are on. Viewers stay neutral black so colour can still be judged.
@@ -40,6 +41,29 @@ enum FF {
         }
     }
     static func tint(_ p: Page) -> Color { palette(p)[1] }
+
+    /// Virtual Macs (paravirtual GPU, e.g. build servers) cannot load SwiftUI's Metal shaders for gradients,
+    /// glows and blurs and would crash; there Filmfang draws the same layout with flat colours.
+    static let safeUI: Bool = {
+        if ProcessInfo.processInfo.environment["FILMFANG_SAFE_UI"] == "1" { return true }
+        guard let dev = MTLCreateSystemDefaultDevice() else { return true }
+        return dev.name.lowercased().contains("paravirtual")
+    }()
+    /// Top-to-bottom gradient, or its average colour in safe mode.
+    static func grad(_ a: Color, _ b: Color) -> AnyShapeStyle {
+        safeUI ? AnyShapeStyle(a) : AnyShapeStyle(LinearGradient(colors: [a, b], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+struct FFGlow: ViewModifier {
+    var color: Color
+    var radius: CGFloat
+    func body(content: Content) -> some View {
+        if FF.safeUI { content } else { content.shadow(color: color, radius: radius) }
+    }
+}
+extension View {
+    func ffGlow(_ color: Color, radius: CGFloat) -> some View { modifier(FFGlow(color: color, radius: radius)) }
 }
 
 /// Slowly drifting, blurred colour blobs behind the glass panels. Calm (a full loop takes about a minute)
@@ -53,7 +77,7 @@ struct CrystalBackdrop: View {
 
     static let disabled = ProcessInfo.processInfo.environment["FILMFANG_NO_BACKDROP"] == "1"
     var body: some View {
-        if CrystalBackdrop.disabled { FF.palette(page)[0] } else { animated }
+        if CrystalBackdrop.disabled || FF.safeUI { FF.palette(page)[0].animation(.easeInOut(duration: 0.8), value: page) } else { animated }
     }
     private var animated: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { tl in
@@ -97,7 +121,7 @@ struct GlassPanel: ViewModifier {
             .background(
                 ZStack {
                     RoundedRectangle(cornerRadius: radius).fill(FF.panel)
-                    RoundedRectangle(cornerRadius: radius).fill(LinearGradient(colors: [Color.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center))
+                    RoundedRectangle(cornerRadius: radius).fill(FF.grad(Color.white.opacity(0.06), .clear))
                 })
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(FF.glassEdge, lineWidth: radius > 0 ? 1 : 0))
     }
@@ -116,7 +140,7 @@ struct PanelHeader<Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 8).frame(height: 26)
-        .background(LinearGradient(colors: [Color.white.opacity(0.09), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+        .background(Rectangle().fill(FF.grad(Color.white.opacity(0.09), Color.white.opacity(0.03))))
         .overlay(alignment: .bottom) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }
@@ -136,10 +160,10 @@ struct FFButtonStyle: ButtonStyle {
                 .font(FF.font)
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .background(
-                    RoundedRectangle(cornerRadius: 6).fill(active ? AnyShapeStyle(LinearGradient(colors: [FF.accent.opacity(0.55), FF.accentDim], startPoint: .top, endPoint: .bottom))
+                    RoundedRectangle(cornerRadius: 6).fill(active ? FF.grad(FF.accent.opacity(0.55), FF.accentDim)
                                                          : AnyShapeStyle(Color.white.opacity(c.isPressed ? 0.16 : (hover ? 0.12 : 0.07)))))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? FF.accent.opacity(0.9) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
-                .shadow(color: active || hover ? FF.accent.opacity(active ? 0.45 : 0.2) : .clear, radius: active ? 6 : 4)
+                .ffGlow(active || hover ? FF.accent.opacity(active ? 0.45 : 0.2) : .clear, radius: active ? 6 : 4)
                 .foregroundStyle(active ? Color.white : FF.text)
                 .scaleEffect(c.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.15), value: hover)
@@ -160,7 +184,7 @@ struct IconButton: View {
             Image(systemName: icon).font(.system(size: 12)).frame(width: 26, height: 22)
                 .foregroundStyle(active ? FF.accent : FF.text)
                 .background(RoundedRectangle(cornerRadius: 5).fill(active ? FF.accentDim.opacity(0.6) : Color.white.opacity(hover ? 0.10 : 0)))
-                .shadow(color: active ? FF.accent.opacity(0.5) : .clear, radius: 5)
+                .ffGlow(active ? FF.accent.opacity(0.5) : .clear, radius: 5)
                 .animation(.easeOut(duration: 0.12), value: hover)
         }
         .buttonStyle(.plain).help(help)
@@ -203,12 +227,8 @@ struct ColorWheel: View {
                     .buttonStyle(.plain).foregroundStyle(FF.dim).help("Reset \(title)")
             }.frame(width: size)
             ZStack {
-                Circle().fill(AngularGradient(colors: (0...12).map { i in
-                    let c = Wheel.ringColor(-Double(i) / 12 * 2 * .pi)
-                    return Color(red: c.0, green: c.1, blue: c.2)
-                }, center: .center))
-                .mask(Circle().stroke(lineWidth: 7))
-                Circle().fill(RadialGradient(colors: [Color(white: 0.22), Color(white: 0.12)], center: .center, startRadius: 0, endRadius: size / 2)).padding(7)
+                WheelRing(size: size)
+                Circle().fill(FF.safeUI ? AnyShapeStyle(Color(white: 0.16)) : AnyShapeStyle(RadialGradient(colors: [Color(white: 0.22), Color(white: 0.12)], center: .center, startRadius: 0, endRadius: size / 2))).padding(7)
                 Path { p in
                     p.move(to: CGPoint(x: size / 2, y: 10)); p.addLine(to: CGPoint(x: size / 2, y: size - 10))
                     p.move(to: CGPoint(x: 10, y: size / 2)); p.addLine(to: CGPoint(x: size - 10, y: size / 2))
@@ -307,5 +327,27 @@ final class Thumbs: ObservableObject {
             Task { if let img = await FrameGrabber.thumbnail(m, at: time) { images[key] = img } }
         }
         return nil
+    }
+}
+
+/// Hue ring around a colour wheel (gradient on real GPUs, 48 flat segments in safe mode).
+struct WheelRing: View {
+    var size: CGFloat
+    var body: some View {
+        if FF.safeUI {
+            ZStack {
+                ForEach(0..<48, id: \.self) { i in
+                    let a0 = Double(i) / 48, a1 = Double(i + 1) / 48 + 0.003
+                    let c = Wheel.ringColor(-((a0 + a1) / 2) * 2 * .pi)
+                    Circle().trim(from: a0, to: a1).stroke(Color(red: c.0, green: c.1, blue: c.2), lineWidth: 7).padding(3.5)
+                }
+            }
+        } else {
+            Circle().fill(AngularGradient(colors: (0...12).map { i in
+                let c = Wheel.ringColor(-Double(i) / 12 * 2 * .pi)
+                return Color(red: c.0, green: c.1, blue: c.2)
+            }, center: .center))
+            .mask(Circle().stroke(lineWidth: 7))
+        }
     }
 }

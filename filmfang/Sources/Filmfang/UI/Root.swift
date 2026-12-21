@@ -99,9 +99,9 @@ struct PageBar: View {
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 10)
-                                    .fill(LinearGradient(colors: [FF.tint(p).opacity(0.75), FF.tint(p).opacity(0.35)], startPoint: .top, endPoint: .bottom))
+                                    .fill(FF.grad(FF.tint(p).opacity(0.75), FF.tint(p).opacity(0.35)))
                                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.35), lineWidth: 1))
-                                    .shadow(color: FF.tint(p).opacity(0.7), radius: 10)
+                                    .ffGlow(FF.tint(p).opacity(0.7), radius: 10)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             } else if hover == p {
                                 RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07))
@@ -118,7 +118,7 @@ struct PageBar: View {
             .padding(.vertical, 4)
             Spacer()
         }
-        .background(LinearGradient(colors: [Color.white.opacity(0.03), Color.black.opacity(0.25)], startPoint: .top, endPoint: .bottom))
+        .background(Rectangle().fill(FF.grad(Color.white.opacity(0.03), Color.black.opacity(0.25))))
         .overlay(alignment: .top) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }

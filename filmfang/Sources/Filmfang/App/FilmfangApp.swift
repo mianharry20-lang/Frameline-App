@@ -5,6 +5,9 @@ import AppKit
 struct FilmfangMain {
     static func main() {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--cull-report"), i + 2 < args.count {
+            CullReport.runAndExit(folder: args[i + 1], report: args[i + 2], movie: i + 3 < args.count ? args[i + 3] : nil)
+        }
         if let i = args.firstIndex(of: "--selftest") {
             let out = i + 1 < args.count ? args[i + 1] : "/tmp/filmfang-selftest.txt"
             SelfTest.runAndExit(report: out)

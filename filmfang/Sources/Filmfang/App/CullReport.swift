@@ -1,0 +1,58 @@
+import Foundation
+import AVFoundation
+
+/// `Filmfang --cull-report <folder> <report.txt> [selects.mp4]`: runs the real engine on every clip in a folder
+/// (probe, AI cull, keep-whole for talking) and exports all good parts as one portrait/landscape timeline.
+enum CullReport {
+    static func runAndExit(folder: String, report: String, movie: String?) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        Task.detached {
+            var out: [String] = []
+            func log(_ s: String) { out.append(s); print(s) }
+            let exts: Set<String> = ["mov", "mp4", "m4v", "mxf", "mts"]
+            let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { exts.contains(($0 as NSString).pathExtension.lowercased()) }.sorted()
+            log("Filmfang cull report — \(files.count) clips")
+            var media: [Media] = []
+            let t0 = Date()
+            for f in files {
+                let url = URL(fileURLWithPath: folder).appendingPathComponent(f)
+                do {
+                    var m = try await MediaProbe.probe(url)
+                    let t1 = Date()
+                    m.cull = try await VideoCull.analyze(m, settings: CullSettings())
+                    let c = m.cull!
+                    log(String(format: "\n== %@  %.1f s  %d×%d %@ %.2f fps %@ %@  (analysed in %.1f s)", f, m.duration, m.displayWidth, m.displayHeight,
+                               m.isPortrait ? "portrait" : "landscape", m.fps, m.codec, m.input.rawValue, Date().timeIntervalSince(t1)))
+                    log("   talking: \(c.speechDetected ? "yes" : "no")\(c.keptWhole ? " → kept whole" : "")   keep \(String(format: "%.1f", c.keepSeconds)) s of \(String(format: "%.1f", m.duration)) s")
+                    for s in c.segments {
+                        log(String(format: "   %@ %5.2f – %5.2f  %@", s.good ? "KEEP" : "drop", s.start, s.end, s.reasons.joined(separator: ", ")))
+                    }
+                    media.append(m)
+                } catch { log("\n== \(f): ERROR \(error.localizedDescription)") }
+            }
+            log(String(format: "\nTotal analysis time %.1f s", Date().timeIntervalSince(t0)))
+            if let movie, let first = media.first {
+                var seq = Sequence.make(from: first, name: "Selects")
+                var at = 0
+                for m in media { for s in m.cull!.segments where s.good {
+                    _ = seq.place(m, from: s.start, to: min(s.end, m.duration), at: at, overwrite: true)
+                    at += max(1, seq.rate.frame(min(s.end, m.duration) - s.start))
+                } }
+                let dict = Dictionary(uniqueKeysWithValues: media.map { ($0.id, $0) })
+                let portrait = seq.height > seq.width
+                let preset = ExportPreset(name: "test", detail: "", avPreset: AVAssetExportPresetHighestQuality, fileType: .mp4, ext: "mp4",
+                                          width: portrait ? 540 : 960, height: portrait ? 960 : 540)
+                do {
+                    let t2 = Date()
+                    try await Exporter.export(seq, media: dict, preset: preset, to: URL(fileURLWithPath: movie)) { _ in }
+                    let d = try await AVURLAsset(url: URL(fileURLWithPath: movie)).load(.duration).seconds
+                    log(String(format: "Selects timeline: %d parts, %.1f s, %d×%d → exported %.1f s in %.1f s", seq.clips.filter { $0.kind == .video }.count,
+                               seq.rate.seconds(seq.duration), seq.width, seq.height, d, Date().timeIntervalSince(t2)))
+                } catch { log("Selects export FAILED: \(error.localizedDescription)") }
+            }
+            try? out.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
+            exit(0)
+        }
+        dispatchMain()
+    }
+}
