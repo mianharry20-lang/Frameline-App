@@ -27,7 +27,7 @@ struct CullResult: Codable, Hashable {
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 4
+    static let currentEngine = 5
 }
 
 extension CullResult {
@@ -428,7 +428,10 @@ enum VideoCull {
                         next += 1
                     }
                     let s0 = bad[i].0, s1 = j + 1 < bad.count ? bad[j + 1].0 : b
-                    if s1 - s0 >= 1.5 { runs.append((s0, min(b, s1), why)) }
+                    // a fast smeared swing (shaky AND soft) is cut from 0.6 s, one fault alone from 1.5 s
+                    // (owner's clips checked on screen: 0.8–0.9 s blurred pans inside speeches were kept)
+                    let smeared = why.contains("shaky") && why.contains("out of focus")
+                    if s1 - s0 >= (smeared ? 0.6 : 1.5) { runs.append((s0, min(b, s1), why)) }
                     i = j + 1
                 }
             }

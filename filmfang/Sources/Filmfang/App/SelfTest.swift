@@ -201,6 +201,15 @@ enum SelfTest {
         check("Clip without texture is not called blurred", abs(clip(detail: -1).keepSeconds - 8) < 0.01)
         check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.012).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.012).keepSeconds) s kept")
         check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
+        // a 1 s smeared pan (shaky and soft) inside a speech is cut, the rest of the speech stays
+        var pan: [VideoCull.Sample] = []
+        for i in 0..<240 {
+            let f = Double(i), inPan = i >= 90 && i < 105
+            pan.append(VideoCull.Sample(t: f / 15, luma: 0.4, clipped: 0, sharp: 1, dx: inPan ? 0.012 * sin(f * 1.9) : 0, dy: 0, detail: inPan ? 0.45 : 0.85))
+        }
+        let speechPan = VideoCull.evaluate(samples: pan, audio: speechAudio(16), duration: 16, settings: CullSettings())
+        let panCut = !speechPan.segments.contains { $0.good && $0.start < 6.5 && $0.end > 6.5 }
+        check("Smeared 1 s pan inside a speech is cut", panCut && speechPan.keepSeconds > 12, "\(speechPan.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" })")
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 
