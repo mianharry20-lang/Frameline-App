@@ -18,7 +18,7 @@ enum SBHMain {
             let photo = i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : nil
             MainActor.assumeIsolated { EngineTest.run(photo: photo) }
         }
-        // Build machine: run the Auto buttons on a folder of photos and time Denoise (see AutoCheck)
+        // Build machine: run the Auto buttons on a folder of photos and time full-size rendering (see AutoCheck)
         if let i = CommandLine.arguments.firstIndex(of: "--autocheck"), i + 2 < CommandLine.arguments.count {
             guard LicenseStore.current().0 == .valid else { print("FAIL not activated"); exit(3) }
             MainActor.assumeIsolated { AutoCheck.run(input: CommandLine.arguments[i + 1], output: CommandLine.arguments[i + 2]) }

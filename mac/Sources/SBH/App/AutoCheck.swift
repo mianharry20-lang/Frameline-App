@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// `Bildfang --autocheck <folder> <out>`: runs the Auto buttons (Auto WB, Auto Tone, Balance) and Night Mode on
 /// every JPEG in a folder exactly as the Develop screen does (on the screen-size copy, faces found by Vision),
-/// writes a before / after picture of each, and times rendering at full size with and without Denoise.
+/// writes a before / after picture of each, and times rendering at full size.
 @MainActor
 enum AutoCheck {
     static func run(input: String, output: String) -> Never {
@@ -45,17 +45,10 @@ enum AutoCheck {
                 let night = Night.apply(e, src: proxy, base: s, fullLong: Double(max(full.extent.width, full.extent.height)), iso: 0)
                 let tNight = ms(t)
 
-                // full size, the way export makes it: plain, then with Denoise 60
+                // full size, the way export makes it
                 t = CFAbsoluteTimeGetCurrent()
                 _ = e.background.createCGImage(e.output(full, s, Engine.Options()), from: full.extent.integral, format: .RGBA8, colorSpace: e.srgb)
                 let tFull = ms(t)
-                var dn = s; dn.denoise = 60
-                t = CFAbsoluteTimeGetCurrent()
-                _ = e.background.createCGImage(e.output(full, dn, Engine.Options()), from: full.extent.integral, format: .RGBA8, colorSpace: e.srgb)
-                let tDnFull = ms(t)
-                t = CFAbsoluteTimeGetCurrent()
-                _ = e.background.createCGImage(e.output(proxy, dn, Engine.Options()), from: proxy.extent.integral, format: .RGBA8, colorSpace: e.srgb)
-                let tDnProxy = ms(t)
 
                 let name = (f as NSString).deletingPathExtension
                 save(full, "\(name)-before.jpg"); save(e.output(full, s, Engine.Options()), "\(name)-auto.jpg")
@@ -64,7 +57,7 @@ enum AutoCheck {
                            f, Int(full.extent.width), Int(full.extent.height), faces.count, s.temp, s.tint, s.exposure,
                            s.highlights, s.shadows, s.whites, s.blacks, s.contrast))
                 say("    balance: \(rep.notes.joined(separator: ", "))   night: \(night.note)")
-                say("    time ms: WB \(tWB), Tone \(tTone), Balance \(tBal), Night \(tNight) | full render \(tFull), full with Denoise 60 \(tDnFull), screen copy with Denoise 60 \(tDnProxy)")
+                say("    time ms: WB \(tWB), Tone \(tTone), Balance \(tBal), Night \(tNight) | full render \(tFull)")
                 e.forget(url: url); e.background.clearCaches()
             }
         }

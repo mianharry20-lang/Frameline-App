@@ -454,8 +454,7 @@ public sealed class DevelopView : Grid
         Sl(detail, "Masking", () => St.sharpenMasking, v => St.sharpenMasking = v, 0, 100);
         detail.Add(Sub("NOISE REDUCTION"));
         detail.Add(Ui.Row(Ui.Button("Night Mode", () => S.NightMode(), "Measures the photo's noise and sets noise reduction to match; dark photos also get Auto Tone"),
-            Ui.Label("auto denoise for dark / high-ISO photos", 10.5, Ui.Dim)));
-        Sl(detail, "Denoise", () => St.denoise, v => St.denoise = v, 0, 100);
+            Ui.Label("for dark / high-ISO photos", 10.5, Ui.Dim)));
         Sl(detail, "Luminance", () => St.nrLuminance, v => St.nrLuminance = v, 0, 100);
         Sl(detail, "Colour", () => St.nrColor, v => St.nrColor = v, 0, 100, 25);
         right.Children.Add(detail);

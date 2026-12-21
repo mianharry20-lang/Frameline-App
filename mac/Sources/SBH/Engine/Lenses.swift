@@ -189,31 +189,4 @@ extension Engine {
         return out
     }
 
-    private static let keepLuma: CIColorKernel? = try? CIColorKernel(source: """
-    kernel vec4 keepLuma(__sample o, __sample b, float k) {
-        vec3 w = vec3(0.2126, 0.7152, 0.0722);
-        vec3 c = b.rgb + (dot(o.rgb, w) - dot(b.rgb, w));
-        return vec4(mix(o.rgb, c, k), o.a);
-    }
-    """)
-
-    /// Denoise: smooths colour noise strongly and grain in brightness gently, keeping edges.
-    /// `pixel` is the size of one original pixel in this image (smaller in previews).
-    func denoise(_ img: CIImage, amount k: Double, pixel: Double) -> CIImage {
-        guard k > 0 else { return img }
-        let ext = img.extent
-        var out = img
-        // colour noise: take colour from a blurred copy, brightness from the photo
-        if let kl = Engine.keepLuma {
-            let blur = img.clampedToExtent().applyingGaussianBlur(sigma: max(0.6, (1.5 + 3.5 * k) * pixel)).cropped(to: ext)
-            out = kl.apply(extent: ext, arguments: [img, blur, Float(min(1, 0.4 + k))]) ?? img
-        }
-        // brightness noise: edge-aware smoothing, more passes for stronger settings
-        let level = 0.01 + 0.06 * k
-        // lower edge sharpening: a high value re-sharpens single bright noise grains into white specks
-        out = out.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": level, "inputSharpness": 0.55 - 0.35 * k])
-        // a 3x3 median removes the lone bright/dark specks (hot pixels, high-ISO grain) that survive the above
-        if k > 0.2 && pixel > 0.4 { out = out.clampedToExtent().applyingFilter("CIMedianFilter").cropped(to: ext) }
-        return out.cropped(to: ext)
-    }
 }

@@ -57,10 +57,12 @@ enum Night {
         var dn = min(max((eff - 0.003) * 2600, 0), 85)
         if iso >= 6400 { dn = max(dn, 40) } else if iso >= 3200 { dn = max(dn, 25) }
         dn = dn.rounded()
-        s.denoise = max(b.denoise, dn)
+        // light, fast noise reduction only (Denoise was removed: it was too slow on 24 MP RAW files)
+        let nrL = min(60, (dn * 0.7).rounded())
+        s.nrLuminance = max(b.nrLuminance, nrL)
         s.nrColor = max(b.nrColor, min(80, (25 + dn * 0.6).rounded()))
-        if s.denoise >= 45 { s.sharpenAmount = min(s.sharpenAmount, 30) }
+        if nrL >= 30 { s.sharpenAmount = min(s.sharpenAmount, 30) }
         let level = eff < 0.006 ? "low" : eff < 0.015 ? "medium" : eff < 0.03 ? "high" : "very high"
-        return Result(settings: s, noise: eff, note: "Noise \(level) → Denoise \(Int(s.denoise))" + (mean < 0.32 ? ", Auto Tone for the dark photo" : ""))
+        return Result(settings: s, noise: eff, note: "Noise \(level) → noise reduction \(Int(s.nrLuminance)) / colour \(Int(s.nrColor))" + (mean < 0.32 ? ", Auto Tone for the dark photo" : ""))
     }
 }

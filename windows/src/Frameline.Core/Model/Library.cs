@@ -74,6 +74,7 @@ public sealed class Photo
 {
     public string id { get; set; } = Snapshot.NewId();
     public string file { get; set; } = "";            // path relative to Originals, with "/" separators
+    public string? linked { get; set; }               // added without copying: the photo's own full path (NAS / external disk)
     public string name { get; set; } = "Photo";
     public bool isRaw { get; set; }
     public int width { get; set; }
@@ -249,7 +250,17 @@ public sealed class Library
     public void NotifyChanged() { Touch(); ScheduleSave(); }
 
     /// The photo's file inside Originals. Unsafe catalog paths never resolve outside the library.
-    public string PathFor(Photo p) => IsSafeRelativePath(p.file) ? Path.Combine(Originals, p.file.Replace('/', Path.DirectorySeparatorChar)) : Path.Combine(Originals, ".invalid-path");
+    public string PathFor(Photo p) => p.linked != null ? (LinkedPath(p.linked) ?? Path.Combine(Originals, ".invalid-path"))
+        : IsSafeRelativePath(p.file) ? Path.Combine(Originals, p.file.Replace('/', Path.DirectorySeparatorChar)) : Path.Combine(Originals, ".invalid-path");
+
+    /// A linked photo's path must be a full path (C:\…, \\NAS\share\… or /…) without "." / ".." parts.
+    public static string? LinkedPath(string s)
+    {
+        if (string.IsNullOrEmpty(s) || s.Contains('\0') || !Path.IsPathFullyQualified(s)) return null;
+        foreach (var c in s.Split('/', '\\')) if (c == "." || c == "..") return null;
+        return s;
+    }
+    public bool IsAvailable(Photo p) => File.Exists(PathFor(p));
 
     public static bool IsSafeRelativePath(string s)
     {
@@ -295,8 +306,9 @@ public sealed class Library
         return outL;
     }
 
-    /// Copies photos into Originals/yyyy/MM-dd and adds them. Duplicates (same name and size) are skipped.
-    public (List<string> added, int skipped, int failed) Import(IEnumerable<string> paths, IProgress<(int done, int total)>? progress = null, CancellationToken ct = default)
+    /// Adds photos. copy: true copies them into Originals/yyyy/MM-dd; false leaves them where they are (a NAS or
+    /// external disk) and only remembers their path. Duplicates (same name and size) are skipped.
+    public (List<string> added, int skipped, int failed) Import(IEnumerable<string> paths, IProgress<(int done, int total)>? progress = null, CancellationToken ct = default, bool copy = true)
     {
         var files = Expand(paths);
         HashSet<string> existing;
@@ -314,6 +326,19 @@ public sealed class Library
             if (existing.Contains($"{name}|{size}")) { skipped++; continue; }
             var info = Codec.Info(f);
             var taken = info.Taken ?? File.GetLastWriteTime(f);
+            if (!copy)
+            {
+                var full = Path.GetFullPath(f);
+                if (LinkedPath(full) == null) { failed++; continue; }
+                added.Add(new Photo
+                {
+                    file = $"linked/{Snapshot.NewId()}/{name}", linked = full, name = name, isRaw = Codec.IsRaw(f), width = info.Width, height = info.Height, fileSize = size,
+                    captured = taken.ToUniversalTime(),
+                    exif = new ExifInfo { camera = info.Camera, lens = info.Lens, iso = (int)info.Iso, shutter = info.Shutter, aperture = info.Aperture, focal = info.Focal },
+                });
+                existing.Add($"{name}|{size}");
+                continue;
+            }
             var sub = $"{taken:yyyy}/{taken:MM-dd}";
             var dir = Path.Combine(Originals, taken.ToString("yyyy"), taken.ToString("MM-dd"));
             Directory.CreateDirectory(dir);
@@ -366,7 +391,7 @@ public sealed class Library
         if (deleteFiles)
             foreach (var p in gone)
             {
-                if (Photos.Any(q => q.file == p.file)) continue;
+                if (p.linked != null || Photos.Any(q => q.file == p.file)) continue;   // never delete a photo that was not copied in
                 var u = PathFor(p);
                 if (!IsSafeRelativePath(p.file) || !IsInside(u, Originals)) continue;
                 try { if (TrashFile != null) TrashFile(u); else File.Delete(u); } catch { }

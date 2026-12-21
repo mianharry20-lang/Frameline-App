@@ -54,7 +54,7 @@ extension Engine {
         for i in 0..<(w * h) {
             let r = Double(px[i * 4]), g = Double(px[i * 4 + 1]), b = Double(px[i * 4 + 2])
             let mx = max(r, g, b), mn = min(r, g, b)
-            guard mx > 0.01, mx < 0.95 else { continue }                 // skip black and clipped
+            guard mx > 0.03, mx < 0.95 else { continue }                 // skip black and clipped
             if (mx - mn) / mx > 0.6 { continue }                         // skip very saturated colours
             sum.0 += r; sum.1 += g; sum.2 += b; n += 1
             bright.append((r + g + b, r, g, b))
@@ -78,7 +78,7 @@ extension Engine {
                 let r = p.1 / gr, g = p.2, b = p.3 / gb
                 let mx = max(r, g, b), mn = min(r, g, b)
                 if (mx - mn) / mx > tol { continue }
-                let wt = p.0.squareRoot()              // brighter neutrals are more reliable
+                let wt = p.0 * p.0                     // bright neutrals (white walls, curtains, shirts) show the light best; dark suits do not
                 nr += p.1 * wt; ng += p.2 * wt; nb += p.3 * wt; cnt += 1
             }
             share = cnt / N
@@ -89,9 +89,9 @@ extension Engine {
         guard let wb = whiteBalance(pick: (gr * 0.5 / m, 0.5 / m, gb * 0.5 / m)) else { return nil }
         let conf = share < 0.02 ? 0.6 : 1
         var temp = wb.0 * conf
-        // Strong cooling is softened: red and gold decor, henna and warm lamps read as a "cast" to the maths,
-        // but a wedding photo cooled all the way to neutral looks cold and lifeless.
-        if temp < -30 { temp = -30 + (temp + 30) * 0.55 }
+        // Only very strong cooling is softened a little (red and gold decor can read as a "cast"); warm hall
+        // light is otherwise corrected to neutral, so the photo does not keep a golden tint.
+        if temp < -45 { temp = -45 + (temp + 45) * 0.8 }
         return (min(80, max(-80, temp.rounded())), min(60, max(-60, (wb.1 * conf).rounded())))
     }
 }

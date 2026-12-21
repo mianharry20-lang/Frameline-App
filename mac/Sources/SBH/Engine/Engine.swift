@@ -168,8 +168,6 @@ final class Engine {
         // spot removal / healing
         for sp in s.spots { img = applySpot(img, sp, W: W, H: H) }
 
-        // denoise early, before tone changes make the noise stronger
-        if s.denoise > 0 { img = denoise(img, amount: s.denoise / 100, pixel: o.fullScale) }
 
         // white balance (linear light)
         if s.temp != 0 || s.tint != 0 { img = whiteBalance(img, temp: s.temp, tint: s.tint) }
@@ -527,7 +525,7 @@ final class Engine {
         k.temp = 0; k.tint = 0; k.exposure = 0; k.highlights = max(0, s.highlights); k.shadows = 0
         k.dynamicRange = 0; k.hdr = false; k.hdrAmount = 50
         k.texture = 0; k.clarity = 0; k.dehaze = 0; k.sharpenAmount = 0; k.sharpenRadius = 1; k.sharpenDetail = 0; k.sharpenMasking = 0
-        k.nrLuminance = 0; k.nrColor = 0; k.denoise = 0; k.lensID = ""; k.lensFocal = 0; k.lensDistortionAmount = 100; k.lensVignettingAmount = 100; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
+        k.nrLuminance = 0; k.nrColor = 0; k.lensID = ""; k.lensFocal = 0; k.lensDistortionAmount = 100; k.lensVignettingAmount = 100; k.lensProfile = true; k.lensDistortion = 0; k.lensVignetting = 0; k.caRemoval = 0
         k.tVertical = 0; k.tHorizontal = 0; k.tScale = 100; k.tOffsetX = 0; k.tOffsetY = 0
         k.vignetteAmount = 0; k.vignetteMidpoint = 50; k.vignetteFeather = 50; k.grainAmount = 0; k.grainSize = 25; k.grainRoughness = 50
         k.glowAmount = 0; k.glowSize = 40; k.glowThreshold = 60; k.glowWarmth = 0
@@ -880,7 +878,7 @@ final class Engine {
         let hiFrac = Double(h.l[240...].reduce(0, +) / total), loFrac = Double(h.l[..<16].reduce(0, +) / total)
 
         // Scene key
-        let night = p50 < 0.16 && p99 > 0.6                     // mostly dark with lights in it
+        let night = p50 < 0.12 && p99 > 0.6 && p90 < 0.4        // mostly dark with small lights in it (a dim hall is just under-exposed)
         let lowKey = !night && p50 < 0.28 && p90 > 0.55
         let highKey = p50 > 0.68 && p10 > 0.35
 
@@ -892,10 +890,17 @@ final class Engine {
         // Exposure: bring the mid-tones toward a target that suits the scene, and never blow the highlights.
         // A photo whose middle grey is already in a good range keeps its own brightness (a bright, airy
         // wedding photo is meant to be bright); only photos outside the range are brought into it.
-        let lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.72
+        let lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.78
         let target = min(hi, max(lo, p50))
         var ev = log2(pow(target / max(p50, 0.02), 2.2)) * 0.9
         let maxUp = night ? 0.6 : lowKey ? 0.9 : 1.8
+        // under-exposed but with mid-tones still "in range": the whites are dull grey. Lift until the brightest
+        // parts are nearly white, without pushing the mid-tones past the top of the range.
+        if !night && !lowKey && p99 < 0.88 && p50 < 0.62 {
+            let toWhite = log2(pow(0.91 / max(p99, 0.05), 2.2))
+            let midRoom = log2(pow(hi / max(p50, 0.02), 2.2))
+            if toWhite > ev { ev = max(ev, min(toWhite, midRoom)) }
+        }
         let headroom = log2(pow(0.98 / max(p99, 0.05), 2.2))   // stops before the brightest 0.5 % clips
         ev = min(ev, max(0, headroom) + (night ? 0.3 : 0.5), maxUp)
         ev = max(-2, ev)
@@ -905,8 +910,8 @@ final class Engine {
         s.exposure = (ev * 100).rounded() / 100
         let spread = p99 - p01
         s.contrast = night || lowKey ? min(20, max(0, ((0.7 - spread) * 40).rounded()))
-                                     : min(25, max(-15, ((0.6 - spread) * 50).rounded()))
-        s.highlights = -min(70, max(0, (hiFrac * 600 + (p99 * k > 0.96 ? 25 : 0) + (night ? 15 : 0)).rounded()))
+                                     : min(25, max(0, ((0.6 - spread) * 50).rounded()))   // never flatter: keeps the detail
+        s.highlights = -min(45, max(0, (hiFrac * 400 + (p99 * k > 0.96 ? 20 : 0) + (night ? 15 : 0)).rounded()))
         // shadows: a strong lift on a dark photo makes halos and shows noise and colour casts
         let shadowCap: Double = night ? 15 : castyShadows ? 20 : 40
         s.shadows = min(shadowCap, max(0, (loFrac * 400 + (p50 < 0.3 ? 10 : 0)).rounded()))
@@ -915,7 +920,7 @@ final class Engine {
         let blackTarget = night ? 0.0 : lowKey ? 0.015 : 0.03
         s.blacks = min(night || castyShadows ? 0 : 10, max(-40, ((blackTarget - p01 * k) * 300).rounded()))
         if night || castyShadows { s.blacks = min(s.blacks, -8) }
-        s.vibrance = night || castyShadows ? 0 : highKey ? 6 : 10
+        s.vibrance = base.vibrance   // no extra colour: extra vibrance turned warm light golden
         // then measure the real result and fine-tune highlights, shadows, whites, blacks and faces
         return balanceTone(src, s).settings
     }

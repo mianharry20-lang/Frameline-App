@@ -36,11 +36,11 @@ public static class SelfTest
             S.OpenLibrary(libDir);
             check("library opens", S.Library != null);
             bool imported = false;
-            S.ImportPaths(new[] { inbox }, () => imported = true);
+            S.ImportPaths(new[] { inbox }, () => imported = true, copy: true);
             check("import finishes", await until(() => imported));
             check("three photos imported", S.Library!.Photos.Count == 3, $"{S.Library.Photos.Count}");
             check("originals copied inside the library", S.Library.Photos.All(p => Library.IsInside(S.Library.PathFor(p), S.Library.Originals) && File.Exists(S.Library.PathFor(p))));
-            bool again = false; S.ImportPaths(new[] { inbox }, () => again = true); await until(() => again);
+            bool again = false; S.ImportPaths(new[] { inbox }, () => again = true, copy: true); await until(() => again);
             check("duplicates are skipped", S.Library.Photos.Count == 3);
 
             // library grid

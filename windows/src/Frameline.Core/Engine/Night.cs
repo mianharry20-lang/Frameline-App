@@ -50,11 +50,13 @@ public static class Night
         double dn = Math.Clamp((eff - 0.003) * 2600, 0, 85);
         if (iso >= 6400) dn = Math.Max(dn, 40); else if (iso >= 3200) dn = Math.Max(dn, 25);
         dn = Math.Round(dn);
-        s.denoise = Math.Max(b.denoise, dn);
+        // light, fast noise reduction only (Denoise was removed: too slow on 24 MP RAW files)
+        double nrL = Math.Min(60, Math.Round(dn * 0.7));
+        s.nrLuminance = Math.Max(b.nrLuminance, nrL);
         s.nrColor = Math.Max(b.nrColor, Math.Min(80, Math.Round(25 + dn * 0.6)));
-        if (s.denoise >= 45) s.sharpenAmount = Math.Min(s.sharpenAmount, 30);
+        if (nrL >= 30) s.sharpenAmount = Math.Min(s.sharpenAmount, 30);
         string level = eff < 0.006 ? "low" : eff < 0.015 ? "medium" : eff < 0.03 ? "high" : "very high";
-        string note = $"Noise {level} → Denoise {s.denoise:0}" + (mean < 0.32 ? ", Auto Tone for the dark photo" : "");
+        string note = $"Noise {level} → noise reduction {s.nrLuminance:0} / colour {s.nrColor:0}" + (mean < 0.32 ? ", Auto Tone for the dark photo" : "");
         return new Result(s, eff, note);
     }
 }

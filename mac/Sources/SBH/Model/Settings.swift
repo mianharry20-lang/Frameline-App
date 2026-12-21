@@ -186,7 +186,6 @@ struct DevelopSettings: Codable, Hashable {
     // Detail
     var sharpenAmount: Double = 40, sharpenRadius: Double = 1.0, sharpenDetail: Double = 25, sharpenMasking: Double = 0
     var nrLuminance: Double = 0, nrColor: Double = 25
-    var denoise: Double = 0             // 0…100, stronger noise removal (colour + brightness)
     // Lens
     var lensProfile = true
     var lensDistortion: Double = 0, lensVignetting: Double = 0, caRemoval: Double = 0
@@ -229,7 +228,7 @@ struct DevelopSettings: Codable, Hashable {
         if off["hsl"] == true { s.hsl = d.hsl }
         if off["grading"] == true { s.grading = d.grading }
         if off["calibration"] == true { s.calibration = d.calibration }
-        if off["detail"] == true { s.sharpenAmount = 0; s.nrLuminance = 0; s.nrColor = 0; s.denoise = 0 }
+        if off["detail"] == true { s.sharpenAmount = 0; s.nrLuminance = 0; s.nrColor = 0 }
         if off["lens"] == true { s.lensDistortion = 0; s.lensVignetting = 0; s.caRemoval = 0; s.lensProfile = false; s.lensID = "" }
         if off["transform"] == true { s.tVertical = 0; s.tHorizontal = 0; s.tScale = 100; s.tOffsetX = 0; s.tOffsetY = 0 }
         if off["effects"] == true { s.vignetteAmount = 0; s.grainAmount = 0; s.glowAmount = 0; s.starAmount = 0 }
@@ -267,7 +266,7 @@ extension DevelopSettings {
         nrLuminance = c.v(.nrLuminance, nrLuminance); nrColor = c.v(.nrColor, nrColor)
         lensProfile = c.v(.lensProfile, lensProfile); lensDistortion = c.v(.lensDistortion, lensDistortion)
         lensVignetting = c.v(.lensVignetting, lensVignetting); caRemoval = c.v(.caRemoval, caRemoval)
-        denoise = c.v(.denoise, denoise); lensID = c.v(.lensID, lensID); lensFocal = c.v(.lensFocal, lensFocal)
+        lensID = c.v(.lensID, lensID); lensFocal = c.v(.lensFocal, lensFocal)
         lensDistortionAmount = c.v(.lensDistortionAmount, lensDistortionAmount); lensVignettingAmount = c.v(.lensVignettingAmount, lensVignettingAmount)
         tVertical = c.v(.tVertical, tVertical); tHorizontal = c.v(.tHorizontal, tHorizontal); tScale = c.v(.tScale, tScale)
         tOffsetX = c.v(.tOffsetX, tOffsetX); tOffsetY = c.v(.tOffsetY, tOffsetY)

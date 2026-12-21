@@ -208,7 +208,6 @@ public sealed class DevelopSettings
     public double sharpenMasking { get; set; }
     public double nrLuminance { get; set; }
     public double nrColor { get; set; } = 25;
-    public double denoise { get; set; }
     // Lens
     public bool lensProfile { get; set; } = true;
     public double lensDistortion { get; set; }
@@ -276,7 +275,7 @@ public sealed class DevelopSettings
             if (Off("hsl")) s.hsl = new();
             if (Off("grading")) s.grading = new();
             if (Off("calibration")) s.calibration = new();
-            if (Off("detail")) { s.sharpenAmount = 0; s.nrLuminance = 0; s.nrColor = 0; s.denoise = 0; }
+            if (Off("detail")) { s.sharpenAmount = 0; s.nrLuminance = 0; s.nrColor = 0; }
             if (Off("lens")) { s.lensDistortion = 0; s.lensVignetting = 0; s.caRemoval = 0; s.lensProfile = false; s.lensID = ""; }
             if (Off("transform")) { s.tVertical = 0; s.tHorizontal = 0; s.tScale = 100; s.tOffsetX = 0; s.tOffsetY = 0; }
             if (Off("effects")) { s.vignetteAmount = 0; s.grainAmount = 0; s.glowAmount = 0; s.starAmount = 0; }
@@ -321,7 +320,7 @@ public static class SettingGroups
         ("Colour Grading", new[] { "grading" }),
         ("Calibration", new[] { "calibration" }),
         ("Sharpening", new[] { "sharpenAmount", "sharpenRadius", "sharpenDetail", "sharpenMasking" }),
-        ("Noise Reduction", new[] { "nrLuminance", "nrColor", "denoise" }),
+        ("Noise Reduction", new[] { "nrLuminance", "nrColor" }),
         ("Lens Corrections", new[] { "lensProfile", "lensDistortion", "lensVignetting", "caRemoval", "lensID", "lensFocal", "lensDistortionAmount", "lensVignettingAmount" }),
         ("Transform", new[] { "tVertical", "tHorizontal", "tScale", "tOffsetX", "tOffsetY" }),
         ("Vignette & Grain", new[] { "vignetteAmount", "vignetteMidpoint", "vignetteFeather", "grainAmount", "grainSize", "grainRoughness" }),

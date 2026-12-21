@@ -123,7 +123,6 @@ enum MCPServer {
     - Effects: vignetteAmount −100…100, vignetteMidpoint 0…100, vignetteFeather 0…100, grainAmount 0…100, grainSize 0…100, grainRoughness 0…100; glowAmount 0…100, glowSize 0…100, glowThreshold 0…100, glowWarmth −100…100; starAmount 0…100 (starburst rays on bright lights), starLength 0…100, starPoints 4/6/8/12, starAngle 0…90, starThreshold 0…100.
     - Geometry: angle (−45…45 degrees), crop = {"x","y","w","h"} 0…1 from the top-left, flipH.
     - Lens: lensProfile (bool), lensDistortion, lensVignetting, caRemoval; lensID (a lens profile id, "" = none), lensFocal (mm), lensDistortionAmount / lensVignettingAmount 0…200.
-    - Denoise: denoise 0…100 (strong noise removal for high-ISO photos).
     - White balance in kelvin: "kelvin": 2000…50000 (e.g. Lightroom "Temp 5200" on a RAW photo). Bildfang turns it into each photo's own Temp. For JPEGs, or when the screenshot shows Temp as a ±number, use temp instead.
 
     MAKING A PRESET FROM A SCREENSHOT (the photographer pastes a screenshot of a preset / edit and asks for "the same on my photos"):

@@ -425,7 +425,7 @@ struct GridCell: View {
             Button("Edit in Develop") { state.setActive(photo.id); state.setModule(.develop) }
             Button("Compare in Survey") { ensureSelected(); state.startSurvey() }
             Button("Auto Tone") { ensureSelected(); state.autoTone() }
-            Button("Night Mode (auto denoise)") { ensureSelected(); state.nightMode() }
+            Button("Night Mode (noise reduction)") { ensureSelected(); state.nightMode() }
             Button("Portrait Retouch…") { ensureSelected(); state.showRetouch = true }
             Button("Multi-Camera Sync…") { state.showCameraSync = true }
             Button("Client Gallery…") { ensureSelected(); state.showProofing = true }

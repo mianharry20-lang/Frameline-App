@@ -513,20 +513,23 @@ public sealed class AppState
     }
 
     public bool Importing;
-    public void ImportPaths(IEnumerable<string> paths, Action? done = null)
+    /// Copy photos into the library (true) or only add them where they are (false, default: saves disk space).
+    public static bool ImportCopies { get => Prefs.Bool("import.copy", false); set => Prefs.Set("import.copy", value); }
+
+    public void ImportPaths(IEnumerable<string> paths, Action? done = null, bool? copy = null)
     {
         var lib = Library; if (lib == null) return;
-        var list = paths.ToList();
+        var list = paths.ToList(); bool cp = copy ?? ImportCopies;
         Importing = true; SetBusy("Importing photos…");
         var progress = new Progress<(int done, int total)>(p => SetBusy($"Importing photos… {p.done} / {p.total}"));
         Task.Run(() =>
         {
             (List<string> added, int skipped, int failed) r;
-            try { r = lib.Import(list, progress); } catch (Exception e) { r = (new(), 0, list.Count); Dispatcher.UIThread.Post(() => Flash(e.Message)); }
+            try { r = lib.Import(list, progress, default, cp); } catch (Exception e) { r = (new(), 0, list.Count); Dispatcher.UIThread.Post(() => Flash(e.Message)); }
             Dispatcher.UIThread.Post(() =>
             {
                 Importing = false; SetBusy(null);
-                string msg = $"Imported {r.added.Count} photo{(r.added.Count == 1 ? "" : "s")}";
+                string msg = cp ? $"Imported {r.added.Count} photo{(r.added.Count == 1 ? "" : "s")}" : $"Added {r.added.Count} photo{(r.added.Count == 1 ? "" : "s")} (not copied)";
                 if (r.skipped > 0) msg += $" · {r.skipped} duplicates skipped";
                 if (r.failed > 0) msg += $" · {r.failed} could not be read";
                 Flash(msg);

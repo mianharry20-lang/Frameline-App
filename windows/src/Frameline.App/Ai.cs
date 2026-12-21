@@ -32,7 +32,9 @@ public static class Ai
             if (v == null) return;
             Instance = new OnnxAi(v);
             Culler.FaceFinder = v.FindFaces;
+            // Balance Tone / Auto Tone use the faces to judge brightness on people
+            Frameline.Engine.Engine.Shared.FaceDetector = img => v.FindFaces(img).Select(f => f.Box).ToList();
         }
-        catch { Instance = null; Culler.FaceFinder = null; }
+        catch { Instance = null; Culler.FaceFinder = null; Frameline.Engine.Engine.Shared.FaceDetector = null; }
     }
 }

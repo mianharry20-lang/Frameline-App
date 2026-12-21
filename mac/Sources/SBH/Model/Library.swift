@@ -38,6 +38,7 @@ struct Snapshot: Codable, Hashable, Identifiable {
 struct Photo: Codable, Hashable, Identifiable {
     var id = UUID()
     var file: String                 // path relative to the library's Originals folder
+    var linked: String? = nil        // added without copying: the full path where the photo stays (e.g. on a NAS)
     var name: String
     var isRaw = false
     var width = 0, height = 0
@@ -74,6 +75,7 @@ extension Photo {
         cull = c.v(.cull, nil as CullInfo?)
         timeShift = c.v(.timeShift, 0)
         faces = c.v(.faces, nil as [FaceRef]?)
+        linked = c.v(.linked, nil as String?)
     }
 }
 
@@ -248,11 +250,21 @@ final class Library: ObservableObject {
     /// folder) must never make SBH read or trash anything outside the library, so unsafe paths map to a
     /// location that cannot exist.
     func url(for p: Photo) -> URL {
+        if let l = p.linked { return Library.linkedURL(l) ?? originals.appendingPathComponent(".sbh-invalid-path") }
         guard Library.isSafeRelativePath(p.file) else { return originals.appendingPathComponent(".sbh-invalid-path") }
         return originals.appendingPathComponent(p.file)
     }
 
     // MARK: path safety
+    /// A photo added without copying lives at a full path outside the library. Only plain absolute paths count
+    /// (no "~", no "." / ".." parts), and such files are only ever read: Bildfang never moves or deletes them.
+    nonisolated static func linkedURL(_ path: String) -> URL? {
+        guard path.hasPrefix("/"), !path.contains("\0"), !path.contains("\\") else { return nil }
+        for c in path.dropFirst().split(separator: "/", omittingEmptySubsequences: false) where c.isEmpty || c == "." || c == ".." { return nil }
+        return URL(fileURLWithPath: path)
+    }
+    /// True when the photo's file can be opened right now (a linked photo's NAS or disk may be disconnected).
+    func isAvailable(_ p: Photo) -> Bool { FileManager.default.fileExists(atPath: url(for: p).path) }
     /// A relative path made only of ordinary components: no absolute paths, no "~", no "." or "..", no empty parts.
     nonisolated static func isSafeRelativePath(_ s: String) -> Bool {
         if s.isEmpty || s.hasPrefix("/") || s.hasPrefix("~") || s.contains("\\") || s.contains("\0") { return false }
@@ -284,7 +296,9 @@ final class Library: ObservableObject {
     // MARK: import
     static let imageTypes: [UTType] = [.image, .rawImage]
 
-    func importFiles(_ urls: [URL], completion: @escaping ([UUID], Int, Int) -> Void) {
+    /// copy: true copies every photo into Originals; false only remembers where it is (nothing is copied to this
+    /// computer – for big jobs on a NAS or an external disk).
+    func importFiles(_ urls: [URL], copy: Bool = true, completion: @escaping ([UUID], Int, Int) -> Void) {
         let files = Library.expand(urls)
         let existing = Set(photos.filter { $0.virtualCopy == nil }.map { "\($0.name)|\($0.fileSize)" })
         let origRoot = originals
@@ -297,6 +311,16 @@ final class Library: ObservableObject {
                 let size = (try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 if existing.contains("\(f.lastPathComponent)|\(size)") { skipped += 1; continue }
                 guard let info = Library.readInfo(f) else { failed += 1; continue }
+                if !copy {
+                    let path = f.standardizedFileURL.path
+                    guard Library.linkedURL(path) != nil else { failed += 1; continue }
+                    var p = Photo(file: "linked/\(UUID().uuidString)/\(f.lastPathComponent)", name: f.lastPathComponent)
+                    p.linked = path
+                    p.isRaw = info.isRaw; p.width = info.width; p.height = info.height; p.fileSize = size
+                    p.captured = info.captured; p.exif = info.exif
+                    added.append(p)
+                    continue
+                }
                 let df = DateFormatter(); df.dateFormat = "yyyy/MM-dd"
                 let sub = df.string(from: info.captured)
                 let dir = origRoot.appendingPathComponent(sub, isDirectory: true)
@@ -382,7 +406,7 @@ final class Library: ObservableObject {
         reindex()
         for c in collections.indices { collections[c].photoIDs.removeAll { ids.contains($0) } }
         if deleteFiles {
-            for p in gone where !photos.contains(where: { $0.file == p.file }) {
+            for p in gone where p.linked == nil && !photos.contains(where: { $0.file == p.file }) {
                 let u = url(for: p)
                 // Only ever move the library's own copy to the Trash — never anything outside Originals.
                 guard Library.isSafeRelativePath(p.file), Library.isInside(u, originals) else {

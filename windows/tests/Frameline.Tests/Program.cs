@@ -282,6 +282,33 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Directory.Delete(root, true); Directory.Delete(inbox, true);
 }
 
+// ── library: add without copying (photos stay on a NAS / external disk)
+{
+    var root = Path.Combine(Path.GetTempPath(), "bildfang-link-" + Environment.ProcessId);
+    var nas = Path.Combine(root + "-nas", "Waleema", "ARW");
+    Directory.CreateDirectory(nas);
+    File.WriteAllBytes(Path.Combine(nas, "nas-one.jpg"), Codec.EncodeJpeg(src.Fit(700), 90));
+    File.WriteAllBytes(Path.Combine(nas, "nas-two.jpg"), Codec.EncodeJpeg(src.Fit(650), 90));
+    var lib = new Library(root);
+    var (added, _, failed) = lib.Import(new[] { nas }, copy: false);
+    int copied = Directory.Exists(lib.Originals) ? Directory.GetFiles(lib.Originals, "*", SearchOption.AllDirectories).Length : 0;
+    Check("add without copying: photos are added, nothing copied", added.Count == 2 && failed == 0 && copied == 0, $"{added.Count} added, {copied} files in Originals");
+    var p1 = lib.Photo(added[0])!;
+    Check("linked photo opens from where it is", p1.linked != null && lib.PathFor(p1) == p1.linked && Codec.Decode(lib.PathFor(p1), 400) != null && lib.IsAvailable(p1));
+    lib.Update(added[0], p => p.settings.exposure = 0.5); lib.SaveNow();
+    var re = new Library(root); var r1 = re.Photo(added[0])!;
+    Check("linked photo survives a reload with its edit", r1.linked == p1.linked && r1.settings.exposure == 0.5);
+    var vc = re.VirtualCopy(added[0]);
+    Check("virtual copy of a linked photo points to the same file", re.PathFor(re.Photo(vc!)!) == p1.linked);
+    var moved = p1.linked + ".away"; File.Move(p1.linked!, moved);
+    Check("a disconnected NAS shows the photo as missing (no crash)", !re.IsAvailable(r1) && Codec.Decode(re.PathFor(r1), 400) == null);
+    File.Move(moved, p1.linked!);
+    re.Remove(re.Photos.Select(p => p.id).ToHashSet(), true);
+    Check("remove never deletes the photographer's own files", File.Exists(p1.linked) && File.Exists(Path.Combine(nas, "nas-two.jpg")) && re.Photos.Count == 0);
+    Check("unsafe linked paths are refused", Library.LinkedPath("relative/x.jpg") == null && Library.LinkedPath(Path.Combine(nas, "..", "x.jpg")) == null && Library.LinkedPath(p1.linked!) != null);
+    Directory.Delete(root, true); Directory.Delete(root + "-nas", true);
+}
+
 // ── AI culling: blur, burst grouping, best of a burst
 {
     var dir = Path.Combine(Path.GetTempPath(), "bildfang-cull-" + Environment.ProcessId);
@@ -419,7 +446,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     Check("blurred border is darker than the photo", blur.Average(0, 0, 1080, 100).g < land.Average(0, 0, 3000, 2000).g);
 }
 
-// ── night mode (noise measured, denoise set to match) ──
+// ── night mode (noise measured, noise reduction set to match) ──
 {
     var rnd = new Random(7);
     ImageF Noisy(double sigma)
@@ -437,7 +464,7 @@ var basePx = Pixels(e.Output(src, new DevelopSettings(), o));
     var eng = Eng.Shared;
     var r1 = Night.Apply(eng, Noisy(0.03), new DevelopSettings(), 1200, 0);
     var r0 = Night.Apply(eng, Noisy(0), new DevelopSettings(), 1200, 0);
-    Check("night mode: noisy dark photo gets strong denoise and Auto Tone, clean one little", r1.Settings.denoise >= 40 && r1.Settings.exposure > 0 && r0.Settings.denoise <= 10, $"{r1.Note} | {r0.Note}");
+    Check("night mode: noisy dark photo gets strong noise reduction and Auto Tone, clean one little", r1.Settings.nrLuminance >= 30 && r1.Settings.exposure > 0 && r0.Settings.nrLuminance <= 10, $"{r1.Note} | {r0.Note}");
     var before = Noisy(0.03); var after = eng.Output(before, r1.Settings, new Eng.Options());
     double nb = Night.Noise(eng.Output(before, new DevelopSettings { exposure = r1.Settings.exposure }, new Eng.Options())), na = Night.Noise(after);
     Check("night mode lowers visible noise", na < nb * 0.6, $"{nb:0.0000} → {na:0.0000}");

@@ -39,7 +39,6 @@ public sealed partial class Engine
         GamutCompress(img);
 
         foreach (var sp in s.spots) ApplySpot(img, sp);
-        if (s.denoise > 0) Denoise(img, s.denoise / 100, o.FullScale);
         if (s.temp != 0 || s.tint != 0) WhiteBalance(img, s.temp, s.tint);
         if (s.dehaze != 0) Dehaze(img, s.dehaze);
         if (s.exposure != 0) Exposure(img, s.exposure);
@@ -269,25 +268,6 @@ public sealed partial class Engine
                 P[i] = ny + (P[i] - lum) * cs; P[i + 1] = ny + (P[i + 1] - lum) * cs; P[i + 2] = ny + (P[i + 2] - lum) * cs;
             }
         });
-    }
-
-    /// Colour noise from a blurred copy, brightness noise by edge-aware smoothing.
-    public static void Denoise(ImageF img, double k, double pixel)
-    {
-        if (k <= 0) return;
-        var blur = Filters.Gaussian(img.P, img.W, img.H, 3, Math.Max(0.6, (1.5 + 3.5 * k) * pixel));
-        float mix = (float)Math.Min(1, 0.4 + k); var P = img.P;
-        ImageF.Rows(img.H, y =>
-        {
-            int i = y * img.W * 3;
-            for (int x = 0; x < img.W; x++, i += 3)
-            {
-                float d = ImageF.Luma(P[i], P[i + 1], P[i + 2]) - ImageF.Luma(blur[i], blur[i + 1], blur[i + 2]);
-                for (int c = 0; c < 3; c++) P[i + c] += (blur[i + c] + d - P[i + c]) * mix;
-            }
-        });
-        Filters.NoiseReduce(img, 0.01 + 0.06 * k, 0.9 - 0.4 * k);
-        if (k > 0.5 && pixel > 0.6) Filters.Median3(img);
     }
 
     ImageF LocalAdjusted(ImageF baseImg, LocalAdjust a, double L)
@@ -687,7 +667,8 @@ public sealed partial class Engine
         double total = Math.Max(1e-6, h.L.Sum());
         double p01 = Pct(h.L, 0.005), p10 = Pct(h.L, 0.10), p50 = Pct(h.L, 0.5), p90 = Pct(h.L, 0.90), p99 = Pct(h.L, 0.995);
         double hiFrac = h.L.Skip(240).Sum() / total, loFrac = h.L.Take(16).Sum() / total;
-        bool night = p50 < 0.16 && p99 > 0.6;
+        // a real night scene: mostly dark with small bright lights (a dim hall with a bright curtain is just under-exposed)
+        bool night = p50 < 0.12 && p99 > 0.6 && p90 < 0.4;
         bool lowKey = !night && p50 < 0.28 && p90 > 0.55;
         bool highKey = p50 > 0.68 && p10 > 0.35;
         double r10 = Pct(h.R, 0.10), g10 = Pct(h.G, 0.10), b10 = Pct(h.B, 0.10);
@@ -696,10 +677,18 @@ public sealed partial class Engine
 
         // Mid-tones: a photo whose middle grey is already in a good range keeps its own brightness (a bright,
         // airy wedding photo is meant to be bright); only photos outside the range are brought into it.
-        double lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.72;
+        double lo = night ? 0.20 : lowKey ? 0.28 : 0.50, hi = night ? 0.30 : lowKey ? 0.40 : highKey ? 0.84 : 0.78;
         double target = Math.Clamp(p50, lo, hi);
         double ev = Math.Log2(Math.Pow(target / Math.Max(p50, 0.02), 2.2)) * 0.9;
         double maxUp = night ? 0.6 : lowKey ? 0.9 : 1.8;
+        // under-exposed but with mid-tones still "in range": the whites are dull grey. Lift until the brightest
+        // parts are nearly white, without pushing the mid-tones past the top of the range.
+        if (!night && !lowKey && p99 < 0.88 && p50 < 0.62)
+        {
+            double toWhite = Math.Log2(Math.Pow(0.91 / Math.Max(p99, 0.05), 2.2));
+            double midRoom = Math.Log2(Math.Pow(hi / Math.Max(p50, 0.02), 2.2));
+            if (toWhite > ev) ev = Math.Max(ev, Math.Min(toWhite, midRoom));
+        }
         double headroom = Math.Log2(Math.Pow(0.98 / Math.Max(p99, 0.05), 2.2));
         ev = Math.Min(Math.Min(ev, Math.Max(0, headroom) + (night ? 0.3 : 0.5)), maxUp);
         ev = Math.Max(-2, ev);
@@ -708,15 +697,15 @@ public sealed partial class Engine
         var s = b.Clone();
         s.exposure = Math.Round(ev * 100) / 100;
         double spread = p99 - p01;
-        s.contrast = night || lowKey ? Math.Min(20, Math.Max(0, Math.Round((0.7 - spread) * 40))) : Math.Min(25, Math.Max(-15, Math.Round((0.6 - spread) * 50)));
-        s.highlights = -Math.Min(70, Math.Max(0, Math.Round(hiFrac * 600 + (p99 * k > 0.96 ? 25 : 0) + (night ? 15 : 0))));
+        s.contrast = night || lowKey ? Math.Min(20, Math.Max(0, Math.Round((0.7 - spread) * 40))) : Math.Min(25, Math.Max(0, Math.Round((0.6 - spread) * 50)));   // never flatter: keeps the detail
+        s.highlights = -Math.Min(45, Math.Max(0, Math.Round(hiFrac * 400 + (p99 * k > 0.96 ? 20 : 0) + (night ? 15 : 0))));
         double shadowCap = night ? 15 : castyShadows ? 20 : 40;
         s.shadows = Math.Min(shadowCap, Math.Max(0, Math.Round(loFrac * 400 + (p50 < 0.3 ? 10 : 0))));
         s.whites = Math.Min(35, Math.Max(-30, Math.Round((0.97 - Math.Min(1, p99 * k)) * 110)));
         double blackTarget = night ? 0.0 : lowKey ? 0.015 : 0.03;
         s.blacks = Math.Min(night || castyShadows ? 0 : 10, Math.Max(-40, Math.Round((blackTarget - p01 * k) * 300)));
         if (night || castyShadows) s.blacks = Math.Min(s.blacks, -8);
-        s.vibrance = night || castyShadows ? 0 : highKey ? 6 : 10;
+        s.vibrance = b.vibrance;   // no extra colour: extra vibrance turned warm light golden
         return BalanceTone(work, s).Settings;
     }
 
@@ -744,7 +733,7 @@ public sealed partial class Engine
         {
             double r = img.P[i * 3], g = img.P[i * 3 + 1], b = img.P[i * 3 + 2];
             double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
-            if (mx <= 0.01 || mx >= 0.95) continue;
+            if (mx <= 0.03 || mx >= 0.95) continue;
             if ((mx - mn) / mx > 0.6) continue;
             sr += r; sg += g; sb += b; n++;
             bright.Add((r + g + b, r, g, b));
@@ -766,7 +755,7 @@ public sealed partial class Engine
                 double r = p.r / gr, g = p.g, b = p.b / gb;
                 double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
                 if ((mx - mn) / mx > tol[round]) continue;
-                double w = Math.Sqrt(p.s);       // brighter neutrals are more reliable
+                double w = p.s * p.s;            // bright neutrals (white walls, curtains, shirts) show the light best; dark suits do not
                 nr += p.r * w; ng += p.g * w; nb += p.b * w; cnt++;
             }
             share = cnt / N;
@@ -777,9 +766,9 @@ public sealed partial class Engine
         if (wb == null) return null;
         double conf = share < 0.02 ? 0.6 : 1;   // hardly anything neutral in the picture: be gentle
         double temp = wb.Value.temp * conf;
-        // Strong cooling is softened: red and gold decor, henna and warm lamps read as a "cast" to the maths,
-        // but a wedding photo cooled all the way to neutral looks cold and lifeless.
-        if (temp < -30) temp = -30 + (temp + 30) * 0.55;
+        // Only very strong cooling is softened a little (red and gold decor can read as a "cast"); warm hall
+        // light is otherwise corrected to neutral, so the photo does not keep a golden tint.
+        if (temp < -45) temp = -45 + (temp + 45) * 0.8;
         return (Math.Clamp(Math.Round(temp), -80, 80), Math.Clamp(Math.Round(wb.Value.tint * conf), -60, 60));
     }
 }

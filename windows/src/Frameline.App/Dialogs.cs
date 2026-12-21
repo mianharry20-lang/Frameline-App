@@ -52,7 +52,7 @@ public static class Dialogs
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = Ui.Text, Margin = new Thickness(0, 0, 0, 14) });
         var w = Make(title, panel, 460);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         for (int i = 0; i < buttons.Length; i++) { int k = i; row.Children.Add(Ui.Button(buttons[i], () => { result = k; w.Close(); }, prominent: i == 0)); }
         panel.Children.Add(row);
         await w.ShowDialog(Owner);

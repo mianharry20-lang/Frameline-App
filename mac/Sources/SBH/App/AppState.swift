@@ -377,7 +377,11 @@ final class AppState: ObservableObject {
                 guard self.activeID == id else { return }
                 self.loading = false
                 self.asShotKelvin = kelvin
-                if img == nil { self.flash("Could not open \(p.name) – is the file still in the library folder?") }
+                if img == nil {
+                    self.flash(p.linked != nil
+                        ? "Could not open \(p.name) – is its folder (NAS or disk) connected? \(URL(fileURLWithPath: p.linked!).deletingLastPathComponent().path)"
+                        : "Could not open \(p.name) – is the file still in the library folder?")
+                }
                 self.proxy = img
                 self.render()
             }
@@ -461,7 +465,7 @@ final class AppState: ObservableObject {
         let gen = fullBakeGen, hdr = o.hdr
         let isFull = full != nil && src === full
         // The screen only ever draws a finished picture. Every edit is rendered here, off the main thread, on a
-        // low-priority GPU context, newest request first; a heavy edit (Denoise, AI masks, full-size RAW) can then
+        // low-priority GPU context, newest request first; a heavy edit (AI masks, full-size RAW) can then
         // never hold up the Mac's own screen drawing, which is what froze and restarted the Mac before.
         let scr = Double(NSScreen.main?.backingScaleFactor ?? 2)
         let screenLong = max(1200, Double(max(canvasSize.width, canvasSize.height)) * scr)
@@ -754,9 +758,24 @@ final class AppState: ObservableObject {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
         p.allowedContentTypes = Library.imageTypes
-        p.message = "Choose photos or folders to import (they are copied into your Bildfang library)"
-        p.prompt = "Import"
-        if p.runModal() == .OK { importURLs(p.urls) }
+        p.message = "Choose photos or folders to add to your Bildfang library"
+        p.prompt = "Add"
+        // Copy or not: by default photos stay where they are (a NAS or an external disk), so a 256 GB Mac does
+        // not fill up; Bildfang keeps only its catalog and small previews.
+        let copy = NSButton(checkboxWithTitle: "Copy the photos into the Bildfang library (uses space on this computer)", target: nil, action: nil)
+        copy.state = importCopies ? .on : .off
+        let note = NSTextField(wrappingLabelWithString: "Off: the photos stay where they are (for example on your NAS) and nothing is copied. Keep that folder connected while you edit.")
+        note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
+        let box = NSStackView(views: [copy, note]); box.orientation = .vertical; box.alignment = .leading; box.spacing = 4
+        box.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        box.frame = NSRect(x: 0, y: 0, width: 520, height: 64)
+        note.preferredMaxLayoutWidth = 496
+        p.accessoryView = box
+        p.isAccessoryViewDisclosed = true
+        if p.runModal() == .OK {
+            importCopies = copy.state == .on
+            importURLs(p.urls)
+        }
     }
     /// Install Lightroom / Camera Raw presets (.xmp, .lrtemplate, DNG presets, folders or .zip packs).
     func importPresetsPanel() {
@@ -787,11 +806,17 @@ final class AppState: ObservableObject {
         objectWillChange.send()
         return found.presets.count
     }
-    func importURLs(_ urls: [URL]) {
+    /// Whether Add copies photos into the library. Off by default: big jobs stay on the NAS / external disk.
+    var importCopies: Bool {
+        get { UserDefaults.standard.bool(forKey: "import.copy") }
+        set { UserDefaults.standard.set(newValue, forKey: "import.copy") }
+    }
+    func importURLs(_ urls: [URL], copy: Bool? = nil) {
         guard let lib = library else { needsLibraryChoice = true; return }
-        lib.importFiles(urls) { [weak self] added, skipped, failed in
+        let copying = copy ?? importCopies
+        lib.importFiles(urls, copy: copying) { [weak self] added, skipped, failed in
             guard let self else { return }
-            var msg = "Imported \(added.count) photo\(added.count == 1 ? "" : "s")"
+            var msg = (copying ? "Imported " : "Added ") + "\(added.count) photo\(added.count == 1 ? "" : "s")" + (copying ? "" : " (not copied)")
             if skipped > 0 { msg += " · \(skipped) duplicates skipped" }
             if failed > 0 { msg += " · \(failed) could not be read" }
             self.flash(msg)

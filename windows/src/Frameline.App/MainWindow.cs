@@ -79,7 +79,7 @@ public sealed class MainWindow : Window
         Grid.SetColumn(pill, 1); top.Children.Add(pill);
         // import / export
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-        var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Copy photos into your Bildfang library (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
+        var imp = Ui.Button("⤓  Import", () => _ = Library.ImportDialog(), "Add photos: edit them where they are (NAS / disk) or copy them in (Ctrl+Shift+I)"); imp.Margin = new Thickness(0);
         var exp = Ui.Button("⤴  Export", () => _ = ExportDialog.Show(), "Export the selected photos (Ctrl+Shift+E)"); exp.Margin = new Thickness(0);
         var more = new Button { Content = "⋯", FontSize = 15, Padding = new Thickness(10, 2), Background = Ui.Fill, Foreground = Ui.Text, CornerRadius = new CornerRadius(8) };
         ToolTip.SetTip(more, "More: studio branding, updates, version");

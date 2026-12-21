@@ -391,7 +391,7 @@ public sealed class LibraryView : Grid
         m.Items.Add(new Separator());
         m.Items.Add(PresetMenu());
         m.Items.Add(MenuItem("Auto Tone", () => S.AutoTone()));
-        m.Items.Add(MenuItem("Night Mode (auto denoise)", () => S.NightMode()));
+        m.Items.Add(MenuItem("Night Mode (noise reduction)", () => S.NightMode()));
         m.Items.Add(MenuItem("Balance Tone", () => S.BalanceTone()));
         if (Ai.Instance != null) m.Items.Add(MenuItem("Portrait Retouch…", () => _ = RetouchDialog.Show()));
         m.Items.Add(MenuItem("Multi-Camera Sync…", () => _ = CameraSyncDialog.Show()));
@@ -511,7 +511,17 @@ public sealed class LibraryView : Grid
     public async Task ImportDialog()
     {
         if (S.Library == null) { await MainWindow.Instance.ChooseLibrary(); if (S.Library == null) return; }
-        int c = await Dialogs.Choose("Import Photos", "Import single photos, or whole folders (with the folders inside them)? The photos are copied into your Bildfang library; the originals stay where they are.", "Choose Photos…", "Choose Folders…", "Cancel");
+        int c;
+        while (true)
+        {
+            bool cp = AppState.ImportCopies;
+            string how = cp ? "The photos are COPIED into your Bildfang library (uses space on this computer)."
+                            : "The photos are NOT copied: Bildfang edits them where they are (NAS / external disk) and saves only the edits. Keep that folder connected while you work.";
+            c = await Dialogs.Choose("Add Photos", "Add single photos, or whole folders (with the folders inside them)?\n\n" + how,
+                "Choose Photos…", "Choose Folders…", cp ? "Copying: ON (turn off)" : "Copying: OFF (turn on)", "Cancel");
+            if (c != 2) break;
+            AppState.ImportCopies = !cp;
+        }
         List<string> paths = c switch
         {
             0 => await Dialogs.OpenFiles("Choose photos to import", true, ("Photos", Codec.RawExtensions.Concat(Codec.BitmapExtensions).ToArray()), ("All files", new[] { "*" })),

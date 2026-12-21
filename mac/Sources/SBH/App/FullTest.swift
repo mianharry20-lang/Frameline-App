@@ -99,6 +99,47 @@ extension AppState {
         guard real.count >= 3 else { log.check("photo files exist", false); return }
         let a = real[0], b = real[1], c = real[2]
 
+        // ───────── Add without copying (photos stay on a NAS / external disk)
+        do {
+            let fm = FileManager.default
+            let nas = fm.temporaryDirectory.appendingPathComponent("bildfang-nas-test", isDirectory: true)
+            try? fm.removeItem(at: nas); try? fm.createDirectory(at: nas, withIntermediateDirectories: true)
+            let ext = lib.url(for: a).pathExtension
+            let src = nas.appendingPathComponent("nas-photo.\(ext)")
+            try? fm.copyItem(at: lib.url(for: a), to: src)
+            func countOriginals() -> Int { (fm.enumerator(at: lib.originals, includingPropertiesForKeys: nil)?.allObjects.count) ?? 0 }
+            let before = countOriginals()
+            var done = false, addedIDs: [UUID] = []
+            lib.importFiles([nas], copy: false) { ids, _, _ in addedIDs = ids; done = true }
+            _ = await waitFor(20) { done }
+            let added = addedIDs.first.flatMap { lib.photo($0) }
+            log.check("Add without copying: the photo is in the library", added != nil && addedIDs.count == 1)
+            log.check("Add without copying: nothing is copied to this computer", countOriginals() == before, "\(countOriginals() - before) new files in Originals")
+            if let p = added {
+                log.check("Add without copying: Bildfang reads the photo where it is", lib.url(for: p).standardizedFileURL.path == src.standardizedFileURL.path && p.linked != nil)
+                let img = Engine.shared.source(url: lib.url(for: p), isRaw: p.isRaw, maxPixels: 1024, settings: DevelopSettings())
+                log.check("Add without copying: the photo opens and develops", img.map { $0.extent.width > 0 } ?? false)
+                setActive(p.id)
+                _ = await waitFor(10) { self.proxy != nil }
+                log.check("Add without copying: opens in Develop", proxy != nil)
+                // the catalog keeps where the photo is (it must still open after Bildfang restarts)
+                let again = (try? JSONEncoder.sbh.encode(p)).flatMap { try? JSONDecoder.sbh.decode(Photo.self, from: $0) }
+                log.check("Add without copying: the catalog remembers where it is", again?.linked == p.linked && again.map { lib.url(for: $0) == lib.url(for: p) } ?? false)
+                setActive(a.id)
+                // NAS disconnected: no crash, the photo is reported as not available
+                let moved = nas.appendingPathComponent("away.\(ext)")
+                try? fm.moveItem(at: src, to: moved)
+                log.check("Add without copying: a disconnected folder is noticed", !lib.isAvailable(p))
+                try? fm.moveItem(at: moved, to: src)
+                // removing the photo from Bildfang never deletes the file on the NAS
+                lib.remove([p.id], deleteFiles: true)
+                log.check("Add without copying: removing it never deletes the original", fm.fileExists(atPath: src.path) && lib.photo(p.id) == nil)
+            }
+            try? fm.removeItem(at: nas)
+            // a tampered linked path is refused
+            log.check("Add without copying: unsafe linked paths are refused", Library.linkedURL("/Volumes/NAS/../../etc/passwd") == nil && Library.linkedURL("relative/x.jpg") == nil && Library.linkedURL("/Volumes/NAS/a.ARW") != nil)
+        }
+
         // ───────── Library: rating, flags, labels, keywords
         module = .library
         setActive(a.id)
@@ -566,7 +607,7 @@ extension AppState {
             log.check("Night Mode measures noise", nc < 0.003 && abs(nm - 0.01) < 0.004 && abs(nh - 0.03) < 0.008, String(format: "clean %.4f, 0.01 → %.4f, 0.03 → %.4f", nc, nm, nh))
             if let p = lib.photo(a.id), let src = Engine.shared.source(url: lib.url(for: p), isRaw: p.isRaw, maxPixels: 1600, settings: p.settings) {
                 let r = Night.apply(Engine.shared, src: src, base: p.settings, fullLong: Double(max(p.width, p.height)), iso: p.exif.iso)
-                log.check("Night Mode on a photo", r.settings.denoise >= 0 && r.settings.denoise <= 85, r.note)
+                log.check("Night Mode on a photo", r.settings.nrLuminance >= 0 && r.settings.nrLuminance <= 60, r.note)
             }
         }
 

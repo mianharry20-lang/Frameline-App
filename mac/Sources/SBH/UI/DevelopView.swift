@@ -723,15 +723,12 @@ struct DetailPanel: View {
             SBHSlider(label: "Radius", value: $state.settings.sharpenRadius, range: 0.5...3, defaultValue: 1, step: 0.1, decimals: 1, onCommit: c)
             SBHSlider(label: "Detail", value: $state.settings.sharpenDetail, range: 0...100, defaultValue: 25, onCommit: c)
             SBHSlider(label: "Masking", value: $state.settings.sharpenMasking, range: 0...100, onCommit: c)
-            SectionLabel("Denoise")
+            SectionLabel("Noise reduction")
             HStack {
                 Button("Night Mode") { state.nightMode() }.controlSize(.small)
                     .help("Measures the photo's noise and sets noise reduction to match; dark photos also get Auto Tone")
-                Text("auto denoise for dark / high-ISO photos").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                Text("for dark / high-ISO photos").font(.system(size: 10.5)).foregroundStyle(.secondary)
             }
-            SBHSlider(label: "Denoise", value: $state.settings.denoise, range: 0...100, onCommit: c)
-                .help("Removes colour speckles and grain from high-ISO photos while keeping edges")
-            SectionLabel("Noise reduction")
             SBHSlider(label: "Luminance", value: $state.settings.nrLuminance, range: 0...100, onCommit: c)
             SBHSlider(label: "Colour", value: $state.settings.nrColor, range: 0...100, defaultValue: 25, onCommit: c)
             Text("Zoom to 100 % (Z) to judge sharpening and noise.").font(.system(size: 10)).foregroundStyle(Theme.dim)

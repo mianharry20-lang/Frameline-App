@@ -19,12 +19,12 @@ extension Engine {
     struct BalanceReport { var settings: DevelopSettings; var notes: [String] }
 
     func toneStats(_ src: CIImage, _ s0: DevelopSettings, faces: [CGRect]) -> ToneStats {
-        // Brightness only: measure on a ~400 px copy and leave out the detail work (Denoise, noise reduction,
-        // sharpening, grain), which does not move the tones but made Balance with Denoise on very slow.
+        // Brightness only: measure on a ~400 px copy and leave out the detail work (noise reduction,
+        // sharpening, grain), which does not move the tones but made Balance slow.
         let srcLong = max(src.extent.width, src.extent.height)
         let src = srcLong > 420 ? src.samplingLinear().transformed(by: CGAffineTransform(scaleX: 400 / srcLong, y: 400 / srcLong)) : src
         var s = s0
-        s.denoise = 0; s.nrLuminance = 0; s.nrColor = 0; s.sharpenAmount = 0; s.grainAmount = 0
+        s.nrLuminance = 0; s.nrColor = 0; s.sharpenAmount = 0; s.grainAmount = 0
         var opt = Options(); opt.fullScale = min(1, 400 / srcLong)
         let img = output(src, s, opt)
         let ext = img.extent
