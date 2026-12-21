@@ -176,6 +176,20 @@ enum SelfTest {
         check("Shaky swing is dropped", !swing.segments.contains { $0.good && $0.start < 4 && $0.end > 4 }, "\(swing.keepSeconds) of 8 s")
         let whip = move({ $0 >= 45 && $0 < 75 ? 0.15 : 0 })
         check("Fast whip is dropped", !whip.segments.contains { $0.good && $0.start < 4 && $0.end > 4 }, "\(whip.keepSeconds) of 8 s")
+        // --- focus and wobble (thresholds measured on the owner's clips and on them blurred / shaken on purpose)
+        func speechAudio(_ sec: Double) -> [(Double, Double)] { (0..<Int(sec * 32)).map { i in (Double(i) / 32, i % 8 < 5 ? -22 + Double(i % 3) : -52) } }
+        func clip(detail: Double, wobble: Double = 0, speech: Bool = false) -> CullResult {
+            VideoCull.evaluate(samples: (0..<120).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1,
+                                                                         dx: wobble * sin(Double($0) * 1.9), dy: wobble * 0.6 * sin(Double($0) * 2.7 + 1), detail: detail) },
+                               audio: speech ? speechAudio(8) : [], duration: 8, settings: CullSettings())
+        }
+        check("Sharp clip is kept", abs(clip(detail: 0.8).keepSeconds - 8) < 0.01)
+        check("Soft clip (missed focus) is dropped", clip(detail: 0.45).keepSeconds < 0.5, "\(clip(detail: 0.45).keepSeconds) s kept")
+        check("Clip without texture is not called blurred", abs(clip(detail: -1).keepSeconds - 8) < 0.01)
+        check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.009).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.009).keepSeconds) s kept")
+        check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
+        let talkBlur = clip(detail: 0.45, speech: true)
+        check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 
         // --- editing maths
         var seq = Sequence(name: "t"); seq.rate = .r25

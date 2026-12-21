@@ -41,7 +41,7 @@ struct CullSettings: Codable, Hashable {
 /// Watches every clip and finds the usable parts: drops shaky, out-of-focus, too dark/bright parts,
 /// the junk at the start/end of a recording and camera moves between shots; clips where people talk are kept whole.
 enum VideoCull {
-    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0 }
+    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1 }
 
     static func analyze(_ m: Media, settings: CullSettings, keepWhole: Bool? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> CullResult {
         let asset = AssetCache.shared.asset(m.path)
@@ -62,7 +62,11 @@ enum VideoCull {
     private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, progress: (Double) -> Void) throws -> [Sample] {
         let reader = try AVAssetReader(asset: asset)
         let aspect = Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))
-        let w = 320, h = max(32, Int((320 * aspect).rounded()) / 2 * 2)
+        // focus is judged on real detail: decode with the short side at up to 960 px (a 320 px picture looks sharp even
+        // when the lens missed focus). Motion still uses the small 160-wide grid below.
+        let cwid = max(16, m.codedWidth), chgt = max(16, m.codedHeight)
+        let scale = min(1, 960 / Double(min(cwid, chgt)))
+        let w = max(32, Int((Double(cwid) * scale / 2).rounded()) * 2), h = max(32, Int((Double(chgt) * scale / 2).rounded()) * 2)
         let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
             kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
@@ -146,7 +150,9 @@ enum VideoCull {
             }
             history.append(coarse)
             if history.count > lag + 1 { history.removeFirst() }
-            samples.append(Sample(t: t, luma: mean, clipped: Double(clip) / n, sharp: sharp, dx: dx, dy: dy, change: change))
+            // fine detail (every second sample, it costs more): -1 when the frame has no texture to judge
+            let detail = samples.count % 2 == 0 ? detailRatio(p, width: bw, height: bh, stride: stride) : -1
+            samples.append(Sample(t: t, luma: mean, clipped: Double(clip) / n, sharp: sharp, dx: dx, dy: dy, change: change, detail: detail))
             if samples.count % 30 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
@@ -154,6 +160,45 @@ enum VideoCull {
             for i in samples.indices where samples[i].change < 0 { samples[i].change = firstKnown }
         } else { for i in samples.indices { samples[i].change = 0 } }
         return samples
+    }
+
+    /// How much fine detail the picture holds compared with coarse detail, independent of contrast and content:
+    /// the 99th percentile of the Laplacian at half resolution divided by the same at quarter resolution
+    /// (centre two thirds of the frame). In focus ≈ 0.65–0.95; a lens or motion blur of 1 px drops it to ≈ 0.5.
+    /// Measured on the owner's 16 wedding clips (good: 0.60 or more) and on the same clips blurred on purpose.
+    static func detailRatio(_ p: UnsafePointer<UInt8>, width bw: Int, height bh: Int, stride: Int) -> Double {
+        let x0 = bw / 6, y0 = bh / 6
+        let hw = (bw - 2 * x0) / 4 * 2, hh = (bh - 2 * y0) / 4 * 2      // half-resolution size (even)
+        guard hw >= 16, hh >= 16 else { return -1 }
+        var half = [Double](repeating: 0, count: hw * hh)
+        for y in 0..<hh {
+            let r0 = (y0 + 2 * y) * stride + x0, r1 = r0 + stride
+            for x in 0..<hw {
+                let a = r0 + 2 * x, b = r1 + 2 * x
+                half[y * hw + x] = (Double(p[a]) + Double(p[a + 1]) + Double(p[b]) + Double(p[b + 1])) / 1020
+            }
+        }
+        let qw = hw / 2, qh = hh / 2
+        var quarter = [Double](repeating: 0, count: qw * qh)
+        for y in 0..<qh { for x in 0..<qw {
+            let i = 2 * y * hw + 2 * x
+            quarter[y * qw + x] = (half[i] + half[i + 1] + half[i + hw] + half[i + hw + 1]) / 4
+        } }
+        func p99(_ g: [Double], _ w: Int, _ h: Int) -> Double {
+            var hist = [Int](repeating: 0, count: 2000)
+            var cnt = 0
+            for y in 1..<(h - 1) { for x in 1..<(w - 1) {
+                let i = y * w + x
+                let l = abs(4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w])
+                hist[min(1999, Int(l * 2000))] += 1; cnt += 1
+            } }
+            var need = Int(Double(cnt) * 0.01), b = 1999
+            while b > 0 { need -= hist[b]; if need <= 0 { break }; b -= 1 }
+            return (Double(b) + 0.5) / 2000
+        }
+        let coarse = p99(quarter, qw, qh)
+        guard coarse > 0.012 else { return -1 }        // flat picture (wall, sky, dark): nothing to judge focus on
+        return p99(half, hw, hh) / coarse
     }
 
     /// Shift (in grid cells) that best lines up two 1-D brightness profiles; sub-cell by parabola fit.
@@ -268,6 +313,20 @@ enum VideoCull {
             }
             let moving = (0..<n).map { max(speed[$0] / 0.045, changeS[$0] / 0.35) / k }      // > 1: the camera (or the whole picture) moves
             let glide = smoothMoves(moving, jitter: jitter, sharp: sharpS.map { p90 > 0 ? $0 / p90 : 1 }, k: k)
+            // fine detail: fill the frames that were not measured, then smooth over ~0.4 s
+            var det = samples.map(\.detail)
+            var last = -1.0
+            for i in 0..<n { if det[i] >= 0 { last = det[i] } else { det[i] = last } }
+            last = -1
+            for i in stride(from: n - 1, through: 0, by: -1) { if samples[i].detail >= 0 { last = samples[i].detail } else if det[i] < 0 { det[i] = last } }
+            let half3 = max(1, Int(rate * 0.2))
+            let detS: [Double] = (0..<n).map { i in
+                let v = det[max(0, i - half3)...min(n - 1, i + half3)].filter { $0 >= 0 }
+                return v.isEmpty ? -1 : v.reduce(0, +) / Double(v.count)
+            }
+            let known = detS.filter { $0 >= 0 }.sorted()
+            let detP75 = known.isEmpty ? -1 : known[min(known.count - 1, Int(Double(known.count) * 0.75))]
+            let blurFloor = s.strictness == .strict ? 0.58 : (s.strictness == .lenient ? 0.48 : 0.54)
             for i in 0..<n {
                 var r = Set<String>()
                 let sm = samples[i]
@@ -275,7 +334,10 @@ enum VideoCull {
                 if s.exposure && dark { r.insert("too dark") }
                 if s.exposure && bright { r.insert("too bright") }
                 if s.blur && !dark && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
-                if s.shake && jitter[i] > 0.011 * k { r.insert("shaky") }
+                // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
+                if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.72 / k))) { r.insert("out of focus") }
+                // handheld wobble: steady clips stay under 0.0025, a visible tremble starts near 0.004
+                if s.shake && jitter[i] > 0.0045 * k { r.insert("shaky") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
@@ -304,10 +366,40 @@ enum VideoCull {
                 if j < bad.count - 1 { b = max(j >= 0 ? bad[j].0 + 0.1 : 0, sp.0 ? min(dur, sp.2 + 0.5) : 0) }
                 if b - a < 1 { a = 0; b = dur }
             }
+            // Talking is kept whole, but not footage nobody can use: long shaky / blurred / dark stretches (2.5 s or more)
+            // are still cut, and a clip that is unusable most of the time is dropped. Camera moves are fine here.
+            // (When the editor chose "keep whole", everything stays.)
+            let unusable: Set<String> = ["shaky", "out of focus", "too dark", "too bright"]
+            var runs: [(Double, Double, Set<String>)] = []
+            if keepWhole != true {
+                var i = 0
+                while i < bad.count {
+                    let r = bad[i].1.intersection(unusable)
+                    guard !r.isEmpty, bad[i].0 >= a, bad[i].0 < b else { i += 1; continue }
+                    var j = i, why = r
+                    while j + 1 < bad.count, !bad[j + 1].1.intersection(unusable).isEmpty, bad[j + 1].0 < b { j += 1; why.formUnion(bad[j].1.intersection(unusable)) }
+                    let s0 = bad[i].0, s1 = j + 1 < bad.count ? bad[j + 1].0 : b
+                    if s1 - s0 >= 2.5 { runs.append((s0, min(b, s1), why)) }
+                    i = j + 1
+                }
+            }
+            let cutTime = runs.reduce(0.0) { $0 + $1.1 - $1.0 }
+            let mostlyBad = b - a > 0 && cutTime / (b - a) > 0.7
             var segs: [CullSegment] = []
             if a > 0.05 { segs.append(CullSegment(start: 0, end: a, good: false, reasons: ["start of recording"])) }
-            segs.append(CullSegment(start: a, end: b, good: true, reasons: [sp.0 ? "people talking: kept whole" : "kept whole"], score: 80))
+            if mostlyBad {
+                segs.append(CullSegment(start: a, end: b, good: false, reasons: Array(runs.reduce(Set<String>()) { $0.union($1.2) }).sorted() + ["mostly unusable"]))
+            } else {
+                var at = a
+                for r in runs {
+                    if r.0 - at > 0.05 { segs.append(CullSegment(start: at, end: r.0, good: true, reasons: [sp.0 ? "people talking" : "kept whole"], score: 80)) }
+                    segs.append(CullSegment(start: r.0, end: r.1, good: false, reasons: Array(r.2).sorted()))
+                    at = r.1
+                }
+                if b - at > 0.05 { segs.append(CullSegment(start: at, end: b, good: true, reasons: [runs.isEmpty ? (sp.0 ? "people talking: kept whole" : "kept whole") : (sp.0 ? "people talking" : "kept whole")], score: 80)) }
+            }
             if b < dur - 0.05 { segs.append(CullSegment(start: b, end: dur, good: false, reasons: ["end of recording"])) }
+            res.keptWhole = runs.isEmpty
             res.segments = segs
             return res
         }
@@ -325,11 +417,11 @@ enum VideoCull {
 
     /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not
     /// tremble and the picture stays clear. A swing to the next subject is very fast, shaky or smeared.
-    /// Measured on gimbal and handheld wedding footage: good moves shake up to 0.005, swings from 0.011.
+    /// Good gimbal moves tremble less than 0.0035; anything above counts as shaky.
     static func smoothMoves(_ moving: [Double], jitter: [Double], sharp: [Double], k: Double) -> [Bool] {
         let n = moving.count
         var ok = [Bool](repeating: false, count: n)
-        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0055 * k && sharp[i] >= 0.55 / k }
+        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0035 * k && sharp[i] >= 0.55 / k }
         var i = 0
         while i < n {
             guard moving[i] > 1, steady(i) else { i += 1; continue }
