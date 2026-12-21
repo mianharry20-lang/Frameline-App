@@ -18,6 +18,7 @@ struct CullResult: Codable, Hashable {
     var sharp: [Float] = []
     var shake: [Float] = []
     var motion: [Float] = []
+    var detail: [Float] = []        // fine-detail ratio per sample (-1: no texture)
     var audioDB: [Float] = []
     var segments: [CullSegment] = []
     var settingsKey: String = ""
@@ -342,6 +343,7 @@ enum VideoCull {
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
                 res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
+                res.detail.append(Float(detS[i]))
             }
             if s.headTail {
                 let limit = min(3.0, dur * 0.3)
