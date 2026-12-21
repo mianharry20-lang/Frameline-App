@@ -23,6 +23,18 @@ struct ExportPreset: Identifiable, Hashable {
         ExportPreset(name: "Instagram Post (1080×1350)", detail: "Portrait 4:5, H.264.", avPreset: AVAssetExportPresetHighestQuality, fileType: .mp4, ext: "mp4", width: 1080, height: 1350),
         ExportPreset(name: "WhatsApp / client preview (720p)", detail: "Small file for quick sharing.", avPreset: AVAssetExportPresetHighestQuality, fileType: .mp4, ext: "mp4", width: 1280, height: 720),
     ]
+
+    var isProRes: Bool { avPreset.contains("ProRes") }
+
+    /// The presets this device can write. iPhones without a ProRes encoder (non-Pro models, the Simulator) get no ProRes.
+    static var available: [ExportPreset] {
+        #if os(macOS)
+        return all
+        #else
+        let can = Set(AVAssetExportSession.allExportPresets())
+        return all.filter { !$0.isProRes || can.contains($0.avPreset) }
+        #endif
+    }
 }
 
 enum Exporter {

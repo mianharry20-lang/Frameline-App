@@ -4,7 +4,7 @@ import Photos
 /// Export: choose a preset, render, then save to Photos or share (WhatsApp, AirDrop, Files…).
 struct ExportTab: View {
     @EnvironmentObject var app: AppState
-    @State private var preset = ExportPreset.all.first { $0.name.hasPrefix("Instagram Reel") } ?? ExportPreset.all[0]
+    @State private var preset = ExportPreset.available.first { $0.name.hasPrefix("Instagram Reel") } ?? ExportPreset.available[0]
     @State private var inOut = false
     @State private var saved: Set<UUID> = []
 
@@ -24,7 +24,7 @@ struct ExportTab: View {
                             .font(.caption).foregroundStyle(FF.dim)
                     }
                     Card(title: "Preset") {
-                        ForEach(ExportPreset.all) { p in
+                        ForEach(ExportPreset.available) { p in
                             Button { preset = p } label: {
                                 HStack(alignment: .top) {
                                     Image(systemName: preset == p ? "largecircle.fill.circle" : "circle").foregroundStyle(preset == p ? FF.tint(.deliver) : FF.dim)

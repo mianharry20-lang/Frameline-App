@@ -272,14 +272,16 @@ enum SelfTest {
         var gs = Sequence.make(from: lm, name: "log")
         gs.place(lm, from: 0, to: 1, at: 0, overwrite: true)
         let outP = dir.appendingPathComponent("out-prores.mov")
-        do {
+        if !ExportPreset.available.contains(where: \.isProRes) {
+            check("ProRes export (no ProRes encoder on this device: hidden from Export)", true, "skipped")
+        } else { do {
             try await Exporter.export(gs, media: mm, preset: ExportPreset.all.first { $0.name.hasPrefix("ProRes 422") }!, to: outP) { _ in }
             let a = AVURLAsset(url: outP)
             let g = AVAssetImageGenerator(asset: a)
             let img = try await g.image(at: CMTime(value: 10, timescale: 25)).image
             let c = centerPixel(img)
             check("16-bit ProRes export of S-Log3 shows normal grey", c.0 > 0.33 && c.0 < 0.55 && abs(c.0 - c.2) < 0.05, String(format: "%.3f", c.0))
-        } catch { check("16-bit ProRes export", false, error.localizedDescription) }
+        } catch { check("16-bit ProRes export", false, error.localizedDescription) } }
 
         var ps = pseq
         ps.place(pm, from: 0, to: pm.duration, at: 0, overwrite: true)

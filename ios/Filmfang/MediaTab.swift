@@ -85,8 +85,9 @@ struct MediaTab: View {
         let sel = app.selectedMedia.contains(m.id)
         return VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .bottomTrailing) {
-                CGImageView(image: thumbs.image(m)).aspectRatio(m.isPortrait ? 9 / 16 : 16 / 9, contentMode: .fill)
-                    .frame(height: 92).frame(maxWidth: .infinity).clipped()
+                Rectangle().fill(FF.well).frame(maxWidth: .infinity).frame(height: 92)
+                    .overlay { CGImageView(image: thumbs.image(m)).aspectRatio(contentMode: .fill) }
+                    .clipped()
                 Text(String(format: "%d:%02d", Int(m.duration) / 60, Int(m.duration) % 60))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced)).padding(.horizontal, 4).padding(.vertical, 1)
                     .background(.black.opacity(0.6), in: Capsule()).padding(4)

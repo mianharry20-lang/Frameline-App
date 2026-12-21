@@ -228,8 +228,8 @@ extension AppState {
         case "export":
             guard seq != nil, !shots.isEmpty else { return fail("The timeline is empty.") }
             let want = (a["preset"] as? String ?? "").lowercased()
-            guard let p = ExportPreset.all.first(where: { $0.name.lowercased() == want }) ?? ExportPreset.all.first(where: { $0.name.lowercased().contains(want) && !want.isEmpty })
-            else { return fail("Unknown preset. Presets: \(ExportPreset.all.map(\.name).joined(separator: " | ")).") }
+            guard let p = ExportPreset.available.first(where: { $0.name.lowercased() == want }) ?? ExportPreset.available.first(where: { $0.name.lowercased().contains(want) && !want.isEmpty })
+            else { return fail("Unknown preset. Presets: \(ExportPreset.available.map(\.name).joined(separator: " | ")).") }
             #if os(macOS)
             let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/Filmfang Exports")
             #else
