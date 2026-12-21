@@ -17,9 +17,9 @@ public sealed record LicenseInfo(uint Serial, DateTime? Expires, int Platforms);
 public static class License
 {
     // The public half of the signing key. The private half never leaves Haris's key generator.
-    const string PublicKeyB64 = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk=";
+    const string PublicKeyB64 = "BKAAAN3wVFoL1JLQpNdNjMPTm9xEneHrx78WHcCNiidCMMTOVfCb+SIYZqJvDMsHPTom4jhYWBebneeCk4h9sls=";
     // SHA-256 of the product key ("FRAMELINE-PRODUCT-v1|" + key); the key itself is not stored in the app.
-    const string ProductHash = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8";
+    const string ProductHash = "c8ac4fbc083b969db5f6a9eb065796eb5610de9f210c484cbbd0f1572d243192";
 
     /// The order page of the Bildfang website (e.g. "https://bildfang.pk/"). When set, the activation window
     /// shows a Buy button that opens it with this computer's ID already filled in. Empty: no Buy button.

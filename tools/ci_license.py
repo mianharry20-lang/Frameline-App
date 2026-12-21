@@ -15,8 +15,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives import hashes, serialization
 
-REAL_PUB = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk="
-REAL_HASH = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8"
+REAL_PUB = "BKAAAN3wVFoL1JLQpNdNjMPTm9xEneHrx78WHcCNiidCMMTOVfCb+SIYZqJvDMsHPTom4jhYWBebneeCk4h9sls="
+REAL_HASH = "c8ac4fbc083b969db5f6a9eb065796eb5610de9f210c484cbbd0f1572d243192"
 ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 

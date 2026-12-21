@@ -14,9 +14,9 @@ enum License {
     struct Info { var serial: UInt32; var expires: Date?; var platforms: UInt8 }
 
     // The public half of the signing key. The private half never leaves Haris's key generator.
-    static let publicKeyB64 = "BLQ7UnaxQcC5M/x0L9hsgScTV6Ijl8ZkwiVOtzy+bMa0f0c5XiTEng+BgEFw5ww6iqqZkzRT8xj5iVzZUksVMCk="
+    static let publicKeyB64 = "BKAAAN3wVFoL1JLQpNdNjMPTm9xEneHrx78WHcCNiidCMMTOVfCb+SIYZqJvDMsHPTom4jhYWBebneeCk4h9sls="
     // SHA-256 of "FRAMELINE-PRODUCT-v1|" + the product key; the key itself is not stored in the app.
-    static let productHash = "d8d6ba0598e3c0383a6641017214edb35bc8de1ace0bcd5678ecf4e9ce184be8"
+    static let productHash = "c8ac4fbc083b969db5f6a9eb065796eb5610de9f210c484cbbd0f1572d243192"
 
     static let platformMac: UInt8 = 1, platformWindows: UInt8 = 2
     /// The order page of the Bildfang website (e.g. "https://bildfang.pk/"). When set, the activation screen
