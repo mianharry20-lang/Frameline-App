@@ -201,6 +201,17 @@ enum SelfTest {
         check("Clip without texture is not called blurred", abs(clip(detail: -1).keepSeconds - 8) < 0.01)
         check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.009).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.009).keepSeconds) s kept")
         check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
+        // talking, with a one second pan at 4 s
+        func talkPan(detail: Double) -> CullResult {
+            let samples = (0..<150).map { (i: Int) -> VideoCull.Sample in
+                let pan = i >= 60 && i < 75
+                return VideoCull.Sample(t: Double(i) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: pan ? (i % 2 == 0 ? 0.11 : 0.07) : 0, dy: 0, detail: pan ? detail : 0.8)
+            }
+            return VideoCull.evaluate(samples: samples, audio: speechAudio(10), duration: 10, settings: CullSettings())
+        }
+        let blurredPan = talkPan(detail: 0.5), sharpPan = talkPan(detail: 0.8)
+        check("Fast blurred pan is cut out of a talking clip", blurredPan.speechDetected && blurredPan.keepSeconds > 8 && blurredPan.keepSeconds < 9.4 && blurredPan.segments.filter(\.good).count == 2, "\(blurredPan.keepSeconds) of 10 s")
+        check("Fast sharp reframe stays in a talking clip", sharpPan.keptWhole, "\(sharpPan.keepSeconds) of 10 s")
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 

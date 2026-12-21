@@ -290,6 +290,7 @@ enum VideoCull {
         res.audioDB = audio.map { Float($0.1) }
 
         var bad: [(Double, Set<String>)] = []
+        var pans: [(Double, Double)] = []        // fast blurred pans, cut even while people talk
         if !samples.isEmpty {
             let n = samples.count
             res.sampleRate = Double(n) / max(0.001, (samples.last!.t - samples.first!.t))
@@ -357,6 +358,23 @@ enum VideoCull {
                 res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
                 res.detail.append(Float(detS[i]))
             }
+            // A whip to the next subject: fast, jerky and softer than the rest of the clip for 0.4 s or more. A quick reframe that
+            // stays sharp is not one. Limits from the talking clips in CULL-SCREEN.md.
+            if s.shake {
+                var i = 0
+                while i < n {
+                    func core(_ i: Int) -> Bool { moving[i] > 1.55 && jitter[i] > 0.0085 * k && detP75 > 0 && detS[i] >= 0 && detS[i] < detP75 * 0.9 }
+                    func edge(_ i: Int) -> Bool { moving[i] > 1 && jitter[i] > 0.007 * k }
+                    guard core(i) else { i += 1; continue }
+                    var a = i, b = i
+                    while b + 1 < n, core(b + 1) { b += 1 }
+                    let long = samples[b].t - samples[a].t >= 0.4
+                    while a > 0, edge(a - 1) { a -= 1 }
+                    while b + 1 < n, edge(b + 1) { b += 1 }
+                    if long { pans.append((samples[a].t, b + 1 < n ? samples[b + 1].t : dur)) }
+                    i = b + 1
+                }
+            }
             if s.headTail {
                 let limit = min(3.0, dur * 0.3)
                 var i = 0
@@ -381,7 +399,7 @@ enum VideoCull {
                 if b - a < 1 { a = 0; b = dur }
             }
             // Talking is kept whole, but not footage nobody can use: long shaky / blurred / dark stretches (2.5 s or more)
-            // are still cut, and a clip that is unusable most of the time is dropped. Camera moves are fine here.
+            // and fast blurred pans are still cut, and a clip that is unusable most of the time is dropped. Other camera moves are fine here.
             // (When the editor chose "keep whole", everything stays.)
             let unusable: Set<String> = ["shaky", "out of focus", "too dark", "too bright"]
             var runs: [(Double, Double, Set<String>)] = []
@@ -402,6 +420,16 @@ enum VideoCull {
                     if s1 - s0 >= 2.5 { runs.append((s0, min(b, s1), why)) }
                     i = j + 1
                 }
+                // shorter stretches stay for the sound, except a fast blurred pan
+                for p in pans where p.1 > a && p.0 < b { runs.append((max(a, p.0), min(b, p.1), ["fast blurred pan"])) }
+                runs.sort { $0.0 < $1.0 }
+                var merged: [(Double, Double, Set<String>)] = []
+                for r in runs {
+                    if let l = merged.last, r.0 - l.1 < 0.5 {      // no slivers of talk between two cuts
+                        merged[merged.count - 1] = (l.0, max(l.1, r.1), l.1 >= r.1 ? l.2 : l.2.union(r.2))
+                    } else { merged.append(r) }
+                }
+                runs = merged
             }
             let cutTime = runs.reduce(0.0) { $0 + $1.1 - $1.0 }
             let mostlyBad = b - a > 0 && cutTime / (b - a) > 0.7
