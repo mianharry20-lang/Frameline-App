@@ -725,6 +725,23 @@ final class Engine {
                 if mask[j] == 0 && cand(j) { mask[j] = 255; stack.append(j) }
             }
         }
+        // The texture test above looks at a 7-pixel box, so it also refuses clear sky next to every roof and tree, which
+        // left a bright halo around them. Grow the sky back up to the real edge: only into pixels of the same colour.
+        var edge = (0..<(w * h)).filter { mask[$0] > 0 }
+        for _ in 0..<6 {
+            var next: [Int] = []
+            for i in edge {
+                let x = i % w, y = i / w
+                for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] where nx >= 0 && ny >= 0 && nx < w && ny < h {
+                    let j = ny * w + nx
+                    if mask[j] > 0 || people[j] > 0.4 { continue }
+                    let d = (0..<3).map { abs(Int(px[i * 4 + $0]) - Int(px[j * 4 + $0])) }.max() ?? 255
+                    if d <= 14 { mask[j] = 255; next.append(j) }
+                }
+            }
+            if next.isEmpty { break }
+            edge = next
+        }
         // fill small holes (birds, wires, leaves)
         let closed = Engine.boxBlur(mask.map { Float($0) / 255 }, w, h, 2)
         for i in 0..<(w * h) where closed[i] > 0.6 && people[i] < 0.4 { mask[i] = 255 }
