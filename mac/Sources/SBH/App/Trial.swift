@@ -1,6 +1,5 @@
 import Foundation
 import CryptoKit
-import AppKit
 import CoreImage
 
 /// The free trial, the same as on Windows: Bildfang runs fully for 7 days from the first start, then asks for
@@ -82,12 +81,12 @@ enum Trial {
     }
 
     /// A QR code of the buy link, so the order can be finished on a phone.
-    static func qrCode(_ text: String) -> NSImage? {
+    static func qrCode(_ text: String) -> PlatformImage? {
         guard !text.isEmpty, let f = CIFilter(name: "CIQRCodeGenerator") else { return nil }
         f.setValue(Data(text.utf8), forKey: "inputMessage")
         f.setValue("M", forKey: "inputCorrectionLevel")
         guard let img = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
               let cg = CIContext().createCGImage(img, from: img.extent) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: img.extent.width / 2, height: img.extent.height / 2))
+        return PlatformImage.from(cg, size: CGSize(width: img.extent.width / 2, height: img.extent.height / 2))
     }
 }

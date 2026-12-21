@@ -25,16 +25,21 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Tools and simulators
+      - name: Tools
+        timeout-minutes: 10
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
-          brew install xcodegen >/dev/null
+          brew install xcodegen
           xcodebuild -version
-          xcrun simctl list runtimes
-          xcrun simctl list devices available | grep -E "iPhone" | head -40
       - name: Generate Xcode project
+        timeout-minutes: 5
         working-directory: ios
         run: xcodegen generate
       - name: Build Filmfang (iPhone Simulator)
+        timeout-minutes: 30
         working-directory: ios
         run: |
           set -o pipefail
@@ -44,8 +49,11 @@ jobs:
           ls build/Debug-iphonesimulator/
       - name: Test on iPhone SE, 16 and 16 Pro Max
         continue-on-error: true
+        timeout-minutes: 45
         working-directory: ios
         run: |
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep -E "iPhone" | head -30
           APP=build/Debug-iphonesimulator/Filmfang.app
           BID=com.shotbyharis.filmfang.mobile
           mkdir -p shots

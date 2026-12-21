@@ -2,7 +2,6 @@ import Foundation
 import CoreImage
 import CoreVideo
 import Vision
-import AppKit
 import UniformTypeIdentifiers
 
 /// One person found in a photo, for the People mask picker.
@@ -10,7 +9,7 @@ struct PersonInfo: Identifiable {
     let number: Int          // 1-based, left to right
     let box: CGRect          // 0…1 of the source image, top-left origin
     let hasFace: Bool
-    let thumb: NSImage?
+    let thumb: PlatformImage?
     var id: Int { number }
 }
 
@@ -97,10 +96,10 @@ extension Engine {
         return a.persons.enumerated().map { i, p in
             let pad = max(p.box.width, p.box.height) * 0.06
             let r = p.box.insetBy(dx: -pad, dy: -pad).intersection(CGRect(x: 0, y: 0, width: a.w, height: a.h))
-            var thumb: NSImage?
+            var thumb: PlatformImage?
             if let c = a.image.cropping(to: r.integral) {
                 let s = 120 / max(r.width, r.height)
-                thumb = NSImage(cgImage: c, size: NSSize(width: r.width * s, height: r.height * s))
+                thumb = PlatformImage.from(c, size: CGSize(width: r.width * s, height: r.height * s))
             }
             let box = CGRect(x: p.box.minX / Double(a.w), y: p.box.minY / Double(a.h), width: p.box.width / Double(a.w), height: p.box.height / Double(a.h))
             return PersonInfo(number: i + 1, box: box, hasFace: p.face != nil, thumb: thumb)

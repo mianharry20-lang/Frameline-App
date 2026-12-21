@@ -3,7 +3,6 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 import Vision
-import AppKit
 import Metal
 import CryptoKit
 
@@ -956,8 +955,8 @@ final class Engine {
     }()
 
     /// Thumbnails already decoded this session (≈ the last few thousand), so scrolling back is instant.
-    private let memoryThumbs: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
+    private let memoryThumbs: NSCache<NSString, PlatformImage> = {
+        let c = NSCache<NSString, PlatformImage>()
         c.totalCostLimit = 200 << 20
         return c
     }()
@@ -965,13 +964,13 @@ final class Engine {
     static func thumbKey(_ p: Photo, size: Int) -> String { "\(p.id.uuidString)-\(Engine.stableHash(p.settings))-\(size).jpg" }
 
     /// Memory-only lookup: no disk, no decoding. Safe to call while drawing.
-    func cachedThumbnail(key: String) -> NSImage? { memoryThumbs.object(forKey: key as NSString) }
+    func cachedThumbnail(key: String) -> PlatformImage? { memoryThumbs.object(forKey: key as NSString) }
 
-    func thumbnail(for p: Photo, url: URL, maskDir: URL, size: Int = 480) -> NSImage? {
+    func thumbnail(for p: Photo, url: URL, maskDir: URL, size: Int = 480) -> PlatformImage? {
         let key = Engine.thumbKey(p, size: size)
         if let m = memoryThumbs.object(forKey: key as NSString) { return m }
         let cacheURL = thumbDir.appendingPathComponent(key)
-        if let img = NSImage(contentsOf: cacheURL) {
+        if let img = PlatformImage.load(cacheURL) {
             remember(img, key)
             return img
         }
@@ -982,15 +981,14 @@ final class Engine {
         let k = Double(size) / Double(max(out.extent.width, out.extent.height))
         if k < 1 { out = out.transformed(by: CGAffineTransform(scaleX: k, y: k)) }
         guard let cg = background.createCGImage(out, from: out.extent.integral, format: .RGBA8, colorSpace: srgb) else { return nil }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) { try? data.write(to: cacheURL) }
-        let ns = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        if let data = ImageFile.jpeg(cg, quality: 0.8) { try? data.write(to: cacheURL) }
+        let ns = PlatformImage.from(cg)
         remember(ns, key)
         return ns
     }
 
-    private func remember(_ img: NSImage, _ key: String) {
-        let px = img.representations.first.map { $0.pixelsWide * $0.pixelsHigh } ?? Int(img.size.width * img.size.height)
+    private func remember(_ img: PlatformImage, _ key: String) {
+        let px = img.pixelCount
         memoryThumbs.setObject(img, forKey: key as NSString, cost: max(1, px * 4))
     }
 

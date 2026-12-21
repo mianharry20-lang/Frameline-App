@@ -1,6 +1,34 @@
 import Foundation
 import CoreImage
 
+/// PASS / FAIL log used by the engine test and the full app test.
+@MainActor
+final class FullTestLog {
+    /// Written after every line, so a crash part-way still shows how far the test got.
+    var lines: [String] = [] { didSet { try? (lines.joined(separator: "\n") + "\nRESULT INCOMPLETE — the test stopped here").write(toFile: FullTestLog.path, atomically: true, encoding: .utf8) } }
+    static let path = NSTemporaryDirectory() + "sbh-fulltest.txt"
+    var fails = 0, slow = 0
+    func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+        if !ok { fails += 1 }
+        lines.append("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : "  (\(detail))")")
+    }
+    func info(_ s: String) { lines.append("INFO \(s)") }
+    /// Runs `work`, records how long it took against a limit in milliseconds.
+    @discardableResult func time<T>(_ name: String, _ limit: Double, _ work: () throws -> T) rethrows -> T {
+        let t = CFAbsoluteTimeGetCurrent()
+        let r = try work()
+        let ms = (CFAbsoluteTimeGetCurrent() - t) * 1000
+        if ms > limit { slow += 1 }
+        lines.append(String(format: "%@ %@: %.1f ms (limit %.0f)", ms > limit ? "SLOW" : "TIME", name, ms, limit))
+        return r
+    }
+    func record(_ name: String, ms: Double, limit: Double) {
+        if ms > limit { slow += 1 }
+        lines.append(String(format: "%@ %@: %.1f ms (limit %.0f)", ms > limit ? "SLOW" : "TIME", name, ms, limit))
+    }
+}
+
+
 /// `Bildfang --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
 /// GPU cannot draw the Develop screen, but Core Image works). Prints PASS / FAIL lines, then exits.
 @MainActor

@@ -1,7 +1,9 @@
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+#if os(macOS)
 import AppKit
+#endif
 
 struct ExifInfo: Codable, Hashable {
     var camera: String = ""

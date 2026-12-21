@@ -1,6 +1,10 @@
 import SwiftUI
 import CoreImage
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import UniformTypeIdentifiers
 import Combine
 
@@ -41,7 +45,9 @@ final class AppState: ObservableObject {
     @Published var appearance: AppearanceMode = .current {
         didSet {
             UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            #if os(macOS)
             NSApp.appearance = appearance.nsAppearance
+            #endif
         }
     }
     @Published var module: Module = .library
@@ -93,14 +99,20 @@ final class AppState: ObservableObject {
     @Published var hoverPixel: String = ""
     @Published var showCull = false
     @Published var showClaudeConnect = false
+    #if os(macOS)
     @Published var claudeConnected = ClaudeDesktopConfig.isConnected()
+    #else
+    @Published var claudeConnected = false
+    #endif
     @Published var showShortcuts = false
     /// Studio branding: the first-start question, and the welcome screen at every start
     @Published var showBranding = false
     @Published var splashQuote: String? = nil
     @Published var brandVersion = 0
     @Published var recordingShortcut: String?               // action id waiting for a key press
+    #if os(macOS)
     @Published var recordedShortcut: (id: String, shortcut: Shortcut)?
+    #endif
     struct VisibleKey: Equatable { var lib: ObjectIdentifier; var revision: Int; var filter: LibraryFilter; var sort: SortOrder }
     private var visibleCache: (key: VisibleKey, list: [Photo])?
     private var countsCache: (key: ObjectIdentifier, revision: Int, counts: LibraryCounts)?
@@ -164,11 +176,14 @@ final class AppState: ObservableObject {
         started = true
         if Branding.splashOn && !Branding.automated { splashQuote = Branding.nextQuote() }
         else { Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 800_000_000); self?.askBrandingIfNeeded() } }
+        #if os(macOS)
         UpdateCheck.autoCheck(state: self)  // at most once a day, silent unless a new version is out
+        #endif
         engine.warmUp()                     // compile the GPU effects in the background, so the first edit is quick
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
         } else { needsLibraryChoice = true }
+        #if os(macOS)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
         }
@@ -179,6 +194,7 @@ final class AppState: ObservableObject {
             && ClaudeDesktopConfig.connectedPath() != nil {
             ClaudeBridge.shared.start(state: self)
         }
+        #endif
         if let i = CommandLine.arguments.firstIndex(of: "-SBHOpenPhoto"), i + 1 < CommandLine.arguments.count {
             let name = CommandLine.arguments[i + 1]
             Task { @MainActor [weak self] in
@@ -199,6 +215,7 @@ final class AppState: ObservableObject {
                 self.startSurvey(Array(ids))
             }
         }
+        #if os(macOS)
         if let i = CommandLine.arguments.firstIndex(of: "-SBHPerfTest"), i + 1 < CommandLine.arguments.count {
             let path = CommandLine.arguments[i + 1]
             Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 500_000_000); self?.runPerfSelfTest(path) }
@@ -212,6 +229,7 @@ final class AppState: ObservableObject {
         if CommandLine.arguments.contains("-SBHShortcuts") {
             Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 1_500_000_000); self?.showShortcuts = true }
         }
+        #endif
         if CommandLine.arguments.contains("-SBHCullTest") {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -221,10 +239,12 @@ final class AppState: ObservableObject {
         if CommandLine.arguments.contains("-SBHPathSelfTest") {
             Task { @MainActor [weak self] in self?.runPathSelfTest() }
         }
+        #if os(macOS)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
             return self.handleKey(e) ? nil : e
         }
+        #endif
     }
 
     // MARK: library
@@ -467,7 +487,11 @@ final class AppState: ObservableObject {
         // The screen only ever draws a finished picture. Every edit is rendered here, off the main thread, on a
         // low-priority GPU context, newest request first; a heavy edit (AI masks, full-size RAW) can then
         // never hold up the Mac's own screen drawing, which is what froze and restarted the Mac before.
+        #if os(macOS)
         let scr = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        #else
+        let scr = 3.0
+        #endif
         let screenLong = max(1200, Double(max(canvasSize.width, canvasSize.height)) * scr)
         var jobs: [BakeJob] = []
         var bo = o; bo.before = true; bo.showMask = nil
@@ -754,6 +778,7 @@ final class AppState: ObservableObject {
     }
 
     // MARK: import / remove / copies / snapshots
+    #if os(macOS)
     func importPanel() {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
@@ -786,6 +811,7 @@ final class AppState: ObservableObject {
         p.prompt = "Install"
         if p.runModal() == .OK { importPresets(p.urls) }
     }
+    #endif
     @discardableResult
     func importPresets(_ urls: [URL]) -> Int {
         guard let lib = library else { needsLibraryChoice = true; return 0 }
@@ -824,8 +850,8 @@ final class AppState: ObservableObject {
             self.objectWillChange.send()
         }
     }
+    #if os(macOS)
     func removeSelected() {
-        guard let lib = library else { return }
         let ids = Set(targets)
         guard !ids.isEmpty else { return }
         let a = NSAlert()
@@ -834,9 +860,15 @@ final class AppState: ObservableObject {
         a.addButton(withTitle: "Remove"); a.addButton(withTitle: "Delete Files"); a.addButton(withTitle: "Cancel")
         let r = a.runModal()
         guard r != .alertThirdButtonReturn else { return }
+        removeTargets(ids, deleteFiles: r == .alertSecondButtonReturn)
+    }
+    #endif
+    /// Takes photos out of the catalog (and, with deleteFiles, moves the originals to the Trash).
+    func removeTargets(_ ids: Set<UUID>, deleteFiles: Bool) {
+        guard let lib = library else { return }
         let v = visible
         let idx = v.firstIndex { $0.id == activeID } ?? 0
-        lib.remove(ids, deleteFiles: r == .alertSecondButtonReturn)
+        lib.remove(ids, deleteFiles: deleteFiles)
         let rest = visible
         activeID = nil; proxy = nil
         setActive(rest.isEmpty ? nil : rest[min(idx, rest.count - 1)].id)
@@ -1175,7 +1207,11 @@ final class AppState: ObservableObject {
 
     // Set by the canvas as it lays out (plain values, so they don't redraw anything).
     /// True when this Mac's screen can show brighter-than-white (XDR / HDR displays).
+    #if os(macOS)
     static var screenHasHDR: Bool { (NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1.01 }
+    #else
+    static var screenHasHDR: Bool { UIScreen.main.potentialEDRHeadroom > 1.01 }
+    #endif
 
     /// Split before / after: where the divider is, 0…1 of the view width (left = before, right = after).
     @Published var splitPos: Double = 0.5
@@ -1246,6 +1282,7 @@ final class AppState: ObservableObject {
     }
 
     // MARK: keyboard (single keys like Lightroom; ignored while typing in a text field)
+    #if os(macOS)
     private func handleKey(_ e: NSEvent) -> Bool {
         // recording a new shortcut in the Keyboard Shortcuts window
         if let id = recordingShortcut {
@@ -1259,6 +1296,7 @@ final class AppState: ObservableObject {
         guard let sc = Shortcut(event: e) else { return false }
         return KeyMap.handle(sc, self)
     }
+    #endif
 
     var gridColumns = 5
 
@@ -1351,7 +1389,9 @@ enum AppearanceMode: String, CaseIterable {
     case system = "Match System", light = "Light", dark = "Dark"
     static var current: AppearanceMode { AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system }
     var scheme: ColorScheme? { self == .light ? .light : self == .dark ? .dark : nil }
+    #if os(macOS)
     var nsAppearance: NSAppearance? { self == .light ? NSAppearance(named: .aqua) : self == .dark ? NSAppearance(named: .darkAqua) : nil }
+    #endif
 }
 
 extension AppState {

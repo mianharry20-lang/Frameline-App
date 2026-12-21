@@ -1,5 +1,6 @@
 import Foundation
-import AppKit
+import Foundation
+import ImageIO
 
 /// The photographer's own studio name and logo. Shown only on the app's screen (top bar, welcome screen);
 /// never added to photos or exports. Kept in UserDefaults, the logo as a PNG next to the license file.
@@ -29,11 +30,11 @@ enum Branding {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
         return base.appendingPathComponent("Bildfang/brand-logo.png")
     }
-    private static var cache: (Date, NSImage)?
-    static func logo() -> NSImage? {
+    private static var cache: (Date, PlatformImage)?
+    static func logo() -> PlatformImage? {
         guard let m = (try? FileManager.default.attributesOfItem(atPath: logoURL.path))?[.modificationDate] as? Date else { return nil }
         if let c = cache, c.0 == m { return c.1 }
-        guard let img = NSImage(contentsOf: logoURL) else { return nil }
+        guard let img = PlatformImage.load(logoURL) else { return nil }
         cache = (m, img); return img
     }
 
@@ -44,8 +45,7 @@ enum Branding {
                                                                     kCGImageSourceThumbnailMaxPixelSize: 512,
                                                                     kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
         else { return false }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        guard let png = rep.representation(using: .png, properties: [:]) else { return false }
+        guard let png = ImageFile.png(cg) else { return false }
         try? FileManager.default.createDirectory(at: logoURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         do { try png.write(to: logoURL, options: .atomic) } catch { return false }
         cache = nil
