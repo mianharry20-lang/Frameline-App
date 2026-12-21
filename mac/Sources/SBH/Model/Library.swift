@@ -439,6 +439,10 @@ extension JSONDecoder {
 
 /// Where libraries can live. Google Drive for desktop mounts at ~/Library/CloudStorage/GoogleDrive-<account>/My Drive.
 enum LibraryLocations {
+    #if os(iOS)
+    /// On iPhone the library lives in the app's own folder (Files app › On My iPhone › Bildfang).
+    static var phone: URL { named(in: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]) }
+    #else
     static var googleDrive: URL? {
         let cs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage", isDirectory: true)
         guard let items = try? FileManager.default.contentsOfDirectory(at: cs, includingPropertiesForKeys: nil) else { return nil }
@@ -453,6 +457,7 @@ enum LibraryLocations {
     static var pictures: URL {
         named(in: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures", isDirectory: true))
     }
+    #endif
     /// The app was called "SBH - Shot by Haris" before 1.5. A library made then keeps its folder name, so another
     /// Mac choosing Google Drive still finds the same photos; new libraries are called "Bildfang".
     static func named(in parent: URL) -> URL {

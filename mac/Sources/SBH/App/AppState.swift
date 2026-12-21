@@ -141,6 +141,11 @@ final class AppState: ObservableObject {
         if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
         // nothing opens (library, Claude bridge, tests) until Bildfang is activated on this Mac
         licenseState = LicenseStore.current().0
+        #if os(iOS)
+        // The iPhone build is installed by the owner from Xcode (not sold): no trial lock. A version for sale
+        // would get its own licence through the App Store.
+        licenseState = .valid
+        #endif
         if licenseState != .valid {
             // not activated: the free trial runs the full app for 7 days, then the window locks
             let t = Trial.current()
@@ -174,15 +179,21 @@ final class AppState: ObservableObject {
     private func start() {
         guard !started else { return }
         started = true
+        #if os(macOS)
         if Branding.splashOn && !Branding.automated { splashQuote = Branding.nextQuote() }
         else { Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 800_000_000); self?.askBrandingIfNeeded() } }
+        #endif
         #if os(macOS)
         UpdateCheck.autoCheck(state: self)  // at most once a day, silent unless a new version is out
         #endif
         engine.warmUp()                     // compile the GPU effects in the background, so the first edit is quick
+        #if os(iOS)
+        openLibrary(LibraryLocations.phone)     // the app's folder moves when iOS updates the app: never a stored path
+        #else
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
         } else { needsLibraryChoice = true }
+        #endif
         #if os(macOS)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
@@ -1210,7 +1221,7 @@ final class AppState: ObservableObject {
     #if os(macOS)
     static var screenHasHDR: Bool { (NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1.01 }
     #else
-    static var screenHasHDR: Bool { UIScreen.main.potentialEDRHeadroom > 1.01 }
+    static var screenHasHDR: Bool { false }   // SwiftUI images on iPhone are drawn in SDR
     #endif
 
     /// Split before / after: where the divider is, 0…1 of the view width (left = before, right = after).

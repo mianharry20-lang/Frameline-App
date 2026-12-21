@@ -1,6 +1,10 @@
 import Foundation
 import CryptoKit
+#if os(macOS)
 import IOKit
+#else
+import UIKit
+#endif
 
 /// Bildfang licensing, the same on Mac and Windows.
 ///
@@ -56,12 +60,16 @@ enum License {
     }
     /// The Mac's hardware UUID (the same one System Information shows). Not secret, never sent anywhere.
     static func rawMachineID() -> String {
+        #if os(iOS)
+        return MainActor.assumeIsolated { UIDevice.current.identifierForVendor?.uuidString } ?? "iphone"
+        #else
         let service = IOServiceGetMatchingService(0, IOServiceMatching("IOPlatformExpertDevice"))
         defer { if service != 0 { IOObjectRelease(service) } }
         if service != 0, let v = IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String, v.count > 8 {
             return v
         }
         return Host.current().localizedName ?? "mac"
+        #endif
     }
     static func thisMachine() -> [UInt8] { machineHash(rawMachineID()) }
     static func computerID(_ m: [UInt8]) -> String { group(base32(m), 4) }
