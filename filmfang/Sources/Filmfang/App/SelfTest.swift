@@ -15,6 +15,8 @@ enum SelfTest {
     }
 
     static func runAndExit(report: String) {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        print("selftest start")
         Task.detached {
             let t0 = Date()
             do { try await run() } catch { check("unexpected error", false, "\(error)") }
