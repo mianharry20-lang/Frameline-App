@@ -72,7 +72,6 @@ struct CrystalBackdrop: View {
         var c = ctx
         c.opacity = alpha
         c.fill(Path(CGRect(origin: .zero, size: size)), with: .color(pal[0]))
-        c.addFilter(.blur(radius: min(size.width, size.height) * 0.12))
         let blobs: [(Double, Double, Double, Double, Int)] = [   // (x, y, speed, radius, colour)
             (0.18, 0.22, 0.11, 0.42, 1), (0.82, 0.30, 0.08, 0.36, 2), (0.55, 0.85, 0.09, 0.40, 3), (0.30, 0.70, 0.13, 0.26, 2), (0.75, 0.75, 0.07, 0.30, 1)]
         for (i, b) in blobs.enumerated() {

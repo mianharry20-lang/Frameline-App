@@ -91,7 +91,7 @@ struct PageBar: View {
                     Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) { app.page = p } } label: {
                         VStack(spacing: 2) {
                             Image(systemName: p.icon).font(.system(size: 15, weight: on ? .semibold : .regular))
-                                .symbolEffect(.bounce, value: on)
+                                .scaleEffect(on ? 1.12 : 1)
                             Text(p.rawValue).font(.system(size: 10, weight: on ? .semibold : .medium))
                         }
                         .frame(width: 76, height: 38)
