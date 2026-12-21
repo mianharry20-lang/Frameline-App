@@ -38,14 +38,19 @@ jobs:
         working-directory: filmfang
         run: |
           set -o pipefail
-          timeout 900 dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest.txt" 2>&1 | tail -80 | tee selftest.log
+          dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest.txt" > selftest.log 2>&1 &
+          P=$!; ( sleep 900; kill -9 $P 2>/dev/null ) & W=$!
+          wait $P; RC=$?; kill $W 2>/dev/null || true
+          tail -80 selftest.log; echo "exit $RC"
       - name: Screenshots of every page
         if: success()
         continue-on-error: true
         working-directory: filmfang
         run: |
           mkdir -p shots
-          (timeout 120 dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots.log 2>&1 || true)
+          dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots.log 2>&1 &
+          P=$!; ( sleep 120; kill -9 $P 2>/dev/null ) & W=$!
+          wait $P || true; kill $W 2>/dev/null || true
           ls -la shots
       - name: Publish build
         if: always()
