@@ -51,7 +51,11 @@ struct CrystalBackdrop: View {
     @State private var mixAmount: Double = 1
     @State private var previous: Page = .edit
 
+    static let disabled = ProcessInfo.processInfo.environment["FILMFANG_NO_BACKDROP"] == "1"
     var body: some View {
+        if CrystalBackdrop.disabled { FF.palette(page)[0] } else { animated }
+    }
+    private var animated: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { tl in
             let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in

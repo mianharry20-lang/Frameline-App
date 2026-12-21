@@ -56,9 +56,16 @@ jobs:
         working-directory: filmfang
         run: |
           mkdir -p shots
-          dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots.log 2>&1 &
-          P=$!; ( sleep 120; kill -9 $P 2>/dev/null ) & W=$!
+          lldb --batch -o run -k "bt 50" -k quit -- dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots.log 2>&1 &
+          P=$!; ( sleep 240; kill -9 $P 2>/dev/null ) & W=$!
           wait $P || true; kill $W 2>/dev/null || true
+          grep -n -A50 "stop reason" shots.log | head -80 || true
+          if ! ls shots/*.png >/dev/null 2>&1; then
+            mkdir -p shots_nobg
+            FILMFANG_NO_BACKDROP=1 dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots_nobg.log 2>&1 &
+            P=$!; ( sleep 120; kill -9 $P 2>/dev/null ) & W=$!
+            wait $P || true; kill $W 2>/dev/null || true; tail -3 shots_nobg.log
+          fi
           ls -la shots
       - name: Publish build
         if: always()
@@ -72,5 +79,5 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of Filmfang." --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" build.log status.txt --clobber
           if [ -f "dist/Filmfang-mac.zip" ]; then gh release upload "$TAG" "dist/Filmfang-mac.zip" --clobber; fi
-          for f in selftest.txt selftest.log crash.txt shots.log shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
+          for f in selftest.txt selftest.log crash.txt shots.log shots_nobg.log shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true
