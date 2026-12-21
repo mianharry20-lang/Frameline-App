@@ -177,11 +177,21 @@ enum SelfTest {
         let whip = move({ $0 >= 45 && $0 < 75 ? 0.15 : 0 })
         check("Fast whip is dropped", !whip.segments.contains { $0.good && $0.start < 4 && $0.end > 4 }, "\(whip.keepSeconds) of 8 s")
         // --- focus and wobble (thresholds measured on the owner's clips and on them blurred / shaken on purpose)
-        func speechAudio(_ sec: Double) -> [(Double, Double)] { (0..<Int(sec * 32)).map { i in (Double(i) / 32, i % 8 < 5 ? -22 + Double(i % 3) : -52) } }
+        func speechAudio(_ sec: Double) -> [(Double, Double)] {
+            var a: [(Double, Double)] = []
+            for i in 0..<Int(sec * 32) { let db: Double = i % 8 < 5 ? -22 + Double(i % 3) : -52; a.append((Double(i) / 32, db)) }
+            return a
+        }
         func clip(detail: Double, wobble: Double = 0, speech: Bool = false) -> CullResult {
-            VideoCull.evaluate(samples: (0..<120).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1,
-                                                                         dx: wobble * sin(Double($0) * 1.9), dy: wobble * 0.6 * sin(Double($0) * 2.7 + 1), detail: detail) },
-                               audio: speech ? speechAudio(8) : [], duration: 8, settings: CullSettings())
+            var samples: [VideoCull.Sample] = []
+            for i in 0..<120 {
+                let f = Double(i)
+                let dx: Double = wobble * sin(f * 1.9)
+                let dy: Double = wobble * 0.6 * sin(f * 2.7 + 1)
+                samples.append(VideoCull.Sample(t: f / 15, luma: 0.4, clipped: 0, sharp: 1, dx: dx, dy: dy, detail: detail))
+            }
+            let audio: [(Double, Double)] = speech ? speechAudio(8) : []
+            return VideoCull.evaluate(samples: samples, audio: audio, duration: 8, settings: CullSettings())
         }
         check("Sharp clip is kept", abs(clip(detail: 0.8).keepSeconds - 8) < 0.01)
         check("Soft clip (missed focus) is dropped", clip(detail: 0.45).keepSeconds < 0.5, "\(clip(detail: 0.45).keepSeconds) s kept")
