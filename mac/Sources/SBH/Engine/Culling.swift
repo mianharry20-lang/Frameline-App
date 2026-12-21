@@ -240,7 +240,10 @@ enum Culler {
         func pose(_ f: CullInfo) -> Bool { f.faces > 0 && f.faces <= 2 && f.eyesClosed == f.faces }
         for i in infos.indices {
             var f = infos[i]
-            let global = min(1, f.sharpness / ref)
+            // Without a face to look at, a soft background (a couple in profile, hands, rings) must not be measured against
+            // the busiest pictures of the shoot (lace, gates, leaves): from `plenty` on, a photo is simply sharp.
+            let plenty = 1200.0
+            let global = min(1, f.sharpness / (f.faces > 0 ? ref : min(ref, plenty)))
             let subject = f.faces > 0 ? min(1, f.subjectSharpness / (ref * 0.6)) : global
             let sharp = f.faces > 0 ? 0.35 * global + 0.65 * subject : global
             // Exposure is judged for the kind of scene: night and low-key shots are meant to be dark

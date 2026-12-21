@@ -10,12 +10,16 @@ enum CullReport {
             var out: [String] = []
             func log(_ s: String) { out.append(s); print(s) }
             let exts: Set<String> = ["mov", "mp4", "m4v", "mxf", "mts"]
-            let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { exts.contains(($0 as NSString).pathExtension.lowercased()) }.sorted()
+            // Same as importing a folder in the app: subfolders are included (cards and shoots are usually sorted into folders).
+            let root = URL(fileURLWithPath: folder)
+            let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            let files = ((en?.allObjects as? [URL]) ?? []).filter { exts.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             log("Filmfang cull report — \(files.count) clips")
             var media: [Media] = []
             let t0 = Date()
-            for f in files {
-                let url = URL(fileURLWithPath: folder).appendingPathComponent(f)
+            for url in files {
+                let f = url.lastPathComponent
                 do {
                     var m = try await MediaProbe.probe(url)
                     let t1 = Date()

@@ -224,8 +224,12 @@ final class AppState: ObservableObject {
     }
     func newProject(_ name: String) {
         saveNow()
-        project = Project(name: name)
-        projectURL = ProjectStore.folder.appendingPathComponent(safeName(name) + ".filmfang")
+        // never write over another project that has the same name ("Untitled", "Untitled 2", …)
+        let base = safeName(name)
+        var title = base, n = 2
+        while FileManager.default.fileExists(atPath: ProjectStore.folder.appendingPathComponent(title + ".filmfang").path) { title = "\(base) \(n)"; n += 1 }
+        project = Project(name: title == base ? name : title)
+        projectURL = ProjectStore.folder.appendingPathComponent(title + ".filmfang")
         undoStack.removeAll(); redoStack.removeAll()
         selectedClips = []; selectedMedia = []; playhead = 0
         saveNow(); scheduleBuild()
