@@ -31,6 +31,8 @@ targets:
         group: Shared/App
       - path: ../filmfang/Sources/Filmfang/UI/Theme.swift
         group: Shared/UI
+      - path: ../filmfang/Sources/Filmfang/UI/Lumetri.swift
+        group: Shared/UI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shotbyharis.filmfang.mobile

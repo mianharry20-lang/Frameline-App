@@ -274,8 +274,9 @@ extension AppState {
         if !FileManager.default.fileExists(atPath: dst.path) { try? FileManager.default.copyItem(at: u, to: dst) }
         let path = FileManager.default.fileExists(atPath: dst.path) ? dst.path : u.path
         ColorEngine.forgetCube(path)
-        if let c = colorClip, let n = c.grade.nodes.first(where: { $0.id == selectedNode }), n.kind == .lut {
-            updateNode { $0.lutPath = path; $0.name = u.deletingPathExtension().lastPathComponent }
+        // one LUT slot (like Premiere's Input LUT): a new LUT replaces the old one
+        if colorClip?.grade.nodes.contains(where: { $0.kind == .lut }) == true {
+            updateLUT { $0.lutPath = path; $0.name = u.deletingPathExtension().lastPathComponent }
         } else {
             var n = GradeNode(name: u.deletingPathExtension().lastPathComponent)
             n.kind = .lut; n.lutPath = path
@@ -296,12 +297,61 @@ extension AppState {
         status = "Grade pasted on \(ids.count) clip(s)."
     }
     func resetGrade() { updateGrade { $0 = Grade() }; selectedNode = colorClip?.grade.nodes.first?.id }
-    func applyLook(_ index: Int) {
-        guard Looks.all.indices.contains(index) else { return }
-        var n = GradeNode(name: Looks.all[index].0)
-        Looks.all[index].1(&n)
-        updateGrade { $0.nodes.append(n) }
-        selectedNode = n.id
+    /// Puts a built-in look on the clip. Like Premiere's Creative look there is one look slot: choosing another
+    /// look replaces the old one instead of stacking.
+    func applyLook(_ index: Int) { setLook(index) }
+
+    // MARK: Lumetri-style colour (one Basic correction, one Look, one LUT)
+    // The grade is still a chain of nodes inside (Claude's own node and older projects keep working);
+    // the Color page just shows it the simple way.
+
+    static let lookNames = Set(Looks.all.map(\.0))
+    static func isLook(_ n: GradeNode) -> Bool { n.kind == .correct && lookNames.contains(n.name) }
+    /// The node the Basic / Curves / Wheels sections edit: the first plain correction (not a look, not Claude's).
+    static func mainIndex(_ g: Grade) -> Int? {
+        g.nodes.firstIndex { $0.kind == .correct && $0.name != "Claude" && !isLook($0) }
+    }
+    var mainNode: GradeNode { colorClip.flatMap { c in Self.mainIndex(c.grade).map { c.grade.nodes[$0] } } ?? GradeNode() }
+    var lookNode: GradeNode? { colorClip?.grade.nodes.first(where: Self.isLook) }
+    var lutNode: GradeNode? { colorClip?.grade.nodes.first { $0.kind == .lut } }
+    /// Other corrections on the clip (Claude's grade, extra nodes from older projects).
+    var extraNodes: [GradeNode] {
+        guard let g = colorClip?.grade else { return [] }
+        let main = Self.mainIndex(g).map { g.nodes[$0].id }
+        return g.nodes.filter { $0.kind == .correct && $0.id != main && !Self.isLook($0) }
+    }
+
+    func updateMain(_ f: (inout GradeNode) -> Void) {
+        updateGrade { g in
+            if let i = Self.mainIndex(g) { f(&g.nodes[i]) }
+            else { var n = GradeNode(name: "Basic"); f(&n); g.nodes.insert(n, at: 0) }
+        }
+    }
+    func setLook(_ index: Int?) {
+        updateGrade { g in
+            let at = g.nodes.firstIndex(where: Self.isLook)
+            g.nodes.removeAll(where: Self.isLook)
+            guard let index, Looks.all.indices.contains(index) else { return }
+            var n = GradeNode(name: Looks.all[index].0)
+            Looks.all[index].1(&n)
+            // after the Basic correction, before a LUT
+            let lut = g.nodes.firstIndex { $0.kind == .lut }
+            g.nodes.insert(n, at: min(at ?? lut ?? g.nodes.count, g.nodes.count))
+        }
+        status = index.map { "Look “\(Looks.all[$0].0)” applied." } ?? "Look removed."
+    }
+    func updateLUT(_ f: (inout GradeNode) -> Void) {
+        updateGrade { g in if let i = g.nodes.firstIndex(where: { $0.kind == .lut }) { f(&g.nodes[i]) } }
+    }
+    func removeLUT() { updateGrade { $0.nodes.removeAll { $0.kind == .lut } } }
+    func removeNode(_ id: UUID) {
+        updateGrade { g in g.nodes.removeAll { $0.id == id }; if g.nodes.isEmpty { g.nodes = [GradeNode(name: "Basic")] } }
+    }
+    /// LUTs saved with the projects (each .cube used once is kept there).
+    var savedLUTs: [URL] {
+        let dir = ProjectStore.folder.appendingPathComponent("LUTs")
+        return ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension.lowercased() == "cube" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     // MARK: culling

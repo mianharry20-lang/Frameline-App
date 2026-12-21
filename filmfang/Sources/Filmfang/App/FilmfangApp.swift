@@ -71,10 +71,9 @@ struct FilmfangApp: App {
                 Button("Zoom Out") { app.zoom = max(0.06, app.zoom / 1.5) }.keyboardShortcut("-")
             }
             CommandMenu("Color") {
-                Button("Add Serial Node") { app.addNode() }.keyboardShortcut("s", modifiers: [.option])
-                Button("Copy Grade") { app.copyGrade() }.keyboardShortcut("c", modifiers: [.command, .option])
-                Button("Paste Grade") { app.pasteGrade() }.keyboardShortcut("v", modifiers: [.command, .option])
-                Button("Bypass Grade") { app.updateGrade { $0.bypass.toggle() } }.keyboardShortcut("d", modifiers: [.shift])
+                Button("Copy Colour") { app.copyGrade() }.keyboardShortcut("c", modifiers: [.command, .option])
+                Button("Paste Colour") { app.pasteGrade() }.keyboardShortcut("v", modifiers: [.command, .option])
+                Button("Colour On / Off") { app.updateGrade { $0.bypass.toggle() } }.keyboardShortcut("d", modifiers: [.shift])
                 Button("Load LUT…") { app.loadLUT() }
             }
             CommandMenu("Claude") {

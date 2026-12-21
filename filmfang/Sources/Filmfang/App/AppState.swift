@@ -21,7 +21,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .media: return "Import and organise footage"
         case .cut: return "AI culling: keep the good parts"
         case .edit: return "Timeline editing"
-        case .color: return "Colour grading"
+        case .color: return "Colour (Lumetri style: basic, creative, curves, wheels)"
         case .audio: return "Audio mixer"
         case .deliver: return "Export"
         }

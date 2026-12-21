@@ -7,44 +7,57 @@ import UIKit
 import AVFoundation
 import Metal
 
-/// Filmfang's own look: "crystal" glass panels over a slowly moving aurora backdrop that takes the colour of
-/// the page you are on. Viewers stay neutral black so colour can still be judged.
+/// Filmfang's own look: "crystal" glass panels over a slowly moving midnight-violet backdrop. Viewers stay neutral black so colour can still be judged.
 enum FF {
-    static let bg = Color.black.opacity(0.18)
-    static let panel = Color(white: 0.17).opacity(0.46)
-    static let panel2 = Color(white: 0.26).opacity(0.42)
-    static let header = Color(white: 0.22).opacity(0.34)
-    static let well = Color.black.opacity(0.58)
-    static let line = Color.white.opacity(0.11)
+    // "Midnight Violet": deep indigo glass with a violet → blue accent, mint for good, amber for warnings.
+    private static func c(_ hex: UInt32, _ a: Double = 1) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255).opacity(a)
+    }
+    static let night = c(0x0F0E1A)
+    static let bg = c(0x0F0E1A, 0.30)
+    static let panel = c(0x1A1830, 0.50)
+    static let panel2 = c(0x2A2748, 0.46)
+    static let header = c(0x242140, 0.40)
+    static let well = c(0x07060F, 0.62)
+    static let line = Color.white.opacity(0.09)
     static let glassEdge = Color.white.opacity(0.16)
-    static let text = Color(white: 0.90)
-    static let dim = Color(white: 0.62)
-    static let faint = Color(white: 0.40)
-    static let accent = Color(red: 0.30, green: 0.84, blue: 0.86)
-    static let accentDim = Color(red: 0.16, green: 0.46, blue: 0.50).opacity(0.75)
-    static let playhead = Color(red: 0.98, green: 0.36, blue: 0.30)
-    static let videoClip = Color(red: 0.27, green: 0.43, blue: 0.68)
-    static let audioClip = Color(red: 0.22, green: 0.54, blue: 0.38)
-    static let good = Color(red: 0.30, green: 0.80, blue: 0.47)
-    static let bad = Color(red: 0.92, green: 0.35, blue: 0.32)
-    static let warn = Color(red: 0.96, green: 0.72, blue: 0.26)
+    static let text = c(0xECEBFF)
+    static let dim = c(0x9A97C0)
+    static let faint = c(0x5E5B80)
+    static let accent = c(0x7A6CFF)
+    static let accent2 = c(0x5C9EFF)
+    static let mint = c(0x8FF0D2)
+    static let accentDim = c(0x3E358F, 0.80)
+    static let playhead = c(0xFF6B6B)
+    static let videoClip = c(0x5A55C8)
+    static let audioClip = c(0x2F8F7E)
+    static let good = c(0x8FF0D2)
+    static let bad = c(0xFF6B6B)
+    static let warn = c(0xF2BD4D)
     static let font = Font.system(size: 11)
     static let small = Font.system(size: 10)
     static let mono = Font.system(size: 11, design: .monospaced)
 
-    /// Aurora colours per page (base, glow 1, glow 2, glow 3).
+    /// Backdrop colours per page (base, glow 1, glow 2, glow 3): one violet family everywhere, only the mix
+    /// changes a little per page. The Color page stays almost neutral so colour can be judged.
     static func palette(_ p: Page) -> [Color] {
-        func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+        let base = night
+        let violet = c(0x4A3FB8), blue = c(0x2F5FB0), mint = c(0x2A7F6E), plum = c(0x5A2F8F)
         switch p {
-        case .media:   return [c(0.04, 0.07, 0.10), c(0.10, 0.55, 0.60), c(0.18, 0.28, 0.70), c(0.10, 0.40, 0.35)]
-        case .cut:     return [c(0.09, 0.06, 0.05), c(0.80, 0.45, 0.12), c(0.65, 0.20, 0.25), c(0.30, 0.45, 0.55)]
-        case .edit:    return [c(0.04, 0.06, 0.12), c(0.20, 0.40, 0.85), c(0.15, 0.65, 0.70), c(0.45, 0.25, 0.75)]
-        case .color:   return [c(0.08, 0.04, 0.10), c(0.80, 0.25, 0.55), c(0.25, 0.35, 0.90), c(0.95, 0.60, 0.20)]
-        case .audio:   return [c(0.03, 0.08, 0.07), c(0.20, 0.70, 0.45), c(0.10, 0.45, 0.65), c(0.55, 0.70, 0.25)]
-        case .deliver: return [c(0.06, 0.04, 0.11), c(0.50, 0.30, 0.90), c(0.20, 0.60, 0.85), c(0.85, 0.35, 0.60)]
+        case .media:   return [base, violet, blue, plum]
+        case .cut:     return [base, plum, violet, blue]
+        case .edit:    return [base, blue, violet, plum]
+        case .color:   return [base, c(0x2A2748), c(0x1E2440), c(0x2A2340)]
+        case .audio:   return [base, mint, violet, blue]
+        case .deliver: return [base, violet, plum, blue]
         }
     }
-    static func tint(_ p: Page) -> Color { palette(p)[1] }
+    /// The accent is the same on every page (violet); pills and highlights use the violet → blue gradient.
+    static func tint(_ p: Page) -> Color { accent }
+    /// Violet → blue, left to right (flat violet in safe mode).
+    static var accentGradient: AnyShapeStyle {
+        safeUI ? AnyShapeStyle(accent) : AnyShapeStyle(LinearGradient(colors: [accent, accent2], startPoint: .leading, endPoint: .trailing))
+    }
 
     /// Virtual Macs (paravirtual GPU, e.g. build servers) cannot load SwiftUI's Metal shaders for gradients,
     /// glows and blurs and would crash; there Filmfang draws the same layout with flat colours.
@@ -172,7 +185,7 @@ struct FFButtonStyle: ButtonStyle {
                 .font(FF.font)
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .background(
-                    RoundedRectangle(cornerRadius: 6).fill(active ? FF.grad(FF.accent.opacity(0.55), FF.accentDim)
+                    RoundedRectangle(cornerRadius: 6).fill(active ? FF.accentGradient
                                                          : AnyShapeStyle(Color.white.opacity(c.isPressed ? 0.16 : (hover ? 0.12 : 0.07)))))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? FF.accent.opacity(0.9) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
                 .ffGlow(active || hover ? FF.accent.opacity(active ? 0.45 : 0.2) : .clear, radius: active ? 6 : 4)
@@ -379,5 +392,71 @@ struct WheelRing: View {
             }, center: .center))
             .mask(Circle().stroke(lineWidth: 7))
         }
+    }
+}
+
+/// Frosted-glass tab bar, like iPhone's own: a floating capsule of blurred glass; the chosen tab sits in a
+/// violet → blue pill. Used along the bottom on the Mac and on the phone.
+struct CrystalTabBar: View {
+    var pages: [Page]
+    @Binding var selection: Page
+    var compact = false                     // phone: narrower items, fills the width
+    var label: (Page) -> String = { $0.rawValue }
+    @Namespace private var pill
+    @State private var hover: Page? = nil
+
+    var body: some View {
+        HStack(spacing: compact ? 0 : 2) {
+            ForEach(pages) { p in item(p) }
+        }
+        .padding(compact ? 5 : 4)
+        .background { glass }
+        .ffGlow(Color.black.opacity(0.35), radius: 14)
+    }
+
+    @ViewBuilder var glass: some View {
+        let shape = RoundedRectangle(cornerRadius: compact ? 26 : 18, style: .continuous)
+        ZStack {
+            if FF.safeUI { shape.fill(FF.night.opacity(0.92)) } else { shape.fill(.ultraThinMaterial) }
+            shape.fill(Color.white.opacity(0.08))
+            shape.fill(FF.grad(Color.white.opacity(0.10), .clear))
+            shape.stroke(LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    func item(_ p: Page) -> some View {
+        let on = selection == p
+        return Button {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.8)) { selection = p }
+        } label: {
+            VStack(spacing: compact ? 3 : 2) {
+                Image(systemName: p.icon).font(.system(size: compact ? 17 : 15, weight: on ? .semibold : .regular))
+                Text(label(p)).font(.system(size: compact ? 10 : 10.5, weight: on ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: compact ? .infinity : nil)
+            .frame(width: compact ? nil : 78, height: compact ? 46 : 38)
+            .foregroundStyle(on ? Color.white : (hover == p ? FF.text : FF.dim))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: compact ? 21 : 13, style: .continuous)
+                if on {
+                    shape.fill(FF.accentGradient)
+                        .overlay(shape.stroke(Color.white.opacity(0.35), lineWidth: 1))
+                        .overlay(shape.fill(FF.grad(Color.white.opacity(0.22), .clear)).padding(1))
+                        .ffGlow(FF.accent.opacity(0.55), radius: 9)
+                        .matchedGeometryEffect(id: "pill", in: pill)
+                } else if hover == p {
+                    shape.fill(Color.white.opacity(0.07))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label(p))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        #if os(macOS)
+        .help(p.hint)
+        .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
+        #endif
     }
 }

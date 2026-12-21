@@ -79,49 +79,16 @@ struct TopBar: View {
     }
 }
 
-/// Page switcher along the bottom of the window.
+/// Page switcher along the bottom of the window: a floating crystal (frosted glass) bar.
 struct PageBar: View {
     @EnvironmentObject var app: AppState
-    @Namespace private var pill
-    @State private var hover: Page? = nil
     var body: some View {
-        HStack(spacing: 0) {
+        HStack {
             Spacer()
-            HStack(spacing: 2) {
-                ForEach(Page.allCases) { p in
-                    let on = app.page == p
-                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) { app.page = p } } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: p.icon).font(.system(size: 15, weight: on ? .semibold : .regular))
-                                .scaleEffect(on ? 1.12 : 1)
-                            Text(p.rawValue).font(.system(size: 10, weight: on ? .semibold : .medium))
-                        }
-                        .frame(width: 76, height: 38)
-                        .foregroundStyle(on ? Color.white : (hover == p ? FF.text : FF.dim))
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(FF.grad(FF.tint(p).opacity(0.75), FF.tint(p).opacity(0.35)))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.35), lineWidth: 1))
-                                    .ffGlow(FF.tint(p).opacity(0.7), radius: 10)
-                                    .matchedGeometryEffect(id: "pill", in: pill)
-                            } else if hover == p {
-                                RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07))
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).help(p.hint)
-                    .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
-                }
-            }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.06)).overlay(RoundedRectangle(cornerRadius: 13).stroke(FF.glassEdge, lineWidth: 1)))
-            .padding(.vertical, 4)
+            CrystalTabBar(pages: Page.allCases, selection: $app.page)
             Spacer()
         }
-        .background(Rectangle().fill(FF.grad(Color.white.opacity(0.03), Color.black.opacity(0.25))))
-        .overlay(alignment: .top) { Rectangle().fill(FF.line).frame(height: 1) }
+        .padding(.vertical, 6)
     }
 }
 

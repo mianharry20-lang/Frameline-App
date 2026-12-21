@@ -1,34 +1,35 @@
 import SwiftUI
 import AVFoundation
 
-/// Tabs like the Mac pages: Media → Cull → Edit → Color → Export.
+/// Pages like the Mac: Media → Cull → Edit → Audio → Color → Export, switched with a floating crystal
+/// (frosted glass) tab bar along the bottom, like iPhone's own.
 struct MobileRoot: View {
     @EnvironmentObject var app: AppState
-    static let tabs: [Page] = [.media, .cut, .edit, .color, .deliver]
+    static let tabs: [Page] = [.media, .cut, .edit, .audio, .color, .deliver]
 
     var body: some View {
-        TabView(selection: $app.page) {
-            ForEach(Self.tabs) { p in
-                NavigationStack {
-                    ZStack {
-                        CrystalBackdrop(page: p).ignoresSafeArea()
-                        FF.bg.ignoresSafeArea()
-                        page(p)
-                    }
-                    .navigationTitle(p == .deliver ? "Export" : p.rawValue)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-                    .toolbar { MobileToolbar() }
-                    .safeAreaInset(edge: .top, spacing: 0) { StatusLine() }
-                }
-                .tabItem { Label(p == .deliver ? "Export" : p.rawValue, systemImage: icon(p)) }
-                .tag(p)
+        NavigationStack {
+            ZStack {
+                CrystalBackdrop(page: app.page).ignoresSafeArea()
+                FF.bg.ignoresSafeArea()
+                page(app.page)
+                    .id(app.page)
+                    .transition(.opacity)
+            }
+            .navigationTitle(title(app.page))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+            .toolbar { MobileToolbar() }
+            .safeAreaInset(edge: .top, spacing: 0) { StatusLine() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                CrystalTabBar(pages: Self.tabs, selection: $app.page, compact: true, label: title)
+                    .padding(.horizontal, 10).padding(.bottom, 2).padding(.top, 4)
             }
         }
-        .tint(FF.tint(app.page))
+        .tint(FF.accent)
         .preferredColorScheme(.dark)
         .onChange(of: app.page) { _, p in
-            if p != .edit && p != .color { app.player.pause() }
+            if p != .edit && p != .color && p != .audio { app.player.pause() }
             if p == .color { app.updateScopes() }
         }
     }
@@ -38,19 +39,12 @@ struct MobileRoot: View {
         case .media: MediaTab()
         case .cut: CullTab()
         case .edit: EditTab()
+        case .audio: AudioTab()
         case .color: ColorTab()
         default: ExportTab()
         }
     }
-    func icon(_ p: Page) -> String {
-        switch p {
-        case .media: return "photo.on.rectangle.angled"
-        case .cut: return "wand.and.stars"
-        case .edit: return "film"
-        case .color: return "paintpalette"
-        default: return "square.and.arrow.up"
-        }
-    }
+    func title(_ p: Page) -> String { p == .deliver ? "Export" : p.rawValue }
 
     /// Puts the app on a page with something useful selected (used for the build machine's screenshots).
     static func prepare(_ app: AppState, for page: Page) {

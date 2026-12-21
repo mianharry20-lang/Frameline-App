@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 170
+    timeout-minutes: 220
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -59,7 +59,7 @@ jobs:
       - name: Test on iPhone SE, 16 and 16 Pro Max
         if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
         continue-on-error: true
-        timeout-minutes: 45
+        timeout-minutes: 80
         working-directory: ios
         run: |
           xcrun simctl list runtimes
@@ -84,7 +84,7 @@ jobs:
             DATA=$(xcrun simctl get_app_container "$UDID" $BID data)
             if [ -f "$DATA/Documents/selftest.txt" ]; then cat "$DATA/Documents/selftest.txt" >> selftest-ios.txt; else tail -40 "selftest-$SHORT.log" >> selftest-ios.txt; fi
             grep -E "RESULT|FAIL" "selftest-$SHORT.log" | head -20 || true
-            for PAGE in Media Cull Edit Color Deliver; do
+            for PAGE in Media Cull Edit Audio Color Deliver; do
               xcrun simctl launch --terminate-running-process "$UDID" $BID -FFPage $PAGE >/dev/null
               sleep 9
               if ! xcrun simctl spawn "$UDID" launchctl list | grep -q "$BID"; then
