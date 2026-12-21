@@ -43,6 +43,12 @@ jobs:
           P=$!; ( sleep 900; kill -9 $P 2>/dev/null ) & W=$!
           wait $P; RC=$?; kill $W 2>/dev/null || true
           tail -80 selftest.log; echo "exit $RC" | tee -a selftest.log
+          if [ "$RC" -gt 1 ]; then
+            lldb --batch -o run -k "bt 40" -k "thread backtrace all" -k quit -- dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest2.txt" > crash.txt 2>&1 &
+            P=$!; ( sleep 600; kill -9 $P 2>/dev/null ) & W=$!
+            wait $P || true; kill $W 2>/dev/null || true
+            grep -n -A60 "stop reason" crash.txt | head -150
+          fi
           sleep 5; for f in ~/Library/Logs/DiagnosticReports/Filmfang*; do [ -f "$f" ] && head -c 60000 "$f" >> crash.txt; done; true
       - name: Screenshots of every page
         if: success()

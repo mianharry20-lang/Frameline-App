@@ -193,6 +193,7 @@ enum SelfTest {
         var badT: [String] = []
         for k in TransitionKind.allCases {
             for t in [0.0, 0.5, 1.0] {
+                print("  render \(k.name) @ \(t)")
                 let img = TransitionRenderer.render(k, a: A, b: B, t: t, extent: e)
                 guard let cg = ctx.createCGImage(img, from: e) else { badT.append("\(k.name)@\(t)"); continue }
                 let c = centerPixel(cg)
