@@ -230,7 +230,11 @@ extension AppState {
             let want = (a["preset"] as? String ?? "").lowercased()
             guard let p = ExportPreset.all.first(where: { $0.name.lowercased() == want }) ?? ExportPreset.all.first(where: { $0.name.lowercased().contains(want) && !want.isEmpty })
             else { return fail("Unknown preset. Presets: \(ExportPreset.all.map(\.name).joined(separator: " | ")).") }
+            #if os(macOS)
             let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/Filmfang Exports")
+            #else
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Exports")
+            #endif
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
             let url = dir.appendingPathComponent("Filmfang \(stamp).\(p.ext)")
