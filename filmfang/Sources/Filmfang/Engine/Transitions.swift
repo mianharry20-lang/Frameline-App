@@ -94,8 +94,17 @@ enum TransitionRenderer {
         }
         let W = e.width, H = e.height
         func edgeMask(_ p0: CGPoint, _ p1: CGPoint) -> CIImage {
-            CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(cgPoint: p0), "inputPoint1": CIVector(cgPoint: p1),
-                                                             "inputColor0": CIColor.white, "inputColor1": CIColor.black])!.outputImage!.cropped(to: e)
+            let f = CIFilter(name: "CILinearGradient")
+            f?.setValue(CIVector(cgPoint: p0), forKey: "inputPoint0"); f?.setValue(CIVector(cgPoint: p1), forKey: "inputPoint1")
+            f?.setValue(CIColor(red: 1, green: 1, blue: 1), forKey: "inputColor0"); f?.setValue(CIColor(red: 0, green: 0, blue: 0), forKey: "inputColor1")
+            return (f?.outputImage ?? CIImage(color: CIColor(red: 0, green: 0, blue: 0))).cropped(to: e)
+        }
+        func radial(_ c: CGPoint, _ r0: CGFloat, _ r1: CGFloat, _ c0: CIColor, _ c1: CIColor) -> CIImage? {
+            guard let f = CIFilter(name: "CIRadialGradient") else { return nil }
+            f.setValue(CIVector(x: c.x, y: c.y), forKey: "inputCenter")
+            f.setValue(NSNumber(value: Double(r0)), forKey: "inputRadius0"); f.setValue(NSNumber(value: Double(r1)), forKey: "inputRadius1")
+            f.setValue(c0, forKey: "inputColor0"); f.setValue(c1, forKey: "inputColor1")
+            return f.outputImage?.cropped(to: e)
         }
         let feather: CGFloat = max(2, W * 0.004)
 
@@ -130,8 +139,7 @@ enum TransitionRenderer {
             return masked(b, a, CIImage(color: .white).cropped(to: rect).composited(over: black))
         case .irisRound:
             let r = CGFloat(t) * (W * W + H * H).squareRoot() / 2
-            let m = CIFilter(name: "CIRadialGradient", parameters: ["inputCenter": CIVector(x: e.midX, y: e.midY), "inputRadius0": max(0, r - feather), "inputRadius1": r + feather,
-                                                                    "inputColor0": CIColor.white, "inputColor1": CIColor.black])!.outputImage!.cropped(to: e)
+            guard let m = radial(CGPoint(x: e.midX, y: e.midY), max(0, r - feather), r + feather, CIColor(red: 1, green: 1, blue: 1), CIColor(red: 0, green: 0, blue: 0)) else { return mix(a, b, st) }
             return masked(b, a, m)
         case .irisBox:
             let rect = CGRect(x: e.midX - CGFloat(t) * W / 2, y: e.midY - CGFloat(t) * H / 2, width: CGFloat(t) * W, height: CGFloat(t) * H)
@@ -170,10 +178,9 @@ enum TransitionRenderer {
                                                                         "inputExtent": CIVector(cgRect: e), "inputTime": t, "inputWidth": W / 10, "inputScale": 30]).cropped(to: e)
         case .lightLeak:
             let base = mix(a, b, st)
-            let glow = CIFilter(name: "CIRadialGradient", parameters: ["inputCenter": CIVector(x: e.minX + W * CGFloat(0.2 + 0.6 * t), y: e.midY + H * 0.2),
-                                                                       "inputRadius0": 0, "inputRadius1": W * 0.6,
-                                                                       "inputColor0": CIColor(red: 1, green: 0.62, blue: 0.25, alpha: CGFloat(sin(t * .pi) * 0.9)),
-                                                                       "inputColor1": CIColor(red: 1, green: 0.3, blue: 0.1, alpha: 0)])!.outputImage!.cropped(to: e)
+            let amount = sin(t * .pi) * 0.9
+            guard amount > 0.001, let glow = radial(CGPoint(x: e.minX + W * CGFloat(0.2 + 0.6 * t), y: e.midY + H * 0.2), 0, W * 0.6,
+                                                    CIColor(red: amount, green: 0.62 * amount, blue: 0.25 * amount), CIColor(red: 0, green: 0, blue: 0)) else { return base }
             return glow.applyingFilter("CIScreenBlendMode", parameters: ["inputBackgroundImage": base]).cropped(to: e)
         }
     }
