@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 struct BMoreTab: View {
     @EnvironmentObject var state: AppState
     @AppStorage("BTab") private var tabRaw = BTab.more.rawValue
-    @State private var skin = 40.0, eyes = 30.0, teeth = 30.0
+    @State private var skin = 40.0
+    @State private var eyes = 30.0
+    @State private var teeth = 30.0
     @State private var importing = false
     @State private var galleryTitle = "Wedding"
     @State private var galleryBy = Branding.name.isEmpty ? "Bildfang" : Branding.name

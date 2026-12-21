@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - name: Tools
@@ -57,6 +57,7 @@ jobs:
             -arch x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build 2>&1 | tee build-bildfang.log | grep -E "error:|warning: unre|BUILD" || true
           grep -q "BUILD SUCCEEDED" build-bildfang.log
       - name: Test on iPhone SE, 16 and 16 Pro Max
+        if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
         continue-on-error: true
         timeout-minutes: 45
         working-directory: ios
@@ -98,7 +99,7 @@ jobs:
           done
           ls -la shots
       - name: Test Bildfang on iPhone SE, 16 and 16 Pro Max
-        if: steps.bbuild.outcome == 'success'
+        if: ${{ steps.bbuild.outcome == 'success' && !contains(github.event.head_commit.message, '[build-only]') }}
         continue-on-error: true
         timeout-minutes: 40
         working-directory: ios
@@ -131,6 +132,21 @@ jobs:
             for f in ~/Library/Logs/DiagnosticReports/Bildfang*; do [ -f "$f" ] && { echo "--- crash $f"; head -c 20000 "$f"; } >> crash-ios.txt; done
             xcrun simctl shutdown "$UDID" || true
           done
+      - name: Build for real iPhones
+        if: ${{ !contains(github.event.head_commit.message, '[build-only]') }} (unsigned .ipa, signed on install by Sideloadly with a free Apple ID)
+        continue-on-error: true
+        timeout-minutes: 40
+        working-directory: ios
+        run: |
+          for T in Filmfang Bildfang; do
+            xcodebuild -project ShotByHarisMobile.xcodeproj -target $T -configuration Release -sdk iphoneos -arch arm64 \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SYMROOT="$PWD/build-dev" build > build-dev-$T.log 2>&1 || true
+            grep -E "error:|BUILD" build-dev-$T.log | head -20
+            if [ -d build-dev/Release-iphoneos/$T.app ]; then
+              rm -rf Payload && mkdir Payload && cp -R build-dev/Release-iphoneos/$T.app Payload/
+              zip -qry $T-iPhone.ipa Payload && ls -la $T-iPhone.ipa
+            fi
+          done
       - name: Publish
         if: always()
         working-directory: ios
@@ -142,11 +158,11 @@ jobs:
             (cd build/Debug-iphonesimulator && zip -qry ../../Filmfang-iOS-Simulator.zip Filmfang.app)
             echo "filmfang success ${GITHUB_SHA}" > status.txt
           else echo "filmfang failure ${GITHUB_SHA}" > status.txt; fi
-          if [ -d build/Debug-iphonesimulator/Bildfang.app ]; then
+          if grep -q "BUILD SUCCEEDED" build-bildfang.log 2>/dev/null; then
             (cd build/Debug-iphonesimulator && zip -qry ../../Bildfang-iOS-Simulator.zip Bildfang.app)
             echo "bildfang success" >> status.txt
           else echo "bildfang failure" >> status.txt; fi
           touch build-filmfang.log build-bildfang.log
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "iPhone apps – latest Simulator build" --notes "Automatic Simulator build and screenshots of the iPhone apps." --prerelease --target "$GITHUB_SHA"
-          for f in status.txt build-filmfang.log build-bildfang.log enginetest-ios.txt enginetest-*.log Bildfang-iOS-Simulator.zip selftest-ios.txt selftest-*.log crash-ios.txt Filmfang-iOS-Simulator.zip shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
+          for f in status.txt Filmfang-iPhone.ipa Bildfang-iPhone.ipa build-dev-Filmfang.log build-dev-Bildfang.log build-filmfang.log build-bildfang.log enginetest-ios.txt enginetest-*.log Bildfang-iOS-Simulator.zip selftest-ios.txt selftest-*.log crash-ios.txt Filmfang-iOS-Simulator.zip shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true

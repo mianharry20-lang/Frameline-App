@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreImage
+import VideoToolbox
 
 struct ExportPreset: Identifiable, Hashable {
     var id: String { name }
@@ -26,13 +27,20 @@ struct ExportPreset: Identifiable, Hashable {
 
     var isProRes: Bool { avPreset.contains("ProRes") }
 
+    /// Whether this device has a ProRes encoder (iPhone 13 Pro and newer Pro models; not the Simulator).
+    static let hasProResEncoder: Bool = {
+        var list: CFArray?
+        guard VTCopyVideoEncoderList(nil, &list) == noErr, let encoders = list as? [[String: Any]] else { return false }
+        let prores: Set<UInt32> = [kCMVideoCodecType_AppleProRes422, kCMVideoCodecType_AppleProRes422HQ, kCMVideoCodecType_AppleProRes4444]
+        return encoders.contains { ($0[kVTVideoEncoderList_CodecType as String] as? NSNumber).map { prores.contains($0.uint32Value) } ?? false }
+    }()
+
     /// The presets this device can write. iPhones without a ProRes encoder (non-Pro models, the Simulator) get no ProRes.
     static var available: [ExportPreset] {
         #if os(macOS)
         return all
         #else
-        let can = Set(AVAssetExportSession.allExportPresets())
-        return all.filter { !$0.isProRes || can.contains($0.avPreset) }
+        return hasProResEncoder ? all : all.filter { !$0.isProRes }
         #endif
     }
 }
