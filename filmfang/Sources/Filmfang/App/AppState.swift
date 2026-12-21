@@ -6,6 +6,19 @@ import Combine
 enum Page: String, CaseIterable, Identifiable {
     case media = "Media", cut = "Cull", edit = "Edit", color = "Color", audio = "Audio", deliver = "Deliver"
     var id: String { rawValue }
+    /// Names as in Premiere Pro.
+    var title: String {
+        switch self {
+        case .media: return "Import"
+        case .cut: return "Cull"
+        case .edit: return "Edit"
+        case .color: return "Color"
+        case .audio: return "Audio"
+        case .deliver: return "Export"
+        }
+    }
+    /// The editor's pages (culling is its own app: Filmfang Cull).
+    static let editorPages: [Page] = [.media, .edit, .audio, .color, .deliver]
     var icon: String {
         switch self {
         case .media: return "photo.on.rectangle.angled"

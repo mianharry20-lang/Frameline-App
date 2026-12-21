@@ -374,6 +374,23 @@ enum SelfTest {
         try ProjectStore.save(p, to: pu)
         let back = try ProjectStore.load(pu)
         check("Project save/load", back.sequences.first?.clips.count == ts.clips.count && back.media.first?.cull?.segments.count == cr.segments.count)
+        #if os(macOS)
+        // Filmfang Cull: the usable parts as a Premiere Pro timeline (FCP7 XML) and as a Filmfang project
+        sm.cull = cr
+        let xml = CullExport.premiereXML([sm], name: "Selects", rate: .r25)
+        let goodN = cr.segments.filter(\.good).count
+        if let doc = try? XMLDocument(xmlString: xml, options: []) {
+            let v = (try? doc.nodes(forXPath: "//video/track/clipitem").count) ?? -1
+            let a = (try? doc.nodes(forXPath: "//audio/track/clipitem").count) ?? -1
+            let files = (try? doc.nodes(forXPath: "//file[pathurl]").count) ?? -1
+            let ins = ((try? doc.nodes(forXPath: "//video/track/clipitem/in")) ?? []).compactMap { Int($0.stringValue ?? "") }
+            check("Premiere XML: one clip per usable part", v == goodN && files == 1 && (a == goodN || !sm.hasAudio) && ins.count == goodN, "video \(v) audio \(a) files \(files) of \(goodN) parts")
+        } else { check("Premiere XML parses", false, String(xml.prefix(300))) }
+        if let fu = try? CullExport.filmfangProject([sm], name: "Selftest Selects", rate: .r25), let fp = try? ProjectStore.load(fu) {
+            check("Filmfang project from the cull", fp.sequences.first?.clips.filter { $0.kind == .video }.count == goodN, "\(fp.sequences.first?.clips.count ?? -1) clips")
+            try? FileManager.default.removeItem(at: fu)
+        } else { check("Filmfang project from the cull", false) }
+        #endif
         // only on a machine without a project of its own (build machine): never replace the editor's last project
         if UserDefaults.standard.string(forKey: "lastProject") == nil { UserDefaults.standard.set(pu.path, forKey: "lastProject") }
 
@@ -432,22 +449,39 @@ enum SelfTest {
 #if os(macOS)
 /// `--snapshots dir`: saves a PNG of every page (used by the build machine to check the UI).
 enum Snapshots {
+    /// Pictures of every page for the build machine, with the owner's test clips on a timeline so panels show content.
     @MainActor static func run(_ app: AppState, dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
             if let w = NSApp.windows.first { w.setFrame(NSRect(x: 0, y: 0, width: 1600, height: 960), display: true) }
-            for p in Page.allCases {
+            let clips = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("testclips")
+            if app.project.media.isEmpty, FileManager.default.fileExists(atPath: clips.path) { app.importURLs([clips]) }
+            for _ in 0..<60 where app.project.media.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
+            let ms = Array(app.project.media.filter(\.hasVideo).prefix(5))
+            if let first = ms.first, (app.seq?.clips.isEmpty ?? true) {
+                app.newSequence(from: first, name: "Demo")
+                app.editSeq("Demo") { s in
+                    var at = 0
+                    for m in ms { let d = min(4, m.duration); _ = s.place(m, from: 0, to: d, at: at, overwrite: true); at += s.rate.frame(d) }
+                }
+                app.selectedClips = Set(app.seq?.clips.filter { $0.kind == .video }.prefix(1).map(\.id) ?? [])
+            }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            for p in Page.editorPages {
                 app.page = p
-                if p == .color, let c = app.seq?.clips.first(where: { $0.kind == .video }) { app.seek(c.start + 5) }
-                if p == .cut { }
+                if p == .color || p == .edit, let c = app.seq?.clips.first(where: { $0.kind == .video }) { app.seek(c.start + 30) }
+                if p == .color { app.updateScopes() }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                guard let w = NSApp.windows.first, let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
-                v.cacheDisplay(in: v.bounds, to: rep)
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(p.rawValue).png"))
+                capture(name: p.title, dir: dir)
             }
             NSApp.terminate(nil)
         }
+    }
+    @MainActor static func capture(name: String, dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        guard let w = NSApp.windows.first, let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 }
 #endif

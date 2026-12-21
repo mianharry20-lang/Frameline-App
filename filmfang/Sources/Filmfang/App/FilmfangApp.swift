@@ -18,12 +18,27 @@ struct FilmfangMain {
             let out = i + 1 < args.count ? args[i + 1] : "/tmp/filmfang-selftest.txt"
             SelfTest.runAndExit(report: out)
         }
-        FilmfangApp.main()
+        if AppMode.isCull {
+            ProjectStore.subfolder = "Filmfang Cull Sessions"
+            FilmfangCullApp.main()
+        } else {
+            FilmfangApp.main()
+        }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static weak var state: AppState?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Projects sent from Filmfang Cull (or double-clicked .filmfang files) open in the running editor.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let u = urls.first(where: { $0.pathExtension == "filmfang" }) else { return }
+        Task { @MainActor in
+            AppDelegate.state?.saveNow()
+            AppDelegate.state?.open(u)
+            AppDelegate.state?.page = .edit
+        }
+    }
 }
 
 struct FilmfangApp: App {
@@ -37,7 +52,12 @@ struct FilmfangApp: App {
                 .environmentObject(app)
                 .frame(minWidth: 1180, minHeight: 720)
                 .onAppear {
-                    app.openLastProject()
+                    AppDelegate.state = app
+                    if let i = CommandLine.arguments.firstIndex(of: "--open"), i + 1 < CommandLine.arguments.count {
+                        app.open(URL(fileURLWithPath: CommandLine.arguments[i + 1])); app.page = .edit
+                    } else {
+                        app.openLastProject()
+                    }
                     ClaudeBridge.shared.state = app        // so "Connect" can start the bridge right away, without restarting Filmfang
                     if ClaudeDesktopConfig.isConnected() { ClaudeBridge.shared.start(state: app) }
                     if monitor == nil { monitor = KeyHandler.install(app) }
@@ -81,8 +101,8 @@ struct FilmfangApp: App {
                 Button("Connect Claude…") { app.showClaude = true }
             }
             CommandMenu("Workspace") {
-                ForEach(Array(Page.allCases.enumerated()), id: \.offset) { i, p in
-                    Button(p.rawValue) { app.page = p }.keyboardShortcut(KeyEquivalent(Character(String(i + 2))), modifiers: [.shift])
+                ForEach(Array(Page.editorPages.enumerated()), id: \.offset) { i, p in
+                    Button(p.title) { app.page = p }.keyboardShortcut(KeyEquivalent(Character(String(i + 2))), modifiers: [.shift])
                 }
             }
         }

@@ -202,9 +202,18 @@ enum ProjectStore {
         let u = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Movies")
         #endif
-        let f = u.appendingPathComponent("Filmfang Projects", isDirectory: true)
+        let f = u.appendingPathComponent(subfolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
         return f
+    }
+    /// "Filmfang Projects" for the editor, "Filmfang Cull Sessions" for the culling app.
+    static var subfolder = "Filmfang Projects"
+    /// Where the editor keeps its projects (the culling app saves the timelines it sends to Filmfang there).
+    static var editorFolder: URL {
+        let keep = subfolder
+        subfolder = "Filmfang Projects"
+        defer { subfolder = keep }
+        return folder
     }
     static func save(_ p: Project, to url: URL) throws {
         let e = JSONEncoder()

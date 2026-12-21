@@ -9,7 +9,7 @@ struct RootView: View {
             Group {
                 switch app.page {
                 case .media: MediaPage()
-                case .cut: CullPage()
+                case .cut: MediaPage()      // culling is its own app now (Filmfang Cull)
                 case .edit: EditPage()
                 case .color: ColorPage()
                 case .audio: AudioPage()
@@ -19,7 +19,7 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             PageBar()
         }
-        .background(ZStack { CrystalBackdrop(page: app.page); FF.bg }.ignoresSafeArea())
+        .background(FF.bgSolid.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .font(FF.font)
         .foregroundStyle(FF.text)
@@ -85,7 +85,7 @@ struct PageBar: View {
     var body: some View {
         HStack {
             Spacer()
-            CrystalTabBar(pages: Page.allCases, selection: $app.page)
+            CrystalTabBar(pages: Page.editorPages, selection: $app.page, label: { $0.title })
             Spacer()
         }
         .padding(.vertical, 6)

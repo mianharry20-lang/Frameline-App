@@ -16,6 +16,13 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>CFBundleDocumentTypes</key>
+	<array><dict>
+		<key>CFBundleTypeName</key><string>Filmfang Project</string>
+		<key>CFBundleTypeRole</key><string>Editor</string>
+		<key>LSHandlerRank</key><string>Owner</string>
+		<key>CFBundleTypeExtensions</key><array><string>filmfang</string></array>
+	</dict></array>
 	<key>NSHumanReadableCopyright</key><string>© Haris</string>
 	<key>NSDesktopFolderUsageDescription</key><string>Filmfang opens videos you choose from your Desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Filmfang opens videos you choose from Documents.</string>

@@ -13,50 +13,43 @@ enum FF {
     private static func c(_ hex: UInt32, _ a: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255).opacity(a)
     }
-    static let night = c(0x0F0E1A)
-    static let bg = c(0x0F0E1A, 0.30)
-    static let panel = c(0x1A1830, 0.50)
-    static let panel2 = c(0x2A2748, 0.46)
-    static let header = c(0x242140, 0.40)
-    static let well = c(0x07060F, 0.62)
-    static let line = Color.white.opacity(0.09)
-    static let glassEdge = Color.white.opacity(0.16)
-    static let text = c(0xECEBFF)
-    static let dim = c(0x9A97C0)
-    static let faint = c(0x5E5B80)
-    static let accent = c(0x7A6CFF)
+    // Premiere Pro look: flat neutral greys, one blue accent. Only the floating tab bar keeps the crystal glass
+    // with its violet → blue pill.
+    static let night = c(0x1A1A1A)
+    static let bgSolid = c(0x1D1D1D)
+    static let bg = c(0x1D1D1D)
+    static let panel = c(0x232323)
+    static let panel2 = c(0x2A2A2A)
+    static let header = c(0x262626)
+    static let well = c(0x151515)
+    static let line = c(0x0E0E0E)
+    static let glassEdge = Color.white.opacity(0.10)
+    static let text = c(0xDADADA)
+    static let dim = c(0x9C9C9C)
+    static let faint = c(0x666666)
+    static let accent = c(0x2D8CEB)          // Premiere blue
     static let accent2 = c(0x5C9EFF)
+    static let violet = c(0x7A6CFF)
     static let mint = c(0x8FF0D2)
-    static let accentDim = c(0x3E358F, 0.80)
-    static let playhead = c(0xFF6B6B)
-    static let videoClip = c(0x5A55C8)
-    static let audioClip = c(0x2F8F7E)
-    static let good = c(0x8FF0D2)
-    static let bad = c(0xFF6B6B)
+    static let accentDim = c(0x1E4F80)
+    static let playhead = c(0x2D8CEB)
+    static let videoClip = c(0x8A7FD6)        // Premiere-like lavender video clips
+    static let audioClip = c(0x3FA06E)        // green audio clips
+    static let good = c(0x46C267)
+    static let bad = c(0xE5534B)
     static let warn = c(0xF2BD4D)
     static let font = Font.system(size: 11)
     static let small = Font.system(size: 10)
     static let mono = Font.system(size: 11, design: .monospaced)
 
-    /// Backdrop colours per page (base, glow 1, glow 2, glow 3): one violet family everywhere, only the mix
-    /// changes a little per page. The Color page stays almost neutral so colour can be judged.
-    static func palette(_ p: Page) -> [Color] {
-        let base = night
-        let violet = c(0x4A3FB8), blue = c(0x2F5FB0), mint = c(0x2A7F6E), plum = c(0x5A2F8F)
-        switch p {
-        case .media:   return [base, violet, blue, plum]
-        case .cut:     return [base, plum, violet, blue]
-        case .edit:    return [base, blue, violet, plum]
-        case .color:   return [base, c(0x2A2748), c(0x1E2440), c(0x2A2340)]
-        case .audio:   return [base, mint, violet, blue]
-        case .deliver: return [base, violet, plum, blue]
-        }
-    }
-    /// The accent is the same on every page (violet); pills and highlights use the violet → blue gradient.
+    /// Backdrop (flat, Premiere style; kept as a function for the phone app).
+    static func palette(_ p: Page) -> [Color] { [bgSolid, panel, panel, panel] }
     static func tint(_ p: Page) -> Color { accent }
-    /// Violet → blue, left to right (flat violet in safe mode).
-    static var accentGradient: AnyShapeStyle {
-        safeUI ? AnyShapeStyle(accent) : AnyShapeStyle(LinearGradient(colors: [accent, accent2], startPoint: .leading, endPoint: .trailing))
+    /// Solid blue for active buttons, like Premiere.
+    static var accentGradient: AnyShapeStyle { AnyShapeStyle(accent) }
+    /// Violet → blue for the crystal tab bar's pill (flat violet in safe mode).
+    static var tabGradient: AnyShapeStyle {
+        safeUI ? AnyShapeStyle(violet) : AnyShapeStyle(LinearGradient(colors: [violet, accent2], startPoint: .leading, endPoint: .trailing))
     }
 
     /// Virtual Macs (paravirtual GPU, e.g. build servers) cannot load SwiftUI's Metal shaders for gradients,
@@ -143,11 +136,7 @@ struct GlassPanel: ViewModifier {
     var radius: CGFloat = 0
     func body(content: Content) -> some View {
         content
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: radius).fill(FF.panel)
-                    RoundedRectangle(cornerRadius: radius).fill(FF.grad(Color.white.opacity(0.06), .clear))
-                })
+            .background(RoundedRectangle(cornerRadius: radius).fill(FF.panel))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(FF.glassEdge, lineWidth: radius > 0 ? 1 : 0))
     }
 }
@@ -165,7 +154,7 @@ struct PanelHeader<Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 8).frame(height: 26)
-        .background(Rectangle().fill(FF.grad(Color.white.opacity(0.09), Color.white.opacity(0.03))))
+        .background(Rectangle().fill(FF.header))
         .overlay(alignment: .bottom) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }
@@ -188,7 +177,7 @@ struct FFButtonStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: 6).fill(active ? FF.accentGradient
                                                          : AnyShapeStyle(Color.white.opacity(c.isPressed ? 0.16 : (hover ? 0.12 : 0.07)))))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? FF.accent.opacity(0.9) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
-                .ffGlow(active || hover ? FF.accent.opacity(active ? 0.45 : 0.2) : .clear, radius: active ? 6 : 4)
+                
                 .foregroundStyle(active ? Color.white : FF.text)
                 .scaleEffect(c.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.15), value: hover)
@@ -209,7 +198,7 @@ struct IconButton: View {
             Image(systemName: icon).font(.system(size: 12)).frame(width: 26, height: 22)
                 .foregroundStyle(active ? FF.accent : FF.text)
                 .background(RoundedRectangle(cornerRadius: 5).fill(active ? FF.accentDim.opacity(0.6) : Color.white.opacity(hover ? 0.10 : 0)))
-                .ffGlow(active ? FF.accent.opacity(0.5) : .clear, radius: 5)
+                
                 .animation(.easeOut(duration: 0.12), value: hover)
         }
         .buttonStyle(.plain).help(help)
@@ -440,10 +429,10 @@ struct CrystalTabBar: View {
             .background {
                 let shape = RoundedRectangle(cornerRadius: compact ? 21 : 13, style: .continuous)
                 if on {
-                    shape.fill(FF.accentGradient)
+                    shape.fill(FF.tabGradient)
                         .overlay(shape.stroke(Color.white.opacity(0.35), lineWidth: 1))
                         .overlay(shape.fill(FF.grad(Color.white.opacity(0.22), .clear)).padding(1))
-                        .ffGlow(FF.accent.opacity(0.55), radius: 9)
+                        .ffGlow(FF.violet.opacity(0.5), radius: 9)
                         .matchedGeometryEffect(id: "pill", in: pill)
                 } else if hover == p {
                     shape.fill(Color.white.opacity(0.07))

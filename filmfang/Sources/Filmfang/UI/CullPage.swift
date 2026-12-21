@@ -4,6 +4,8 @@ import AVFoundation
 
 struct CullPage: View {
     @EnvironmentObject var app: AppState
+    var standalone = false              // inside the Filmfang Cull app
+    var onSend: () -> Void = {}
     @ObservedObject var thumbs = Thumbs.shared
     @State private var current: UUID? = nil
     @State private var player = AVPlayer()
@@ -30,10 +32,15 @@ struct CullPage: View {
                     let keep = analysed.reduce(0) { $0 + ($1.cull?.keepSeconds ?? 0) }
                     let total = analysed.reduce(0) { $0 + $1.duration }
                     Text(String(format: "%d analysed · keep %.0f s of %.0f s", analysed.count, keep, total)).font(FF.small).foregroundStyle(FF.dim)
-                    Button { app.sendGoodParts(analysed.map(\.id), newSequence: true) } label: { Label("Good parts → new timeline", systemImage: "film.stack") }
-                        .buttonStyle(FFButtonStyle(active: true)).disabled(analysed.isEmpty)
-                    Button { app.sendGoodParts(analysed.map(\.id), newSequence: false) } label: { Label("Add to end of current timeline", systemImage: "plus") }
-                        .buttonStyle(FFButtonStyle()).disabled(analysed.isEmpty || app.seq == nil)
+                    if standalone {
+                        Button(action: onSend) { Label("Send timeline to Premiere Pro / Filmfang…", systemImage: "arrow.up.forward.app") }
+                            .buttonStyle(FFButtonStyle(active: true)).disabled(analysed.isEmpty)
+                    } else {
+                        Button { app.sendGoodParts(analysed.map(\.id), newSequence: true) } label: { Label("Good parts → new timeline", systemImage: "film.stack") }
+                            .buttonStyle(FFButtonStyle(active: true)).disabled(analysed.isEmpty)
+                        Button { app.sendGoodParts(analysed.map(\.id), newSequence: false) } label: { Label("Add to end of current timeline", systemImage: "plus") }
+                            .buttonStyle(FFButtonStyle()).disabled(analysed.isEmpty || app.seq == nil)
+                    }
                 }.padding(8).background(FF.header)
             }
             .frame(width: 320).background(FF.panel)
@@ -159,7 +166,7 @@ struct CullPage: View {
                 }
                 Text("One recording often holds several shots (e.g. dua, then the camera moves, then the next shot). Every steady, sharp part becomes its own shot; camera moves and shakes between them are dropped.")
                     .font(FF.small).foregroundStyle(FF.dim)
-                Text("Nothing is deleted: Filmfang only decides which parts go onto the timeline. Click Keep/Drop to change any decision.")
+                Text("Every frame is checked at the clip's own frame rate. Nothing is deleted: only the timeline uses the good parts. Click Keep/Drop to change any decision.")
                     .font(FF.small).foregroundStyle(FF.dim)
             }.padding(.horizontal, 10)
             Spacer()
