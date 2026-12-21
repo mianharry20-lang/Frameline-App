@@ -38,6 +38,7 @@ struct FilmfangApp: App {
                 .frame(minWidth: 1180, minHeight: 720)
                 .onAppear {
                     app.openLastProject()
+                    ClaudeBridge.shared.state = app        // so "Connect" can start the bridge right away, without restarting Filmfang
                     if ClaudeDesktopConfig.isConnected() { ClaudeBridge.shared.start(state: app) }
                     if monitor == nil { monitor = KeyHandler.install(app) }
                     if let i = CommandLine.arguments.firstIndex(of: "--snapshots"), i + 1 < CommandLine.arguments.count {

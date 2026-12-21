@@ -313,7 +313,8 @@ enum SelfTest {
         try ProjectStore.save(p, to: pu)
         let back = try ProjectStore.load(pu)
         check("Project save/load", back.sequences.first?.clips.count == ts.clips.count && back.media.first?.cull?.segments.count == cr.segments.count)
-        UserDefaults.standard.set(pu.path, forKey: "lastProject")
+        // only on a machine without a project of its own (build machine): never replace the editor's last project
+        if UserDefaults.standard.string(forKey: "lastProject") == nil { UserDefaults.standard.set(pu.path, forKey: "lastProject") }
 
         // --- Claude connector: the stdio server lists its tools, and tool answers never leak names or paths
         #if os(macOS)

@@ -64,8 +64,8 @@ struct SourceViewer: View {
                 IconButton(icon: "chevron.left.to.line", help: "Mark In (I)") { app.markSourceIn() }
                 IconButton(icon: "chevron.right.to.line", help: "Mark Out (O)") { app.markSourceOut() }
                 Spacer()
-                Button("Insert") { app.editFromSource(overwrite: false) }.buttonStyle(FFButtonStyle())
-                Button("Overwrite") { app.editFromSource(overwrite: true) }.buttonStyle(FFButtonStyle())
+                Button("Insert") { app.editFromSource(overwrite: false) }.buttonStyle(FFButtonStyle()).fixedSize()
+                Button("Overwrite") { app.editFromSource(overwrite: true) }.buttonStyle(FFButtonStyle()).fixedSize()
             }
             .padding(.horizontal, 6).frame(height: 36).background(FF.header)
         }

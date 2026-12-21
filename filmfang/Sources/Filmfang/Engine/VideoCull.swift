@@ -237,7 +237,8 @@ enum VideoCull {
     static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil) -> CullResult {
         var res = CullResult()
         res.settingsKey = s.key
-        let dur = max(duration, samples.last.map { $0.t + 0.05 } ?? 0, audio.last.map { $0.0 + 0.125 } ?? 0)
+        // the file's own length wins: parts must never reach past the end of the clip (the padded guess is only for unknown lengths)
+        let dur = duration > 0 ? duration : max(samples.last.map { $0.t + 0.05 } ?? 0, audio.last.map { $0.0 + 0.125 } ?? 0)
         guard dur > 0 else { return res }
         let k: Double = s.strictness == .strict ? 0.75 : (s.strictness == .lenient ? 1.5 : 1.0)
         res.audioDB = audio.map { Float($0.1) }
@@ -292,7 +293,7 @@ enum VideoCull {
         if keepWhole ?? (s.protectSpeech && sp.0) {
             res.keptWhole = true
             var a = 0.0, b = dur
-            if s.headTail {
+            if s.headTail && keepWhole != true {     // the editor said "whole": then really all of it (a silent dua has no words to protect it)
                 var i = 0
                 while i < bad.count, bad[i].1.contains("start of recording") { i += 1 }
                 if i > 0 { a = min(i < bad.count ? bad[i].0 : dur, sp.0 ? max(0, sp.1 - 0.3) : dur) }
