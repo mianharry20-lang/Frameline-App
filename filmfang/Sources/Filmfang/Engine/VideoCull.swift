@@ -24,7 +24,34 @@ struct CullResult: Codable, Hashable {
     var settingsKey: String = ""
     var speechDetected = false       // people talking (nikah, dua, speeches): the clip is kept whole
     var keptWhole = false
+    var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
+    /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
+    static let currentEngine = 4
+}
+
+extension CullResult {
+    private enum CodingKeys: String, CodingKey {
+        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine
+    }
+    /// Tolerant reading: projects saved by older versions lack newer fields and must still open.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        sampleRate = try c.decodeIfPresent(Double.self, forKey: .sampleRate) ?? 0
+        times = try c.decodeIfPresent([Float].self, forKey: .times) ?? []
+        luma = try c.decodeIfPresent([Float].self, forKey: .luma) ?? []
+        sharp = try c.decodeIfPresent([Float].self, forKey: .sharp) ?? []
+        shake = try c.decodeIfPresent([Float].self, forKey: .shake) ?? []
+        motion = try c.decodeIfPresent([Float].self, forKey: .motion) ?? []
+        detail = try c.decodeIfPresent([Float].self, forKey: .detail) ?? []
+        audioDB = try c.decodeIfPresent([Float].self, forKey: .audioDB) ?? []
+        segments = try c.decodeIfPresent([CullSegment].self, forKey: .segments) ?? []
+        settingsKey = try c.decodeIfPresent(String.self, forKey: .settingsKey) ?? ""
+        speechDetected = try c.decodeIfPresent(Bool.self, forKey: .speechDetected) ?? false
+        keptWhole = try c.decodeIfPresent(Bool.self, forKey: .keptWhole) ?? false
+        engine = try c.decodeIfPresent(Int.self, forKey: .engine) ?? 0
+    }
 }
 
 struct CullSettings: Codable, Hashable {
@@ -283,6 +310,7 @@ enum VideoCull {
     static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil) -> CullResult {
         var res = CullResult()
         res.settingsKey = s.key
+        res.engine = CullResult.currentEngine
         // the file's own length wins: parts must never reach past the end of the clip (the padded guess is only for unknown lengths)
         let dur = duration > 0 ? duration : max(samples.last.map { $0.t + 0.05 } ?? 0, audio.last.map { $0.0 + 0.125 } ?? 0)
         guard dur > 0 else { return res }

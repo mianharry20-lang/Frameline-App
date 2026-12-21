@@ -220,6 +220,14 @@ final class AppState: ObservableObject {
             let offline = project.media.filter { !$0.isAvailable }.count
             status = offline > 0 ? "\(offline) file(s) offline: connect the NAS/drive they are on." : "Opened \(project.name)"
             scheduleBuild()
+            // AI cull results made with older rules are redone, so a new version never shows the old verdicts
+            let stale = project.media.filter { ($0.cull?.engine ?? CullResult.currentEngine) < CullResult.currentEngine }.map(\.id)
+            if !stale.isEmpty {
+                for i in project.media.indices where stale.contains(project.media[i].id) { project.media[i].cull = nil }
+                let ready = stale.filter { id in project.media.first { $0.id == id }?.isAvailable == true }
+                status = "AI cull has new rules: analysing \(ready.count) clip(s) again…"
+                analyze(ready)
+            }
         } catch { status = "Could not open: \(error.localizedDescription)" }
     }
     func newProject(_ name: String) {
