@@ -362,13 +362,31 @@ extension AppState {
         cullRunning.formUnion(todo.map(\.id))
         let settings = cullSettings
         Task {
-            for m in todo {
-                do {
-                    let r = try await VideoCull.analyze(m, settings: settings, keepWhole: m.keepWhole)
-                    edit("Analyse", rebuild: false) { p in if let i = p.media.firstIndex(where: { $0.id == m.id }) { p.media[i].cull = r } }
-                } catch { status = "\(m.name): \(error.localizedDescription)" }
-                cullRunning.remove(m.id)
+            // several clips at once (the Mac decodes a few videos in parallel); every frame of each is checked
+            let width = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+            var next = 0, done = 0
+            await withTaskGroup(of: (Int, CullResult?, String?).self) { group in
+                func add() {
+                    guard next < todo.count else { return }
+                    let i = next, m = todo[i]; next += 1
+                    group.addTask {
+                        do { return (i, try await VideoCull.analyze(m, settings: settings, keepWhole: m.keepWhole), nil) }
+                        catch { return (i, nil, "\(m.name): \(error.localizedDescription)") }
+                    }
+                }
+                for _ in 0..<width { add() }
+                while let res = await group.next() {
+                    let (i, r, err) = res
+                    let m = todo[i]
+                    if let r { edit("Analyse", rebuild: false) { p in if let k = p.media.firstIndex(where: { $0.id == m.id }) { p.media[k].cull = r } } }
+                    if let err { status = err }
+                    cullRunning.remove(m.id)
+                    done += 1
+                    if err == nil, todo.count > 1 { status = "Checking every frame… \(done) of \(todo.count) clips" }
+                    add()
+                }
             }
+
             let all = todo.compactMap { media($0.id)?.cull }
             let keep = all.reduce(0) { $0 + $1.keepSeconds }, total = todo.reduce(0) { $0 + $1.duration }
             status = String(format: "Analysed %d clip(s): keeping %.0f s of %.0f s (%.0f%%).", todo.count, keep, total, total > 0 ? keep / total * 100 : 0)

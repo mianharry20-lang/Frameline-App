@@ -200,10 +200,9 @@ struct CullSettingsSheet: View {
                     Toggle("Junk at start and end", isOn: $app.cullSettings.headTail)
                 }
                 Section {
-                    Toggle("Keep talking clips whole", isOn: $app.cullSettings.protectSpeech)
                     Stepper(String(format: "Shortest shot: %.1f s", app.cullSettings.minKeep), value: $app.cullSettings.minKeep, in: 0.5...5, step: 0.5)
                 } footer: {
-                    Text("Nikah, dua, doodh pilai and speeches stay in one piece so the audio is never cut. Nothing is deleted: Filmfang only decides which parts go onto the timeline.")
+                    Text("Every frame is checked at the clip's own frame rate. Shaky parts are cut everywhere, also while people talk. Nothing is deleted: Filmfang only decides which parts go onto the timeline.")
                 }
             }
             .navigationTitle("AI Cull settings").navigationBarTitleDisplayMode(.inline)

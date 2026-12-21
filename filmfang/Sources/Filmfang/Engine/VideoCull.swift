@@ -24,15 +24,16 @@ struct CullResult: Codable, Hashable {
     var settingsKey: String = ""
     var speechDetected = false       // people talking (nikah, dua, speeches): the clip is kept whole
     var keptWhole = false
+    var frames = 0                   // frames checked (every frame of the clip)
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 5
+    static let currentEngine = 6
 }
 
 extension CullResult {
     private enum CodingKeys: String, CodingKey {
-        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine
+        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames
     }
     /// Tolerant reading: projects saved by older versions lack newer fields and must still open.
     init(from decoder: Decoder) throws {
@@ -51,6 +52,7 @@ extension CullResult {
         speechDetected = try c.decodeIfPresent(Bool.self, forKey: .speechDetected) ?? false
         keptWhole = try c.decodeIfPresent(Bool.self, forKey: .keptWhole) ?? false
         engine = try c.decodeIfPresent(Int.self, forKey: .engine) ?? 0
+        frames = try c.decodeIfPresent(Int.self, forKey: .frames) ?? 0
     }
 }
 
@@ -61,13 +63,13 @@ struct CullSettings: Codable, Hashable {
     var blur = true
     var exposure = true
     var headTail = true
-    var protectSpeech = true      // never cut inside clips where people are talking
     var minKeep: Double = 1.0
-    var key: String { "\(strictness.rawValue)-\(shake)-\(blur)-\(exposure)-\(headTail)-\(protectSpeech)-\(minKeep)" }
+    var key: String { "\(strictness.rawValue)-\(shake)-\(blur)-\(exposure)-\(headTail)-\(minKeep)" }
 }
 
-/// Watches every clip and finds the usable parts: drops shaky, out-of-focus, too dark/bright parts,
-/// the junk at the start/end of a recording and camera moves between shots; clips where people talk are kept whole.
+/// Watches every frame of every clip and finds the usable parts: drops shaky, out-of-focus, too dark/bright parts,
+/// the gimbal settling at the start, the camera being lowered at the end and swings between shots. Talking does not
+/// protect a shaky part; only a clip the editor marked "keep whole" stays as it is.
 enum VideoCull {
     struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1 }
 
@@ -87,11 +89,14 @@ enum VideoCull {
 
     // MARK: reading
 
+    /// Reads EVERY frame of the clip at its own frame rate (50, 60, 100, 120 fps…): nothing is skipped, so a jerk
+    /// or a zoom to the next person is seen on the frame where it happens. Per frame: brightness, plain sharpness,
+    /// camera shift against the previous frame, how much the picture changed in the last 0.33 s and fine detail.
     private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, progress: (Double) -> Void) throws -> [Sample] {
         let reader = try AVAssetReader(asset: asset)
         let aspect = Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))
         // focus is judged on real detail: decode with the short side at up to 960 px (a 320 px picture looks sharp even
-        // when the lens missed focus). Motion still uses the small 160-wide grid below.
+        // when the lens missed focus). Motion uses a small 160-wide grid of the same picture.
         let cwid = max(16, m.codedWidth), chgt = max(16, m.codedHeight)
         let scale = min(1, 960 / Double(min(cwid, chgt)))
         let w = max(32, Int((Double(cwid) * scale / 2).rounded()) * 2), h = max(32, Int((Double(chgt) * scale / 2).rounded()) * 2)
@@ -103,21 +108,21 @@ enum VideoCull {
         reader.add(out)
         guard reader.startReading() else { throw reader.error ?? NSError(domain: "Filmfang", code: 3) }
         let fps = max(1, m.fps)
-        let step = max(1, Int((fps / 15).rounded()))       // ~15 samples a second
         let toDisplay = ColorEngine.inputTransform(m.input, convert: true, exposure: 0)
-        var lumaMap = [Double](repeating: 0, count: 256)
-        for i in 0..<256 { let v = Double(i) / 255; lumaMap[i] = toDisplay((v, v, v)).1 }
-        var samples: [Sample] = []
+        var lumaMap = [Float](repeating: 0, count: 256)
+        for i in 0..<256 { let v = Double(i) / 255; lumaMap[i] = Float(toDisplay((v, v, v)).1) }
+        var frames: [Sample] = []
+        frames.reserveCapacity(Int(m.duration * fps) + 16)
+        var fdx: [Double] = [], fdy: [Double] = []          // shift against the previous frame
         var prevCols: [Double] = [], prevRows: [Double] = []
-        var frame = 0
         let gw = 160, gh = max(16, Int(160 * aspect))
-        // coarse 40-wide grids of the last ~0.33 s: how much the picture changed (catches zooms, fast pans, reframing)
         let cw = gw / 4, chh = gh / 4
-        let lag = max(1, Int((fps / Double(step) * 0.33).rounded()))
-        var history: [[Double]] = []
+        let lag = max(1, Int((fps * 0.33).rounded()))        // 0.33 s back, in frames of this clip
+        var history: [[Float]] = []
+        var g = [Float](repeating: 0, count: gw * gh)
+        var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
+        var coarse = [Float](repeating: 0, count: cw * chh)
         while let sb = out.copyNextSampleBuffer() {
-            defer { frame += 1 }
-            if frame % step != 0 { continue }
             if Task.isCancelled { reader.cancelReading(); throw CancellationError() }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
             let t = CMSampleBufferGetPresentationTimeStamp(sb).seconds
@@ -126,68 +131,91 @@ enum VideoCull {
             guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { continue }
             let bw = CVPixelBufferGetWidthOfPlane(pb, 0), bh = CVPixelBufferGetHeightOfPlane(pb, 0), stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
             let p = base.assumingMemoryBound(to: UInt8.self)
-            // grey grid (gw × gh), sampled from whatever size the decoder gave us
-            var g = [Double](repeating: 0, count: gw * gh)
-            var sum = 0.0, clip = 0
-            for y in 0..<gh {
-                let sy = min(bh - 1, y * bh / gh)
-                for x in 0..<gw {
-                    let sx = min(bw - 1, x * bw / gw)
-                    let v = p[sy * stride + sx]
-                    let d = lumaMap[Int(v)]
-                    g[y * gw + x] = d
-                    sum += d
-                    if d > 0.97 { clip += 1 }
+            // grey grid (gw × gh), sampled from the decoded picture
+            var sum: Float = 0
+            var clip = 0
+            g.withUnsafeMutableBufferPointer { gp in
+                lumaMap.withUnsafeBufferPointer { lm in
+                    for y in 0..<gh {
+                        let row = min(bh - 1, y * bh / gh) * stride
+                        for x in 0..<gw {
+                            let d = lm[Int(p[row + min(bw - 1, x * bw / gw)])]
+                            gp[y * gw + x] = d
+                            sum += d
+                            if d > 0.97 { clip += 1 }
+                        }
+                    }
                 }
             }
-            let n = Double(gw * gh)
+            let n = Float(gw * gh)
+            let mean = sum / n
             // sharpness: mean |Laplacian| on the grid, relative to local contrast
-            var lap = 0.0, mean = sum / n, varSum = 0.0
-            for y in 1..<(gh - 1) {
-                for x in 1..<(gw - 1) {
-                    let i = y * gw + x
-                    let l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - gw] - g[i + gw]
-                    lap += abs(l)
-                    varSum += (g[i] - mean) * (g[i] - mean)
+            var lap: Float = 0, varSum: Float = 0
+            g.withUnsafeBufferPointer { gp in
+                for y in 1..<(gh - 1) {
+                    for x in 1..<(gw - 1) {
+                        let i = y * gw + x
+                        lap += abs(4 * gp[i] - gp[i - 1] - gp[i + 1] - gp[i - gw] - gp[i + gw])
+                        let d = gp[i] - mean
+                        varSum += d * d
+                    }
                 }
             }
-            let inner = Double((gw - 2) * (gh - 2))
+            let inner = Float((gw - 2) * (gh - 2))
             let sd = (varSum / inner).squareRoot()
-            let sharp = (lap / inner) / (sd + 0.03)
-            // global motion from row/column profiles
-            var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
-            for y in 0..<gh { for x in 0..<gw { let v = g[y * gw + x]; cols[x] += v; rows[y] += v } }
+            let sharp = Double((lap / inner) / (sd + 0.03))
+            // camera shift from row / column brightness profiles, against the previous frame
+            for x in 0..<gw { cols[x] = 0 }
+            for y in 0..<gh { rows[y] = 0 }
+            g.withUnsafeBufferPointer { gp in
+                for y in 0..<gh { for x in 0..<gw { let v = Double(gp[y * gw + x]); cols[x] += v; rows[y] += v } }
+            }
             for x in 0..<gw { cols[x] /= Double(gh) }
             for y in 0..<gh { rows[y] /= Double(gw) }
             var dx = 0.0, dy = 0.0
             if !prevCols.isEmpty {
-                dx = Double(bestShift(prevCols, cols, range: 14)) / Double(gw)
-                dy = Double(bestShift(prevRows, rows, range: 10)) / Double(gh)
+                dx = bestShift(prevCols, cols, range: 14) / Double(gw)
+                dy = bestShift(prevRows, rows, range: 10) / Double(gh)
             }
             prevCols = cols; prevRows = rows
-            var coarse = [Double](repeating: 0, count: cw * chh)
-            for y in 0..<(chh * 4) { for x in 0..<(cw * 4) { coarse[(y / 4) * cw + x / 4] += g[y * gw + x] / 16 } }
-            let cm = coarse.reduce(0, +) / Double(coarse.count)
-            let csd = (coarse.map { ($0 - cm) * ($0 - cm) }.reduce(0, +) / Double(coarse.count)).squareRoot()
+            fdx.append(dx); fdy.append(dy)
+            // coarse picture change over the last 0.33 s (zooms, fast pans, reframing)
+            for i in 0..<coarse.count { coarse[i] = 0 }
+            g.withUnsafeBufferPointer { gp in
+                for y in 0..<(chh * 4) { for x in 0..<(cw * 4) { coarse[(y / 4) * cw + x / 4] += gp[y * gw + x] / 16 } }
+            }
+            let cm = coarse.reduce(0, +) / Float(coarse.count)
+            let csd = (coarse.reduce(Float(0)) { $0 + ($1 - cm) * ($1 - cm) } / Float(coarse.count)).squareRoot()
             var change = -1.0
             if history.count >= lag {
                 let old = history[history.count - lag]
-                var d = 0.0
+                var d: Float = 0
                 for i in 0..<coarse.count { d += abs(coarse[i] - old[i]) }
-                change = d / Double(coarse.count) / (csd + 0.05)
+                change = Double(d / Float(coarse.count) / (csd + 0.05))
             }
             history.append(coarse)
             if history.count > lag + 1 { history.removeFirst() }
-            // fine detail (every second sample, it costs more): -1 when the frame has no texture to judge
-            let detail = samples.count % 2 == 0 ? detailRatio(p, width: bw, height: bh, stride: stride) : -1
-            samples.append(Sample(t: t, luma: mean, clipped: Double(clip) / n, sharp: sharp, dx: dx, dy: dy, change: change, detail: detail))
-            if samples.count % 30 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
+            let detail = detailRatio(p, width: bw, height: bh, stride: stride)
+            frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail))
+            if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
-        if let firstKnown = samples.first(where: { $0.change >= 0 })?.change {
-            for i in samples.indices where samples[i].change < 0 { samples[i].change = firstKnown }
-        } else { for i in samples.indices { samples[i].change = 0 } }
-        return samples
+        // The rules are measured on the camera's move over 1/15 s. Every frame gets that number from the camera path
+        // (the sum of the frame-to-frame shifts), so a 120 fps clip is judged on the same scale as a 25 fps one, just
+        // 120 times a second.
+        let span = max(1, Int((fps / 15).rounded()))
+        var px = [Double](repeating: 0, count: frames.count), py = px
+        var ax = 0.0, ay = 0.0
+        for i in frames.indices { ax += fdx[i]; ay += fdy[i]; px[i] = ax; py[i] = ay }
+        let toStep = fps / 15 / Double(span)                 // 25 fps: 2 frames are 0.08 s, scaled back to 1/15 s
+        for i in frames.indices {
+            let j = max(0, i - span)
+            frames[i].dx = (px[i] - px[j]) * toStep; frames[i].dy = (py[i] - py[j]) * toStep
+        }
+        if let firstKnown = frames.first(where: { $0.change >= 0 })?.change {
+            for i in frames.indices where frames[i].change < 0 { frames[i].change = firstKnown }
+        } else { for i in frames.indices { frames[i].change = 0 } }
+        return frames
     }
 
     /// How much fine detail the picture holds compared with coarse detail, independent of contrast and content:
@@ -198,35 +226,38 @@ enum VideoCull {
         let x0 = bw / 6, y0 = bh / 6
         let hw = (bw - 2 * x0) / 4 * 2, hh = (bh - 2 * y0) / 4 * 2      // half-resolution size (even)
         guard hw >= 16, hh >= 16 else { return -1 }
-        var half = [Double](repeating: 0, count: hw * hh)
-        for y in 0..<hh {
-            let r0 = (y0 + 2 * y) * stride + x0, r1 = r0 + stride
-            for x in 0..<hw {
-                let a = r0 + 2 * x, b = r1 + 2 * x
-                half[y * hw + x] = (Double(p[a]) + Double(p[a + 1]) + Double(p[b]) + Double(p[b + 1])) / 1020
-            }
-        }
         let qw = hw / 2, qh = hh / 2
-        var quarter = [Double](repeating: 0, count: qw * qh)
-        for y in 0..<qh { for x in 0..<qw {
-            let i = 2 * y * hw + 2 * x
-            quarter[y * qw + x] = (half[i] + half[i + 1] + half[i + hw] + half[i + hw + 1]) / 4
-        } }
-        func p99(_ g: [Double], _ w: Int, _ h: Int) -> Double {
-            var hist = [Int](repeating: 0, count: 2000)
-            var cnt = 0
-            for y in 1..<(h - 1) { for x in 1..<(w - 1) {
-                let i = y * w + x
-                let l = abs(4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w])
-                hist[min(1999, Int(l * 2000))] += 1; cnt += 1
+        return withUnsafeTemporaryAllocation(of: Float.self, capacity: hw * hh + qw * qh) { buf -> Double in
+            let half = buf.baseAddress!, quarter = half + hw * hh
+            for y in 0..<hh {
+                let r0 = (y0 + 2 * y) * stride + x0, r1 = r0 + stride
+                for x in 0..<hw {
+                    let a = r0 + 2 * x, b = r1 + 2 * x
+                    half[y * hw + x] = (Float(p[a]) + Float(p[a + 1]) + Float(p[b]) + Float(p[b + 1])) * (1 / 1020)
+                }
+            }
+            for y in 0..<qh { for x in 0..<qw {
+                let i = 2 * y * hw + 2 * x
+                quarter[y * qw + x] = (half[i] + half[i + 1] + half[i + hw] + half[i + hw + 1]) * 0.25
             } }
-            var need = Int(Double(cnt) * 0.01), b = 1999
-            while b > 0 { need -= hist[b]; if need <= 0 { break }; b -= 1 }
-            return (Double(b) + 0.5) / 2000
+            func p99(_ g: UnsafeMutablePointer<Float>, _ w: Int, _ h: Int) -> Double {
+                withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2000) { hist -> Double in
+                    hist.initialize(repeating: 0)
+                    var cnt = 0
+                    for y in 1..<(h - 1) { for x in 1..<(w - 1) {
+                        let i = y * w + x
+                        let l = abs(4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w])
+                        hist[min(1999, Int(l * 2000))] += 1; cnt += 1
+                    } }
+                    var need = Int(Double(cnt) * 0.01), b = 1999
+                    while b > 0 { need -= Int(hist[b]); if need <= 0 { break }; b -= 1 }
+                    return (Double(b) + 0.5) / 2000
+                }
+            }
+            let coarse = p99(quarter, qw, qh)
+            guard coarse > 0.012 else { return -1 }        // flat picture (wall, sky, dark): nothing to judge focus on
+            return p99(half, hw, hh) / coarse
         }
-        let coarse = p99(quarter, qw, qh)
-        guard coarse > 0.012 else { return -1 }        // flat picture (wall, sky, dark): nothing to judge focus on
-        return p99(half, hw, hh) / coarse
     }
 
     /// Shift (in grid cells) that best lines up two 1-D brightness profiles; sub-cell by parabola fit.
@@ -316,48 +347,57 @@ enum VideoCull {
         guard dur > 0 else { return res }
         let k: Double = s.strictness == .strict ? 0.75 : (s.strictness == .lenient ? 1.5 : 1.0)
         res.audioDB = audio.map { Float($0.1) }
+        res.speechDetected = detectSpeech(audio, duration: dur).0      // shown only: talking no longer protects shaky footage
+
+        // the editor chose "keep whole" for this clip: all of it stays
+        if keepWhole == true {
+            res.keptWhole = true
+            res.segments = [CullSegment(start: 0, end: dur, good: true, reasons: ["kept whole"], score: 80)]
+            return res
+        }
 
         var bad: [(Double, Set<String>)] = []
         if !samples.isEmpty {
             let n = samples.count
-            res.sampleRate = Double(n) / max(0.001, (samples.last!.t - samples.first!.t))
-            // smoothed camera path vs. actual → jitter (shake); smooth part → pans
-            let rate = max(1, res.sampleRate)
-            let half = max(1, Int(rate * 0.35))
-            func smooth(_ v: [Double]) -> [Double] {
-                (0..<n).map { i in let a = max(0, i - half), b = min(n - 1, i + half); return v[a...b].reduce(0, +) / Double(b - a + 1) }
+            res.frames = n
+            // one sample per frame: the rate is the clip's own frame rate (25, 50, 60, 100, 120…)
+            let rate = max(1, Double(n) / max(0.001, (samples.last!.t - samples.first!.t)))
+            let span = max(1, Int((rate / 15).rounded()))        // frames in 1/15 s, the scale the limits were measured on
+            // running mean over ±w samples (prefix sums: cheap even at 120 fps)
+            func box(_ v: [Double], _ w: Int) -> [Double] {
+                var pre = [Double](repeating: 0, count: n + 1)
+                for i in 0..<n { pre[i + 1] = pre[i] + v[i] }
+                return (0..<n).map { i in let a = max(0, i - w), b = min(n - 1, i + w); return (pre[b + 1] - pre[a]) / Double(b - a + 1) }
             }
+            let half = max(1, Int(rate * 0.35))
             let dxs = samples.map(\.dx), dys = samples.map(\.dy)
-            let sx = smooth(dxs), sy = smooth(dys)
-            let jitterRaw: [Double] = (0..<n).map { (i: Int) -> Double in let ex = dxs[i] - sx[i]; let ey = dys[i] - sy[i]; return (ex * ex + ey * ey).squareRoot() }
-            let jitter = smooth(jitterRaw)
-            // trembling hands go back and forth from one sample to the next; a hand that starts, stops or turns a move does not
-            let tremble = smooth((0..<n).map { (i: Int) -> Double in
-                guard i > 0, i < n - 1 else { return 0 }
-                let ex = dxs[i] - (dxs[i - 1] + dxs[i + 1]) / 2, ey = dys[i] - (dys[i - 1] + dys[i + 1]) / 2
+            let sx = box(dxs, half), sy = box(dys, half)
+            // smoothed camera path vs. actual → jitter (shake); smooth part → pans
+            let jitter = box((0..<n).map { i in let ex = dxs[i] - sx[i], ey = dys[i] - sy[i]; return (ex * ex + ey * ey).squareRoot() }, half)
+            // trembling hands go back and forth from one 1/15 s step to the next; a hand that starts, stops or turns a move does not
+            let tremble = box((0..<n).map { (i: Int) -> Double in
+                guard i >= span, i + span < n else { return 0 }
+                let ex = dxs[i] - (dxs[i - span] + dxs[i + span]) / 2, ey = dys[i] - (dys[i - span] + dys[i + span]) / 2
                 return (ex * ex + ey * ey).squareRoot()
-            })
-            let speed: [Double] = (0..<n).map { (i: Int) -> Double in let a = sx[i]; let b = sy[i]; return (a * a + b * b).squareRoot() }
+            }, half)
+            let speed: [Double] = (0..<n).map { i in (sx[i] * sx[i] + sy[i] * sy[i]).squareRoot() }
             let sharpSorted = samples.map(\.sharp).sorted()
             let p90 = sharpSorted[min(n - 1, Int(Double(n) * 0.9))]
-            let sharpS = smooth(samples.map(\.sharp))
-            let half2 = max(1, Int(rate * 0.15))
-            let changeS: [Double] = (0..<n).map { (i: Int) -> Double in
-                let a = max(0, i - half2), b = min(n - 1, i + half2)
-                return samples[a...b].map(\.change).reduce(0, +) / Double(b - a + 1)
-            }
+            let sharpS = box(samples.map(\.sharp), half)
+            let changeS = box(samples.map(\.change), max(1, Int(rate * 0.15)))
             let moving = (0..<n).map { max(speed[$0] / 0.045, changeS[$0] / 0.35) / k }      // > 1: the camera (or the whole picture) moves
-            // fine detail: fill the frames that were not measured, then smooth over ~0.4 s
+            // fine detail: frames without texture (-1) take their neighbours' value, then smooth over ~0.4 s
             var det = samples.map(\.detail)
             var last = -1.0
             for i in 0..<n { if det[i] >= 0 { last = det[i] } else { det[i] = last } }
             last = -1
             for i in stride(from: n - 1, through: 0, by: -1) { if samples[i].detail >= 0 { last = samples[i].detail } else if det[i] < 0 { det[i] = last } }
-            let half3 = max(1, Int(rate * 0.2))
-            let detS: [Double] = (0..<n).map { i in
-                let v = det[max(0, i - half3)...min(n - 1, i + half3)].filter { $0 >= 0 }
-                return v.isEmpty ? -1 : v.reduce(0, +) / Double(v.count)
-            }
+            let detS: [Double] = {
+                let w = max(1, Int(rate * 0.2))
+                var pre = [Double](repeating: 0, count: n + 1), cnt = [Int](repeating: 0, count: n + 1)
+                for i in 0..<n { pre[i + 1] = pre[i] + max(0, det[i]); cnt[i + 1] = cnt[i] + (det[i] >= 0 ? 1 : 0) }
+                return (0..<n).map { i in let a = max(0, i - w), b = min(n - 1, i + w); let c = cnt[b + 1] - cnt[a]; return c == 0 ? -1 : (pre[b + 1] - pre[a]) / Double(c) }
+            }()
             let known = detS.filter { $0 >= 0 }.sorted()
             let detP75 = known.isEmpty ? -1 : known[min(known.count - 1, Int(Double(known.count) * 0.75))]
             let blurFloor = s.strictness == .strict ? 0.58 : (s.strictness == .lenient ? 0.48 : 0.54)
@@ -365,6 +405,7 @@ enum VideoCull {
             // so it only decides where the fine detail could not be measured
             let clear = (0..<n).map { (i: Int) -> Double in detS[i] >= 0 ? (detS[i] >= blurFloor * 0.85 ? 1 : 0) : (p90 > 0 ? sharpS[i] / p90 : 1) }
             let glide = smoothMoves(moving, jitter: jitter, sharp: clear, k: k)
+            var settling = [Bool](repeating: false, count: n), lowering = settling, speeding = settling
             for i in 0..<n {
                 var r = Set<String>()
                 let sm = samples[i]
@@ -376,84 +417,47 @@ enum VideoCull {
                 // (0.65× of the clip: a deliberate focus pull to soft flowers drops less than a real miss)
                 if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) { r.insert("out of focus") }
                 // checked by eye on 77 wedding clips (CULL-DIAG.md): good handheld moves stay under 0.007, bad swings go above 0.0095;
-                // a real tremble (back and forth) shows from 0.0045.
-                // The last 0.6 s are judged harder: that is the camera being lowered.
-                let shakeLimit = s.headTail && dur - sm.t < 0.6 ? 0.0045 : 0.007
-                if s.shake && (jitter[i] > shakeLimit * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
+                // a real tremble (back and forth) shows from 0.0045
+                if s.shake && (jitter[i] > 0.007 * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
+                // the start and the end are judged harder: the gimbal settling after "record", the camera being lowered
+                // before "stop". A smooth deliberate move stays; a wobble or a move that speeds up does not.
+                settling[i] = jitter[i] > 0.0045 * k || (moving[i] > 1 && !glide[i])
+                lowering[i] = settling[i]
+                let back = max(1, Int(rate * 0.5))
+                speeding[i] = i >= back && speed[i] > speed[i - back] * 1.4 + 0.004
                 bad.append((sm.t, r))
-                res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
+            }
+            // lowering: the move that runs into the end of the clip and speeds up somewhere (an even glide to the end is a
+            // shot, not the camera going down)
+            var r0 = n
+            while r0 > 0, moving[r0 - 1] > 0.6 { r0 -= 1 }
+            if r0 < n, (r0..<n).contains(where: { speeding[$0] }) { for i in r0..<n { lowering[i] = true } }
+            if s.headTail {
+                // walk in from each end while the camera is still settling / already lowering; 0.2 s of calm ends the walk
+                let limit = min(3.0, dur * 0.3)
+                let calmNeeded = max(1, Int(rate * 0.2))
+                func walk(_ order: [Int], _ strict: [Bool], _ reason: String) {
+                    var calm = 0, lastBad = -1
+                    for i in order {
+                        let t = bad[i].0
+                        if (reason == "start of recording" ? t : dur - t) >= limit { break }
+                        if strict[i] || !bad[i].1.isEmpty { lastBad = i; calm = 0 } else { calm += 1; if calm >= calmNeeded { break } }
+                    }
+                    guard lastBad >= 0 else { return }
+                    for i in order { bad[i].1.insert(reason); if i == lastBad { break } }
+                }
+                walk(Array(0..<n), settling, "start of recording")
+                walk(Array((0..<n).reversed()), lowering, "end of recording")
+            }
+            // store the measurements at up to 30 per second (enough for the graphs, keeps project files small)
+            let keepEvery = max(1, Int((rate / 30).rounded()))
+            for i in stride(from: 0, to: n, by: keepEvery) {
+                res.times.append(Float(samples[i].t)); res.luma.append(Float(samples[i].luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
                 res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
                 res.detail.append(Float(detS[i]))
             }
-            if s.headTail {
-                let limit = min(3.0, dur * 0.3)
-                var i = 0
-                while i < n, bad[i].0 < limit, !bad[i].1.isEmpty { bad[i].1.insert("start of recording"); i += 1 }
-                var j = n - 1
-                while j >= 0, dur - bad[j].0 < limit, !bad[j].1.isEmpty { bad[j].1.insert("end of recording"); j -= 1 }
-            }
-        }
-        // people talking: keep the whole clip (only junk before the first / after the last word is trimmed)
-        let sp = detectSpeech(audio, duration: dur)
-        res.speechDetected = sp.0
-        if keepWhole ?? (s.protectSpeech && sp.0) {
-            res.keptWhole = true
-            var a = 0.0, b = dur
-            if s.headTail && keepWhole != true {     // the editor said "whole": then really all of it (a silent dua has no words to protect it)
-                var i = 0
-                while i < bad.count, bad[i].1.contains("start of recording") { i += 1 }
-                if i > 0 { a = min(i < bad.count ? bad[i].0 : dur, sp.0 ? max(0, sp.1 - 0.3) : dur) }
-                var j = bad.count - 1
-                while j >= 0, bad[j].1.contains("end of recording") { j -= 1 }
-                if j < bad.count - 1 { b = max(j >= 0 ? bad[j].0 + 0.1 : 0, sp.0 ? min(dur, sp.2 + 0.5) : 0) }
-                if b - a < 1 { a = 0; b = dur }
-            }
-            // Talking is kept whole, but not footage nobody can use: long shaky / blurred / dark stretches (1.5 s or more)
-            // are still cut, and a clip that is unusable most of the time is dropped. Camera moves are fine here.
-            // (When the editor chose "keep whole", everything stays.)
-            let unusable: Set<String> = ["shaky", "out of focus", "too dark", "too bright"]
-            var runs: [(Double, Double, Set<String>)] = []
-            if keepWhole != true {
-                var i = 0
-                while i < bad.count {
-                    let r = bad[i].1.intersection(unusable)
-                    guard !r.isEmpty, bad[i].0 >= a, bad[i].0 < b else { i += 1; continue }
-                    var j = i, why = r
-                    // a calm moment under half a second does not split a swing into two harmless blips
-                    var next = i + 1
-                    while next < bad.count, bad[next].0 < b, bad[next].0 - bad[j].0 < 0.5 {
-                        let w = bad[next].1.intersection(unusable)
-                        if !w.isEmpty { j = next; why.formUnion(w) }
-                        next += 1
-                    }
-                    let s0 = bad[i].0, s1 = j + 1 < bad.count ? bad[j + 1].0 : b
-                    // a fast smeared swing (shaky AND soft) is cut from 0.6 s, one fault alone from 1.5 s
-                    // (owner's clips checked on screen: 0.8–0.9 s blurred pans inside speeches were kept)
-                    let smeared = why.contains("shaky") && why.contains("out of focus")
-                    if s1 - s0 >= (smeared ? 0.6 : 1.5) { runs.append((s0, min(b, s1), why)) }
-                    i = j + 1
-                }
-            }
-            let cutTime = runs.reduce(0.0) { $0 + $1.1 - $1.0 }
-            let mostlyBad = b - a > 0 && cutTime / (b - a) > 0.7
-            var segs: [CullSegment] = []
-            if a > 0.05 { segs.append(CullSegment(start: 0, end: a, good: false, reasons: ["start of recording"])) }
-            if mostlyBad {
-                segs.append(CullSegment(start: a, end: b, good: false, reasons: Array(runs.reduce(Set<String>()) { $0.union($1.2) }).sorted() + ["mostly unusable"]))
-            } else {
-                var at = a
-                for r in runs {
-                    if r.0 - at > 0.05 { segs.append(CullSegment(start: at, end: r.0, good: true, reasons: [sp.0 ? "people talking" : "kept whole"], score: 80)) }
-                    segs.append(CullSegment(start: r.0, end: r.1, good: false, reasons: Array(r.2).sorted()))
-                    at = r.1
-                }
-                if b - at > 0.05 { segs.append(CullSegment(start: at, end: b, good: true, reasons: [runs.isEmpty ? (sp.0 ? "people talking: kept whole" : "kept whole") : (sp.0 ? "people talking" : "kept whole")], score: 80)) }
-            }
-            if b < dur - 0.05 { segs.append(CullSegment(start: b, end: dur, good: false, reasons: ["end of recording"])) }
-            res.keptWhole = runs.isEmpty
-            res.segments = segs
-            return res
+            res.sampleRate = rate / Double(keepEvery)
         }
         res.segments = segments(bad, duration: dur, minKeep: s.minKeep, minBad: 0.35)
         // score = how sharp and steady the kept part is

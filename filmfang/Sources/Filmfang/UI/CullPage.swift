@@ -93,7 +93,7 @@ struct CullPage: View {
                     MiniBar(result: c, duration: m.duration).frame(height: 6)
                     HStack(spacing: 4) {
                         Text("\(c.segments.filter(\.good).count) shot(s) · \(Int(c.keepSeconds)) s").font(.system(size: 9)).foregroundStyle(FF.dim)
-                        if c.keptWhole { Text(c.speechDetected ? "talking · kept whole" : "kept whole").font(.system(size: 9, weight: .semibold)).foregroundStyle(FF.warn) }
+                        if c.keptWhole { Text("kept whole").font(.system(size: 9, weight: .semibold)).foregroundStyle(FF.warn) }
                     }
                 } else { Text("not analysed").font(.system(size: 9)).foregroundStyle(FF.faint) }
             }
@@ -117,9 +117,9 @@ struct CullPage: View {
                 Text("Parts").font(.system(size: 11, weight: .semibold))
                 Spacer()
                 Picker("", selection: Binding(get: { m.keepWhole.map { $0 ? 1 : 2 } ?? 0 }, set: { v in app.setKeepWhole(m.id, v == 0 ? nil : v == 1) })) {
-                    Text("Auto").tag(0); Text("Keep whole").tag(1); Text("Cut inside").tag(2)
+                    Text("Auto").tag(0); Text("Keep whole").tag(1); Text("Cut").tag(2)
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 260)
-                .help("Clips where people talk (nikah, dua, doodh pilai, speeches) are kept whole automatically so the sound is never cut.")
+                .help("Auto: shaky, soft and dark parts are cut, also while people talk. Keep whole: you decide this clip stays in one piece.")
                 Button(m.cull == nil ? "Analyse" : "Analyse again") { app.analyze([m.id]) }.buttonStyle(FFButtonStyle())
             }.padding(6).background(FF.header)
             ScrollView {
@@ -153,7 +153,6 @@ struct CullPage: View {
                 Toggle("Cut out-of-focus parts", isOn: $app.cullSettings.blur)
                 Toggle("Cut too dark / too bright parts", isOn: $app.cullSettings.exposure)
                 Toggle("Trim junk at start and end", isOn: $app.cullSettings.headTail)
-                Toggle("Keep talking clips whole (nikah, dua, speeches)", isOn: $app.cullSettings.protectSpeech)
                 HStack {
                     Text("Shortest shot")
                     Stepper(String(format: "%.1f s", app.cullSettings.minKeep), value: $app.cullSettings.minKeep, in: 0.5...5, step: 0.5)

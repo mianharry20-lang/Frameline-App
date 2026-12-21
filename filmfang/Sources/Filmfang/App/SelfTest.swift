@@ -163,7 +163,7 @@ enum SelfTest {
         check("Steady music is not speech", !VideoCull.detectSpeech(music).0)
         let r = VideoCull.evaluate(samples: (0..<300).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: $0 % 30 < 6 ? (Double($0 % 2) - 0.5) * 0.06 : 0, dy: 0) },
                                    audio: speech, duration: 20, settings: CullSettings())
-        check("Talking clip is kept whole", r.keptWhole && r.segments.filter(\.good).count == 1, "\(r.segments.count) parts")
+        check("Talking does not protect shaky parts", !r.keptWhole && r.segments.contains { !$0.good && $0.reasons.contains("shaky") }, "\(r.segments.count) parts")
 
         // --- camera moves: a gimbal glide is a shot, a swing to the next subject is not
         func move(_ dx: @escaping (Int) -> Double, sharp: @escaping (Int) -> Double = { _ in 1 }) -> CullResult {
@@ -210,6 +210,18 @@ enum SelfTest {
         let speechPan = VideoCull.evaluate(samples: pan, audio: speechAudio(16), duration: 16, settings: CullSettings())
         let panCut = !speechPan.segments.contains { $0.good && $0.start < 6.5 && $0.end > 6.5 }
         check("Smeared 1 s pan inside a speech is cut", panCut && speechPan.keepSeconds > 12, "\(speechPan.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" })")
+        // gimbal still settling after "record" (a small wobble) is cut; the camera being lowered before "stop" is cut
+        var ends: [VideoCull.Sample] = []
+        for i in 0..<150 {
+            let f = Double(i)
+            let wob: Double = i < 15 ? 0.009 * sin(f * 1.9) : 0                 // first second: settling (a wobble below "shaky")
+            let lower: Double = i >= 128 ? 0.004 * Double(i - 127) : 0           // last 1.5 s: moving away, faster and faster
+            ends.append(VideoCull.Sample(t: f / 15, luma: 0.4, clipped: 0, sharp: 1, dx: lower, dy: wob, detail: 0.85))
+        }
+        let endsR = VideoCull.evaluate(samples: ends, audio: [], duration: 10, settings: CullSettings())
+        let goodE = endsR.segments.filter(\.good)
+        check("Gimbal settling at the start is cut", (goodE.first?.start ?? 0) >= 0.8, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
+        check("Camera lowered at the end is cut", (goodE.last?.end ?? 10) <= 9.2, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 
@@ -281,6 +293,7 @@ enum SelfTest {
         check("Cull keeps the 4 steady shots", goodAt(2.0) && goodAt(5.4) && goodAt(8.5) && goodAt(11.7), desc)
         check("Cull drops shake/move/blur/dark", !goodAt(0.3) && !goodAt(3.7) && !goodAt(7.0) && !goodAt(10.0) && !goodAt(13.7), desc)
         check("Cull splits one recording into separate shots", goods.count >= 4, "\(goods.count) shots")
+        check("Cull checks every frame (25 fps × 14 s)", abs(cr.frames - 350) <= 3, "\(cr.frames) frames")
 
         let portrait = dir.appendingPathComponent("portrait.mov")
         try makeVideo(portrait, w: 640, h: 360, fps: 25, frames: 50, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 360, ty: 0)) { i in (Double(i), 0, false, 1, 5) }

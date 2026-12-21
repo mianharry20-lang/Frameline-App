@@ -27,7 +27,7 @@ enum CullReport {
                     let c = m.cull!
                     log(String(format: "\n== %@  %.1f s  %d×%d %@ %.2f fps %@ %@  (analysed in %.1f s)", f, m.duration, m.displayWidth, m.displayHeight,
                                m.isPortrait ? "portrait" : "landscape", m.fps, m.codec, m.input.rawValue, Date().timeIntervalSince(t1)))
-                    log("   talking: \(c.speechDetected ? "yes" : "no")\(c.keptWhole ? " → kept whole" : "")   keep \(String(format: "%.1f", c.keepSeconds)) s of \(String(format: "%.1f", m.duration)) s")
+                    log("   frames checked: \(c.frames) (every frame)   talking: \(c.speechDetected ? "yes" : "no")\(c.keptWhole ? " → kept whole" : "")   keep \(String(format: "%.1f", c.keepSeconds)) s of \(String(format: "%.1f", m.duration)) s")
                     // numbers behind the verdict (focus: below 0.54 is soft; shake: above 0.007 is shaky)
                     let det = c.detail.filter { $0 >= 0 }.sorted(), sh = c.shake.sorted()
                     func pct(_ v: [Float], _ q: Double) -> Float { v.isEmpty ? -1 : v[min(v.count - 1, Int(Double(v.count) * q))] }
