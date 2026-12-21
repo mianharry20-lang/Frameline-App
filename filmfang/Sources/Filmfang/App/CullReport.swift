@@ -33,7 +33,12 @@ enum CullReport {
                     func pct(_ v: [Float], _ q: Double) -> Float { v.isEmpty ? -1 : v[min(v.count - 1, Int(Double(v.count) * q))] }
                     log(String(format: "   focus median %.2f (worst 10%% %.2f)   shake median %.4f (worst 10%% %.4f)", pct(det, 0.5), pct(det, 0.1), pct(sh, 0.5), pct(sh, 0.9)))
                     for s in c.segments {
-                        log(String(format: "   %@ %5.2f – %5.2f  %@", s.good ? "KEEP" : "drop", s.start, s.end, s.reasons.joined(separator: ", ")))
+                        // focus and shake inside this part (median / worst), so a wrong verdict can be traced to its numbers
+                        let idx = c.times.indices.filter { Double(c.times[$0]) >= s.start && Double(c.times[$0]) < s.end }
+                        let d = idx.map { c.detail.indices.contains($0) ? c.detail[$0] : -1 }.filter { $0 >= 0 }.sorted()
+                        let j = idx.map { c.shake[$0] }.sorted()
+                        let nums = String(format: "[focus %.2f/%.2f shake %.4f/%.4f]", pct(d, 0.5), pct(d, 0.1), pct(j, 0.5), pct(j, 0.9))
+                        log(String(format: "   %@ %5.2f – %5.2f  %@  %@", s.good ? "KEEP" : "drop", s.start, s.end, nums, s.reasons.joined(separator: ", ")))
                     }
                     media.append(m)
                 } catch { log("\n== \(f): ERROR \(error.localizedDescription)") }
