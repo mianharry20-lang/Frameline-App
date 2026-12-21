@@ -1,10 +1,15 @@
 import SwiftUI
+import Metal
 import AppKit
 
 @main
 struct FilmfangMain {
     static func main() {
         let args = CommandLine.arguments
+        if args.contains("--snapshots") || args.contains("--gpu-info") {
+            print("GPU: \(MTLCreateSystemDefaultDevice()?.name ?? "none")  safeUI: \(FF.safeUI)")
+            fflush(stdout)
+        }
         if let i = args.firstIndex(of: "--cull-report"), i + 2 < args.count {
             CullReport.runAndExit(folder: args[i + 1], report: args[i + 2], movie: i + 3 < args.count ? args[i + 3] : nil)
         }
