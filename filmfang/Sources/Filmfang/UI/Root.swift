@@ -19,7 +19,7 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             PageBar()
         }
-        .background(FF.bg)
+        .background(ZStack { CrystalBackdrop(page: app.page); FF.bg }.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .font(FF.font)
         .foregroundStyle(FF.text)
@@ -80,25 +80,45 @@ struct TopBar: View {
 /// Page switcher along the bottom of the window.
 struct PageBar: View {
     @EnvironmentObject var app: AppState
+    @Namespace private var pill
+    @State private var hover: Page? = nil
     var body: some View {
         HStack(spacing: 0) {
             Spacer()
-            ForEach(Page.allCases) { p in
-                Button { app.page = p } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: p.icon).font(.system(size: 15))
-                        Text(p.rawValue).font(.system(size: 10, weight: .medium))
+            HStack(spacing: 2) {
+                ForEach(Page.allCases) { p in
+                    let on = app.page == p
+                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) { app.page = p } } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: p.icon).font(.system(size: 15, weight: on ? .semibold : .regular))
+                                .symbolEffect(.bounce, value: on)
+                            Text(p.rawValue).font(.system(size: 10, weight: on ? .semibold : .medium))
+                        }
+                        .frame(width: 76, height: 38)
+                        .foregroundStyle(on ? Color.white : (hover == p ? FF.text : FF.dim))
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(LinearGradient(colors: [FF.tint(p).opacity(0.75), FF.tint(p).opacity(0.35)], startPoint: .top, endPoint: .bottom))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.35), lineWidth: 1))
+                                    .shadow(color: FF.tint(p).opacity(0.7), radius: 10)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
+                            } else if hover == p {
+                                RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07))
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .frame(width: 78, height: 40)
-                    .foregroundStyle(app.page == p ? FF.accent : FF.dim)
-                    .background(alignment: .top) { if app.page == p { Rectangle().fill(FF.accent).frame(height: 2) } }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain).help(p.hint)
+                    .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
                 }
-                .buttonStyle(.plain).help(p.hint)
             }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.06)).overlay(RoundedRectangle(cornerRadius: 13).stroke(FF.glassEdge, lineWidth: 1)))
+            .padding(.vertical, 4)
             Spacer()
         }
-        .background(FF.header)
+        .background(LinearGradient(colors: [Color.white.opacity(0.03), Color.black.opacity(0.25)], startPoint: .top, endPoint: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }

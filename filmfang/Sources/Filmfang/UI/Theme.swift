@@ -2,28 +2,105 @@ import SwiftUI
 import AppKit
 import AVFoundation
 
-/// Filmfang's own look: deep graphite, neutral grey stage (so colour can be judged), teal accent.
+/// Filmfang's own look: "crystal" glass panels over a slowly moving aurora backdrop that takes the colour of
+/// the page you are on. Viewers stay neutral black so colour can still be judged.
 enum FF {
-    static let bg = Color(white: 0.105)
-    static let panel = Color(white: 0.145)
-    static let panel2 = Color(white: 0.175)
-    static let header = Color(white: 0.125)
-    static let well = Color(white: 0.085)
-    static let line = Color(white: 0.24)
-    static let text = Color(white: 0.86)
-    static let dim = Color(white: 0.56)
-    static let faint = Color(white: 0.36)
-    static let accent = Color(red: 0.24, green: 0.78, blue: 0.80)
-    static let accentDim = Color(red: 0.16, green: 0.42, blue: 0.44)
+    static let bg = Color.black.opacity(0.18)
+    static let panel = Color(white: 0.17).opacity(0.46)
+    static let panel2 = Color(white: 0.26).opacity(0.42)
+    static let header = Color(white: 0.22).opacity(0.34)
+    static let well = Color.black.opacity(0.58)
+    static let line = Color.white.opacity(0.11)
+    static let glassEdge = Color.white.opacity(0.16)
+    static let text = Color(white: 0.90)
+    static let dim = Color(white: 0.62)
+    static let faint = Color(white: 0.40)
+    static let accent = Color(red: 0.30, green: 0.84, blue: 0.86)
+    static let accentDim = Color(red: 0.16, green: 0.46, blue: 0.50).opacity(0.75)
     static let playhead = Color(red: 0.98, green: 0.36, blue: 0.30)
-    static let videoClip = Color(red: 0.25, green: 0.40, blue: 0.62)
-    static let audioClip = Color(red: 0.22, green: 0.50, blue: 0.36)
-    static let good = Color(red: 0.30, green: 0.78, blue: 0.45)
-    static let bad = Color(red: 0.90, green: 0.33, blue: 0.30)
-    static let warn = Color(red: 0.95, green: 0.70, blue: 0.25)
+    static let videoClip = Color(red: 0.27, green: 0.43, blue: 0.68)
+    static let audioClip = Color(red: 0.22, green: 0.54, blue: 0.38)
+    static let good = Color(red: 0.30, green: 0.80, blue: 0.47)
+    static let bad = Color(red: 0.92, green: 0.35, blue: 0.32)
+    static let warn = Color(red: 0.96, green: 0.72, blue: 0.26)
     static let font = Font.system(size: 11)
     static let small = Font.system(size: 10)
     static let mono = Font.system(size: 11, design: .monospaced)
+
+    /// Aurora colours per page (base, glow 1, glow 2, glow 3).
+    static func palette(_ p: Page) -> [Color] {
+        func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+        switch p {
+        case .media:   return [c(0.04, 0.07, 0.10), c(0.10, 0.55, 0.60), c(0.18, 0.28, 0.70), c(0.10, 0.40, 0.35)]
+        case .cut:     return [c(0.09, 0.06, 0.05), c(0.80, 0.45, 0.12), c(0.65, 0.20, 0.25), c(0.30, 0.45, 0.55)]
+        case .edit:    return [c(0.04, 0.06, 0.12), c(0.20, 0.40, 0.85), c(0.15, 0.65, 0.70), c(0.45, 0.25, 0.75)]
+        case .color:   return [c(0.08, 0.04, 0.10), c(0.80, 0.25, 0.55), c(0.25, 0.35, 0.90), c(0.95, 0.60, 0.20)]
+        case .audio:   return [c(0.03, 0.08, 0.07), c(0.20, 0.70, 0.45), c(0.10, 0.45, 0.65), c(0.55, 0.70, 0.25)]
+        case .deliver: return [c(0.06, 0.04, 0.11), c(0.50, 0.30, 0.90), c(0.20, 0.60, 0.85), c(0.85, 0.35, 0.60)]
+        }
+    }
+    static func tint(_ p: Page) -> Color { palette(p)[1] }
+}
+
+/// Slowly drifting, blurred colour blobs behind the glass panels. Calm (a full loop takes about a minute)
+/// and switched to a still picture when "Reduce motion" is on.
+struct CrystalBackdrop: View {
+    var page: Page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: Page = .edit
+    @State private var mixAmount: Double = 1
+    @State private var previous: Page = .edit
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { tl in
+            let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                draw(&ctx, size, FF.palette(previous), t, alpha: 1 - mixAmount)
+                draw(&ctx, size, FF.palette(shown), t, alpha: mixAmount)
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear { shown = page; previous = page }
+        .onChange(of: page) { old, new in
+            previous = shown; shown = new; mixAmount = 0
+            withAnimation(.easeInOut(duration: 0.9)) { mixAmount = 1 }
+        }
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ pal: [Color], _ t: Double, alpha: Double) {
+        guard alpha > 0.01 else { return }
+        var c = ctx
+        c.opacity = alpha
+        c.fill(Path(CGRect(origin: .zero, size: size)), with: .color(pal[0]))
+        c.addFilter(.blur(radius: min(size.width, size.height) * 0.12))
+        let blobs: [(Double, Double, Double, Double, Int)] = [   // (x, y, speed, radius, colour)
+            (0.18, 0.22, 0.11, 0.42, 1), (0.82, 0.30, 0.08, 0.36, 2), (0.55, 0.85, 0.09, 0.40, 3), (0.30, 0.70, 0.13, 0.26, 2), (0.75, 0.75, 0.07, 0.30, 1)]
+        for (i, b) in blobs.enumerated() {
+            let ph = t * b.2 + Double(i) * 1.7
+            let x = (b.0 + 0.10 * sin(ph) + 0.05 * sin(ph * 2.3)) * size.width
+            let y = (b.1 + 0.08 * cos(ph * 0.9) + 0.04 * sin(ph * 1.7)) * size.height
+            let r = b.3 * max(size.width, size.height) * (0.9 + 0.1 * sin(ph * 1.3))
+            c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r * 0.75, width: r * 2, height: r * 1.5)),
+                   with: .radialGradient(Gradient(colors: [pal[b.4].opacity(0.55), pal[b.4].opacity(0)]), center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
+        }
+    }
+}
+
+/// Glass look for a panel: translucent fill, faint top highlight, thin bright edge.
+struct GlassPanel: ViewModifier {
+    var radius: CGFloat = 0
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: radius).fill(FF.panel)
+                    RoundedRectangle(cornerRadius: radius).fill(LinearGradient(colors: [Color.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center))
+                })
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(FF.glassEdge, lineWidth: radius > 0 ? 1 : 0))
+    }
+}
+extension View {
+    func glass(_ radius: CGFloat = 0) -> some View { modifier(GlassPanel(radius: radius)) }
 }
 
 struct PanelHeader<Trailing: View>: View {
@@ -36,7 +113,7 @@ struct PanelHeader<Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 8).frame(height: 26)
-        .background(FF.header)
+        .background(LinearGradient(colors: [Color.white.opacity(0.09), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
         .overlay(alignment: .bottom) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }
@@ -46,13 +123,26 @@ extension PanelHeader where Trailing == EmptyView {
 
 struct FFButtonStyle: ButtonStyle {
     var active = false
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label
-            .font(FF.font)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 4).fill(active ? FF.accentDim : (c.isPressed ? FF.line : FF.panel2)))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(active ? FF.accent : FF.line, lineWidth: 1))
-            .foregroundStyle(active ? Color.white : FF.text)
+    func makeBody(configuration c: Configuration) -> some View { GlassButton(c: c, active: active) }
+    private struct GlassButton: View {
+        let c: Configuration
+        let active: Bool
+        @State private var hover = false
+        var body: some View {
+            c.label
+                .font(FF.font)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6).fill(active ? AnyShapeStyle(LinearGradient(colors: [FF.accent.opacity(0.55), FF.accentDim], startPoint: .top, endPoint: .bottom))
+                                                         : AnyShapeStyle(Color.white.opacity(c.isPressed ? 0.16 : (hover ? 0.12 : 0.07)))))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? FF.accent.opacity(0.9) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
+                .shadow(color: active || hover ? FF.accent.opacity(active ? 0.45 : 0.2) : .clear, radius: active ? 6 : 4)
+                .foregroundStyle(active ? Color.white : FF.text)
+                .scaleEffect(c.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.15), value: hover)
+                .animation(.easeOut(duration: 0.1), value: c.isPressed)
+                .onHover { hover = $0 }
+        }
     }
 }
 
@@ -61,13 +151,17 @@ struct IconButton: View {
     var help: String
     var active = false
     var action: () -> Void
+    @State private var hover = false
     var body: some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12)).frame(width: 26, height: 22)
                 .foregroundStyle(active ? FF.accent : FF.text)
-                .background(RoundedRectangle(cornerRadius: 4).fill(active ? FF.accentDim.opacity(0.5) : Color.clear))
+                .background(RoundedRectangle(cornerRadius: 5).fill(active ? FF.accentDim.opacity(0.6) : Color.white.opacity(hover ? 0.10 : 0)))
+                .shadow(color: active ? FF.accent.opacity(0.5) : .clear, radius: 5)
+                .animation(.easeOut(duration: 0.12), value: hover)
         }
         .buttonStyle(.plain).help(help)
+        .onHover { hover = $0 }
     }
 }
 

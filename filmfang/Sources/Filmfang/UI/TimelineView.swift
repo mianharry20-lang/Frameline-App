@@ -185,11 +185,11 @@ struct TimelineCanvas: View {
         // track backgrounds
         for t in 0..<seq.videoTracks.count {
             let y = layout.videoY(t)
-            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: TimelineLayout.vH)), with: .color(t % 2 == 0 ? Color(white: 0.095) : Color(white: 0.105)))
+            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: TimelineLayout.vH)), with: .color(t % 2 == 0 ? Color.black.opacity(0.30) : Color.black.opacity(0.22)))
         }
         for t in 0..<seq.audioTracks.count {
             let y = layout.audioY(t)
-            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: TimelineLayout.aH)), with: .color(t % 2 == 0 ? Color(white: 0.095) : Color(white: 0.105)))
+            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: TimelineLayout.aH)), with: .color(t % 2 == 0 ? Color.black.opacity(0.30) : Color.black.opacity(0.22)))
         }
         ctx.fill(Path(CGRect(x: 0, y: layout.audioTop - TimelineLayout.gap, width: size.width, height: TimelineLayout.gap)), with: .color(FF.bg))
         // in/out range
