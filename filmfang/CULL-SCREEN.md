@@ -51,3 +51,11 @@ file | start–end | app ka faisla | meri aankh | note
 - **Screen aur `--cull-report`:** in 15 clips ke hisse aur waqt bilkul milte hain. Project file ke faisle sab 77 clips par report ke barabar hain.
 
 `CULL-DIAG.md` mein 4794 (0.00–2.80) ko poora kharab likha tha; qareeb se dekhne par sirf pehla 0.9 s kharab hai.
+
+## Fix ke baad
+
+Naya rule: baat cheet wali clip mein bhi 0.4 s ya us se lamba tez, jhatke wala aur dhundla pan kat jata hai (wajah "fast blurred pan"). Us jagah awaz bhi kat-ti hai. "Keep whole" chunne par kuch nahi kat-ta.
+
+- 4794: 0.00–1.27 aur 31.70–32.90 ab drop hain, baaqi faisle wahi.
+- 4802, 4815, 4829 aur 4916 mein bhi tez moves hain, lekin saaf ya bohat chhote; yeh poori KEEP rahin.
+- Upar ki table fix se pehle ki hai.
