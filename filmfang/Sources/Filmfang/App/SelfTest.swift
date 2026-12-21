@@ -1,7 +1,9 @@
 import Foundation
 import AVFoundation
 import CoreImage
+#if os(macOS)
 import AppKit
+#endif
 
 /// `Filmfang --selftest report.txt`: makes test videos, then checks the colour engine, probing,
 /// culling, editing, transitions, export (8-bit and 16-bit) and portrait handling. Exit code 0 = all passed.
@@ -312,10 +314,12 @@ enum SelfTest {
         UserDefaults.standard.set(pu.path, forKey: "lastProject")
 
         // --- Claude connector: the stdio server lists its tools, and tool answers never leak names or paths
+        #if os(macOS)
         switch ClaudeDesktopConfig.selfTest() {
         case .success(let n): check("Claude connector lists tools", n == MCPServer.tools.count, "\(n) tools")
         case .failure(let e): check("Claude connector lists tools", false, e.localizedDescription)
         }
+        #endif
         await claudeToolsTest(p)
     }
 
@@ -361,6 +365,7 @@ enum SelfTest {
     }
 }
 
+#if os(macOS)
 /// `--snapshots dir`: saves a PNG of every page (used by the build machine to check the UI).
 enum Snapshots {
     @MainActor static func run(_ app: AppState, dir: String) {
@@ -381,3 +386,4 @@ enum Snapshots {
         }
     }
 }
+#endif

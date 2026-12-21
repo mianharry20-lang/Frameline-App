@@ -1,11 +1,14 @@
 import Foundation
 import SwiftUI
+#if os(macOS)
 import AppKit
+#endif
 import AVFoundation
 
 extension AppState {
     // MARK: import (linked, never copied)
 
+    #if os(macOS)
     func importPanel() {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true
@@ -16,6 +19,7 @@ extension AppState {
         guard p.runModal() == .OK else { return }
         importURLs(p.urls)
     }
+    #endif
 
     func importURLs(_ urls: [URL], bin: String? = nil) {
         var files: [URL] = []
@@ -47,7 +51,11 @@ extension AppState {
             selectedMedia = Set(added.map(\.id))
             if seq == nil, let first = added.first(where: \.hasVideo) ?? added.first { newSequence(from: first) }
             let logs = added.filter { $0.input.isLog }.count, portraits = added.filter(\.isPortrait).count
+            #if os(macOS)
             var msg = "Added \(added.count) file(s) (linked, not copied)."
+            #else
+            var msg = "Added \(added.count) clip(s)."
+            #endif
             if logs > 0 { msg += " \(logs) log clip(s) are shown as normal Rec.709 automatically." }
             if portraits > 0 { msg += " \(portraits) portrait clip(s)." }
             if !errors.isEmpty { msg += " \(errors.count) could not be read: \(errors[0])" }
@@ -74,6 +82,7 @@ extension AppState {
     func setRotation(_ deg: Int?, for ids: Set<UUID>) {
         edit("Rotation") { p in for i in p.media.indices where ids.contains(p.media[i].id) { p.media[i].rotationOverride = deg } }
     }
+    #if os(macOS)
     func relink(_ id: UUID) {
         guard let m = media(id) else { return }
         let p = NSOpenPanel()
@@ -83,6 +92,7 @@ extension AppState {
         AssetCache.shared.forget(m.path)
         edit("Relink") { pr in if let i = pr.media.firstIndex(where: { $0.id == id }) { pr.media[i].path = u.path } }
     }
+    #endif
     func removeMedia(_ ids: Set<UUID>) {
         edit("Remove from project") { p in
             p.media.removeAll { ids.contains($0.id) }
@@ -245,11 +255,17 @@ extension AppState {
         updateGrade { g in g.nodes.removeAll { $0.id == id }; if g.nodes.isEmpty { g.nodes = [GradeNode(name: "01")] } }
         selectedNode = colorClip?.grade.nodes.first?.id
     }
+    #if os(macOS)
     func loadLUT() {
         let p = NSOpenPanel()
         p.message = "Choose a .cube LUT (camera LUT, creative look…)"
         p.allowsOtherFileTypes = true
         guard p.runModal() == .OK, let u = p.url else { return }
+        addLUT(from: u)
+    }
+    #endif
+    /// Adds a .cube LUT as a node on the clip being graded (a private copy is kept with the projects).
+    func addLUT(from u: URL) {
         guard CubeLUT.load(u.path) != nil else { status = "That file is not a .cube LUT Filmfang can read."; return }
         // keep a private copy so the grade still works if the original is moved
         let dir = ProjectStore.folder.appendingPathComponent("LUTs", isDirectory: true)

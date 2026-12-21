@@ -206,6 +206,13 @@ final class AppState: ObservableObject {
     func open(_ url: URL) {
         do {
             project = try ProjectStore.load(url)
+            #if os(iOS)
+            // the app's folder moves when iOS updates the app: point copied clips at the current Documents folder
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+            for i in project.media.indices where !project.media[i].isAvailable {
+                if let r = project.media[i].path.range(of: "/Documents/") { project.media[i].path = docs + "/" + project.media[i].path[r.upperBound...] }
+            }
+            #endif
             projectURL = url
             undoStack.removeAll(); redoStack.removeAll()
             playhead = seq?.playhead ?? 0

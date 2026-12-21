@@ -196,8 +196,12 @@ struct Project: Codable {
 
 enum ProjectStore {
     static var folder: URL {
+        #if os(iOS)
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        #else
         let u = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Movies")
+        #endif
         let f = u.appendingPathComponent("Filmfang Projects", isDirectory: true)
         try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
         return f

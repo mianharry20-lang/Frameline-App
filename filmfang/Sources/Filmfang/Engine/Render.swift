@@ -1,7 +1,6 @@
 import Foundation
 import AVFoundation
 import CoreImage
-import AppKit
 
 struct ExportPreset: Identifiable, Hashable {
     var id: String { name }

@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import AVFoundation
 import Metal
 
@@ -49,6 +53,14 @@ enum FF {
         guard let dev = MTLCreateSystemDefaultDevice() else { return true }
         return dev.name.lowercased().contains("paravirtual")
     }()
+    /// Fine-drag modifier (⌥ on the Mac); touch screens always use the normal speed.
+    static var fineDrag: Bool {
+        #if os(macOS)
+        NSEvent.modifierFlags.contains(.option)
+        #else
+        false
+        #endif
+    }
     /// Top-to-bottom gradient, or its average colour in safe mode.
     static func grad(_ a: Color, _ b: Color) -> AnyShapeStyle {
         safeUI ? AnyShapeStyle(a) : AnyShapeStyle(LinearGradient(colors: [a, b], startPoint: .top, endPoint: .bottom))
@@ -243,7 +255,7 @@ struct ColorWheel: View {
                 if startWheel == nil { startWheel = wheel }
                 let r = Double(size / 2 - 12)
                 // fine control: the dot moves at a quarter of the mouse speed (hold ⌥ for even finer)
-                let fine = NSEvent.modifierFlags.contains(.option) ? 0.08 : 0.25
+                let fine = FF.fineDrag ? 0.08 : 0.25
                 var x = startWheel!.x + Double(g.translation.width) / r * fine
                 var y = startWheel!.y - Double(g.translation.height) / r * fine
                 let l = (x * x + y * y).squareRoot()
@@ -278,7 +290,7 @@ struct MasterRing: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 if start == nil { start = value }
-                let fine = NSEvent.modifierFlags.contains(.option) ? 0.0006 : 0.003
+                let fine = FF.fineDrag ? 0.0006 : 0.003
                 value = max(-1, min(1, start! + Double(g.translation.width) * fine))
             }.onEnded { _ in start = nil })
             .onTapGesture(count: 2) { value = 0 }
@@ -287,6 +299,7 @@ struct MasterRing: View {
 }
 
 /// An AVPlayer surface without built-in controls.
+#if os(macOS)
 struct PlayerSurface: NSViewRepresentable {
     let player: AVPlayer
     func makeNSView(context: Context) -> NSView {
@@ -302,6 +315,23 @@ struct PlayerSurface: NSViewRepresentable {
         (v.layer as? AVPlayerLayer)?.player = player
     }
 }
+#else
+struct PlayerSurface: UIViewRepresentable {
+    let player: AVPlayer
+    final class LayerView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> LayerView {
+        let v = LayerView()
+        v.playerLayer.videoGravity = .resizeAspect
+        v.backgroundColor = .black
+        v.playerLayer.player = player
+        return v
+    }
+    func updateUIView(_ v: LayerView, context: Context) { v.playerLayer.player = player }
+}
+#endif
 
 /// Image from a CGImage (thumbnails, scopes).
 struct CGImageView: View {
