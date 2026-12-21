@@ -71,6 +71,7 @@ jobs:
           grep -n -A50 "stop reason" shots.log | head -80 || true
           if ! ls shots/*.png >/dev/null 2>&1; then
             mkdir -p shots_nobg
+            defaults delete com.shotbyharis.filmfang lastProject 2>/dev/null || true
             FILMFANG_SAFE_UI=1 dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots_nobg.log 2>&1 &
             P=$!; ( sleep 120; kill -9 $P 2>/dev/null ) & W=$!
             wait $P || true; kill $W 2>/dev/null || true; tail -3 shots_nobg.log
