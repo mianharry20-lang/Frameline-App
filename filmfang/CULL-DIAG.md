@@ -148,3 +148,11 @@ File | start–end | Filmfang | Claude ki aankh | focus median/worst | shake med
 3. **Shake 0.0045 ki limit smooth haath wale moves par sakht hai.** Theek hisse 4789 (5.77–7.17), 4817 ka end, 4818 (9.18–9.64) aur 4967 (0.00–2.10) ka shake median 0.0040–0.0051, worst 0.0053–0.0062 hai. Saaf kharab pans (4787, 4789 ka end, 4794, 4819) ka worst 0.0096–0.0243 hai. Magar chhote end ke jhatke (4790, 4977, 4818 ka end) bhi worst 0.0053–0.0056 par hain, is liye limit barhane se woh bach jayenge. Unhein "end of recording" ka rule alag se pakar sakta hai.
 4. **"Camera moving" abhi bhi theek moves girata hai:** 4790 (20.52–21.86) shake median 0.0029, saaf aur smooth. Glide ki limit 0.0035 hai, is ka worst 0.0040 hai.
 5. **"Talking" clips mein 2.5 s se chhote kharab tukre bach jate hain:** 4794 (0.00–2.60) shake 0.0065/0.0123 hone ke bawajood KEEP hai. Ulta, lambay kharab tukre ke sath achha hissa bhi girta hai: 4794 (14.55–25.56) mein ~8 s ka saaf signing shot.
+
+## Fix ke baad
+
+Upar ki table fix se pehle ki hai. Isi 77 clips par dobara chalaya: KEEP 978 s se 1013 s, 12 clips badle, 65 waise hi rahe.
+
+- 14 ghalat drops mein se 11 ab bachte hain (4790 ka shuru sirf 4.30 se, us mein 5.71–6.57 ab bhi girta hai).
+- Ab bhi ghalat girte hain: 4973 (5.51–8.58) aur 4975 (0.00–1.10), naram phool (point 2); 4817 ke aakhri 0.33 s.
+- Ab bhi ghalat bachta hai: 4794 (0.00–2.80), 2.5 s wala rule. Naya kamzor KEEP: 4789 (0.77–1.77), shuru mein zyada roshan.

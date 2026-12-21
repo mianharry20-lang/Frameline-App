@@ -303,6 +303,12 @@ enum VideoCull {
             let sx = smooth(dxs), sy = smooth(dys)
             let jitterRaw: [Double] = (0..<n).map { (i: Int) -> Double in let ex = dxs[i] - sx[i]; let ey = dys[i] - sy[i]; return (ex * ex + ey * ey).squareRoot() }
             let jitter = smooth(jitterRaw)
+            // trembling hands go back and forth from one sample to the next; a hand that starts, stops or turns a move does not
+            let tremble = smooth((0..<n).map { (i: Int) -> Double in
+                guard i > 0, i < n - 1 else { return 0 }
+                let ex = dxs[i] - (dxs[i - 1] + dxs[i + 1]) / 2, ey = dys[i] - (dys[i - 1] + dys[i + 1]) / 2
+                return (ex * ex + ey * ey).squareRoot()
+            })
             let speed: [Double] = (0..<n).map { (i: Int) -> Double in let a = sx[i]; let b = sy[i]; return (a * a + b * b).squareRoot() }
             let sharpSorted = samples.map(\.sharp).sorted()
             let p90 = sharpSorted[min(n - 1, Int(Double(n) * 0.9))]
@@ -313,7 +319,6 @@ enum VideoCull {
                 return samples[a...b].map(\.change).reduce(0, +) / Double(b - a + 1)
             }
             let moving = (0..<n).map { max(speed[$0] / 0.045, changeS[$0] / 0.35) / k }      // > 1: the camera (or the whole picture) moves
-            let glide = smoothMoves(moving, jitter: jitter, sharp: sharpS.map { p90 > 0 ? $0 / p90 : 1 }, k: k)
             // fine detail: fill the frames that were not measured, then smooth over ~0.4 s
             var det = samples.map(\.detail)
             var last = -1.0
@@ -328,17 +333,24 @@ enum VideoCull {
             let known = detS.filter { $0 >= 0 }.sorted()
             let detP75 = known.isEmpty ? -1 : known[min(known.count - 1, Int(Double(known.count) * 0.75))]
             let blurFloor = s.strictness == .strict ? 0.58 : (s.strictness == .lenient ? 0.48 : 0.54)
+            // plain sharpness depends on what is in the frame (a close-up holds less edges than the wide view it opens into),
+            // so it only decides where the fine detail could not be measured
+            let clear = (0..<n).map { (i: Int) -> Double in detS[i] >= 0 ? (detS[i] >= blurFloor * 0.85 ? 1 : 0) : (p90 > 0 ? sharpS[i] / p90 : 1) }
+            let glide = smoothMoves(moving, jitter: jitter, sharp: clear, k: k)
             for i in 0..<n {
                 var r = Set<String>()
                 let sm = samples[i]
                 let dark = sm.luma < 0.07 / k, bright = sm.clipped > 0.45 * k || sm.luma > 0.93
                 if s.exposure && dark { r.insert("too dark") }
                 if s.exposure && bright { r.insert("too bright") }
-                if s.blur && !dark && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
+                if s.blur && !dark && detS[i] < 0 && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
                 // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
                 if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.72 / k))) { r.insert("out of focus") }
-                // handheld wobble: steady clips stay under 0.0025, a visible tremble starts near 0.004
-                if s.shake && jitter[i] > 0.0045 * k { r.insert("shaky") }
+                // checked by eye on 77 wedding clips (CULL-DIAG.md): good handheld moves stay under 0.007, bad swings go above 0.0095;
+                // a real tremble (back and forth) shows from 0.0045.
+                // The last 0.6 s are judged harder: that is the camera being lowered.
+                let shakeLimit = s.headTail && dur - sm.t < 0.6 ? 0.0045 : 0.007
+                if s.shake && (jitter[i] > shakeLimit * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
@@ -379,7 +391,13 @@ enum VideoCull {
                     let r = bad[i].1.intersection(unusable)
                     guard !r.isEmpty, bad[i].0 >= a, bad[i].0 < b else { i += 1; continue }
                     var j = i, why = r
-                    while j + 1 < bad.count, !bad[j + 1].1.intersection(unusable).isEmpty, bad[j + 1].0 < b { j += 1; why.formUnion(bad[j].1.intersection(unusable)) }
+                    // a calm moment under half a second does not split a swing into two harmless blips
+                    var next = i + 1
+                    while next < bad.count, bad[next].0 < b, bad[next].0 - bad[j].0 < 0.5 {
+                        let w = bad[next].1.intersection(unusable)
+                        if !w.isEmpty { j = next; why.formUnion(w) }
+                        next += 1
+                    }
                     let s0 = bad[i].0, s1 = j + 1 < bad.count ? bad[j + 1].0 : b
                     if s1 - s0 >= 2.5 { runs.append((s0, min(b, s1), why)) }
                     i = j + 1
@@ -419,11 +437,11 @@ enum VideoCull {
 
     /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not
     /// tremble and the picture stays clear. A swing to the next subject is very fast, shaky or smeared.
-    /// Good gimbal moves tremble less than 0.0035; anything above counts as shaky.
+    /// Good handheld and gimbal moves stay under 0.007 (CULL-DIAG.md), the same limit as "shaky".
     static func smoothMoves(_ moving: [Double], jitter: [Double], sharp: [Double], k: Double) -> [Bool] {
         let n = moving.count
         var ok = [Bool](repeating: false, count: n)
-        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0035 * k && sharp[i] >= 0.55 / k }
+        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.007 * k && sharp[i] >= 0.55 / k }
         var i = 0
         while i < n {
             guard moving[i] > 1, steady(i) else { i += 1; continue }

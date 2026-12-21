@@ -195,6 +195,9 @@ enum SelfTest {
         }
         check("Sharp clip is kept", abs(clip(detail: 0.8).keepSeconds - 8) < 0.01)
         check("Soft clip (missed focus) is dropped", clip(detail: 0.45).keepSeconds < 0.5, "\(clip(detail: 0.45).keepSeconds) s kept")
+        let opening = VideoCull.evaluate(samples: (0..<120).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: $0 < 60 ? 0.3 : 1, dx: 0, dy: 0, detail: 0.88) },
+                                         audio: [], duration: 8, settings: CullSettings())
+        check("Sharp close-up before a wide view is kept", abs(opening.keepSeconds - 8) < 0.01, "\(opening.keepSeconds) of 8 s")
         check("Clip without texture is not called blurred", abs(clip(detail: -1).keepSeconds - 8) < 0.01)
         check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.009).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.009).keepSeconds) s kept")
         check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
