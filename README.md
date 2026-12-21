@@ -12,7 +12,7 @@ Photo editing software for Mac, by Haris. Native Swift / SwiftUI / Core Image ap
 ## Build
 
 Every push that touches `mac/` builds the app on GitHub Actions (macOS 15), runs the self-tests,
-and publishes `Bildfang-mac.zip` to the `mac-latest` release.
+and publishes `Bildfang-mac.zip` (universal: Intel + Apple silicon) to the `mac-latest-intel` release.
 
 Local build on a Mac (macOS 14+, Xcode command line tools):
 

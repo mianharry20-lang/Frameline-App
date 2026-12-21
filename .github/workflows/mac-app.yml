@@ -19,12 +19,12 @@ concurrency:
 
 jobs:
   build:
-    # Two Macs at once: whichever GitHub gives first builds the app (both make the same universal app).
+    # One Intel Mac builds the universal app (Intel + Apple silicon). The Apple-silicon runner never got a machine,
+    # was cancelled after hours and marked every run as failed (failure e-mails), so it is not used.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, tag: mac-latest }   # Apple silicon (macos-26 runners kept not starting for lack of capacity)
           - { runner: macos-15-intel, tag: mac-latest-intel }
     name: build (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
