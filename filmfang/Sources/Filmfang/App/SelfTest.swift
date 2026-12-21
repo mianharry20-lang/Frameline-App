@@ -253,7 +253,7 @@ enum SelfTest {
         check("Timeline builds", built.videoComposition != nil && built.warnings.isEmpty && abs(built.duration.seconds - ts.rate.seconds(ts.duration)) < 0.1,
               String(format: "%.2f s, %@", built.duration.seconds, built.warnings.joined(separator: ";")))
         if let vc = built.videoComposition {
-            let ok = (try? await vc.isValid(for: built.composition, timeRange: CMTimeRange(start: .zero, duration: built.duration))) ?? false
+            let ok = (try? await vc.isValid(for: built.composition, timeRange: CMTimeRange(start: .zero, duration: built.duration), validationDelegate: nil)) ?? false
             check("Video composition valid", ok)
         }
         let out1 = dir.appendingPathComponent("out-h264.mp4")

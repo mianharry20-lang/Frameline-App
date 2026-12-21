@@ -224,9 +224,9 @@ enum VideoCull {
             }
             let dxs = samples.map(\.dx), dys = samples.map(\.dy)
             let sx = smooth(dxs), sy = smooth(dys)
-            let jitterRaw = (0..<n).map { i in ((dxs[i] - sx[i]) * (dxs[i] - sx[i]) + (dys[i] - sy[i]) * (dys[i] - sy[i])).squareRoot() }
+            let jitterRaw: [Double] = (0..<n).map { (i: Int) -> Double in let ex = dxs[i] - sx[i]; let ey = dys[i] - sy[i]; return (ex * ex + ey * ey).squareRoot() }
             let jitter = smooth(jitterRaw)
-            let speed = (0..<n).map { i in (sx[i] * sx[i] + sy[i] * sy[i]).squareRoot() }
+            let speed: [Double] = (0..<n).map { (i: Int) -> Double in let a = sx[i]; let b = sy[i]; return (a * a + b * b).squareRoot() }
             let sharpSorted = samples.map(\.sharp).sorted()
             let p90 = sharpSorted[min(n - 1, Int(Double(n) * 0.9))]
             let sharpS = smooth(samples.map(\.sharp))

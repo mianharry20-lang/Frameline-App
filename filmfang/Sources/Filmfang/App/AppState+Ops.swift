@@ -347,8 +347,8 @@ extension AppState {
         exportJobs.append(job)
         let range: ClosedRange<Int>? = inOutOnly ? { if let a = s.inPoint, let b = s.outPoint, b > a { return a...b }; return nil }() : nil
         let mm = mediaMap
-        Task {
-            func update(_ f: (inout ExportJob) -> Void) { if let i = exportJobs.firstIndex(where: { $0.id == job.id }) { f(&exportJobs[i]) } }
+        Task { @MainActor in
+            @MainActor func update(_ f: (inout ExportJob) -> Void) { if let i = exportJobs.firstIndex(where: { $0.id == job.id }) { f(&exportJobs[i]) } }
             update { $0.state = "Rendering" }
             do {
                 try await Exporter.export(s, media: mm, preset: preset, to: url, range: range) { p in
