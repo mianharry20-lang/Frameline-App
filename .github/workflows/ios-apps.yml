@@ -46,6 +46,16 @@ jobs:
             -arch x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build 2>&1 | tee build-filmfang.log | grep -E "error:|warning: unre|BUILD" || true
           grep -q "BUILD SUCCEEDED" build-filmfang.log
           ls build/Debug-iphonesimulator/
+      - name: Build Bildfang (iPhone Simulator)
+        id: bbuild
+        continue-on-error: true
+        timeout-minutes: 30
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ShotByHarisMobile.xcodeproj -target Bildfang -configuration Debug -sdk iphonesimulator \
+            -arch x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build 2>&1 | tee build-bildfang.log | grep -E "error:|warning: unre|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build-bildfang.log
       - name: Test on iPhone SE, 16 and 16 Pro Max
         continue-on-error: true
         timeout-minutes: 45
@@ -87,6 +97,40 @@ jobs:
             xcrun simctl shutdown "$UDID" || true
           done
           ls -la shots
+      - name: Test Bildfang on iPhone SE, 16 and 16 Pro Max
+        if: steps.bbuild.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 40
+        working-directory: ios
+        run: |
+          APP=build/Debug-iphonesimulator/Bildfang.app
+          BID=com.shotbyharis.bildfang.mobile
+          mkdir -p shots
+          : > enginetest-ios.txt
+          for NAME in "iPhone SE (3rd generation)" "iPhone 16" "iPhone 16 Pro Max"; do
+            UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; n=sys.argv[1]; d=json.load(sys.stdin)['devices']; ids=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name']==n]; print(ids[-1] if ids else '')" "$NAME")
+            [ -z "$UDID" ] && { echo "no simulator: $NAME" | tee -a enginetest-ios.txt; continue; }
+            SHORT=$(echo "$NAME" | tr -d '()' | tr ' ' '-')
+            echo "=== $NAME" | tee -a enginetest-ios.txt
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || sleep 30
+            xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 100 --cellularBars 4 || true
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl launch --console-pty --terminate-running-process "$UDID" $BID --enginetest > "enginetest-$SHORT.log" 2>&1 &
+            P=$!; ( sleep 420; kill -9 $P 2>/dev/null ) & W=$!
+            wait $P || true; kill $W 2>/dev/null || true
+            tail -60 "enginetest-$SHORT.log" >> enginetest-ios.txt
+            xcrun simctl launch --terminate-running-process "$UDID" $BID -SBHDemo -SBHDemoCull -BTab Library >/dev/null; sleep 40
+            xcrun simctl io "$UDID" screenshot "shots/bildfang-$SHORT-Library.png" >/dev/null 2>&1 || true
+            for T in "AI Cull" Develop Export More; do
+              xcrun simctl launch --terminate-running-process "$UDID" $BID -BTab "$T" >/dev/null; sleep 12
+              xcrun simctl spawn "$UDID" launchctl list | grep -q "$BID" || echo "$NAME $T: app closed" | tee -a enginetest-ios.txt
+              xcrun simctl io "$UDID" screenshot "shots/bildfang-$SHORT-$(echo $T | tr -d ' ').png" >/dev/null 2>&1 || true
+            done
+            xcrun simctl terminate "$UDID" $BID || true
+            for f in ~/Library/Logs/DiagnosticReports/Bildfang*; do [ -f "$f" ] && { echo "--- crash $f"; head -c 20000 "$f"; } >> crash-ios.txt; done
+            xcrun simctl shutdown "$UDID" || true
+          done
       - name: Publish
         if: always()
         working-directory: ios
@@ -96,9 +140,13 @@ jobs:
           TAG=ios-latest
           if [ -d build/Debug-iphonesimulator/Filmfang.app ]; then
             (cd build/Debug-iphonesimulator && zip -qry ../../Filmfang-iOS-Simulator.zip Filmfang.app)
-            echo "success ${GITHUB_SHA}" > status.txt
-          else echo "failure ${GITHUB_SHA}" > status.txt; fi
-          touch build-filmfang.log
+            echo "filmfang success ${GITHUB_SHA}" > status.txt
+          else echo "filmfang failure ${GITHUB_SHA}" > status.txt; fi
+          if [ -d build/Debug-iphonesimulator/Bildfang.app ]; then
+            (cd build/Debug-iphonesimulator && zip -qry ../../Bildfang-iOS-Simulator.zip Bildfang.app)
+            echo "bildfang success" >> status.txt
+          else echo "bildfang failure" >> status.txt; fi
+          touch build-filmfang.log build-bildfang.log
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "iPhone apps – latest Simulator build" --notes "Automatic Simulator build and screenshots of the iPhone apps." --prerelease --target "$GITHUB_SHA"
-          for f in status.txt build-filmfang.log selftest-ios.txt selftest-*.log crash-ios.txt Filmfang-iOS-Simulator.zip shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
+          for f in status.txt build-filmfang.log build-bildfang.log enginetest-ios.txt enginetest-*.log Bildfang-iOS-Simulator.zip selftest-ios.txt selftest-*.log crash-ios.txt Filmfang-iOS-Simulator.zip shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true

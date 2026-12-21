@@ -50,3 +50,52 @@ targets:
         NSPhotoLibraryUsageDescription: Filmfang shows your videos so you can choose which to edit.
         NSPhotoLibraryAddUsageDescription: Filmfang saves finished videos to your Photos.
         ITSAppUsesNonExemptEncryption: false
+  Bildfang:
+    type: application
+    platform: iOS
+    sources:
+      - path: Bildfang
+      - path: ../mac/Sources/SBH/Engine
+        group: Shared/Engine
+      - path: ../mac/Sources/SBH/Model
+        group: Shared/Model
+      - path: ../mac/Sources/SBH/App/AppState.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/AppState+Cull.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/AppState+Survey.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/License.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/Trial.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/Branding.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/AutoCheck.swift
+        group: Shared/App
+      - path: ../mac/Sources/SBH/App/EngineTest.swift
+        group: Shared/App
+      - path: ../mac/Resources/SFace.mlpackage
+        group: Shared/Resources
+      - path: ../shared/proofing.html
+        group: Shared/Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shotbyharis.bildfang.mobile
+        PRODUCT_NAME: Bildfang
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Bildfang/Info.plist
+      properties:
+        CFBundleDisplayName: Bildfang
+        UILaunchScreen: { UIColorName: "" }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIApplicationSupportsIndirectInputEvents: true
+        NSPhotoLibraryUsageDescription: Bildfang shows your photos so you can choose which to edit.
+        NSPhotoLibraryAddUsageDescription: Bildfang saves finished photos to your Photos.
+        ITSAppUsesNonExemptEncryption: false

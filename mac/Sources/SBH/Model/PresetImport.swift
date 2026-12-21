@@ -34,6 +34,7 @@ enum PresetImport {
             // zips are only opened at the top level (no zip-in-zip bombs) and only when reasonably small
             guard parentGroup == nil || !url.path.hasPrefix(fm.temporaryDirectory.path),
                   ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) < 200_000_000 else { out.skipped.append(url.lastPathComponent); return }
+            #if os(macOS)
             let tmp = fm.temporaryDirectory.appendingPathComponent("bildfang-presets-\(UUID().uuidString)")
             try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
             let p = Process()
@@ -47,6 +48,9 @@ enum PresetImport {
                 out.presets[i].group = url.deletingPathExtension().lastPathComponent
             }
             try? fm.removeItem(at: tmp)
+            #else
+            out.skipped.append(url.lastPathComponent)   // on iPhone: unzip in the Files app first
+            #endif
             return
         }
         guard ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) < 120_000_000,
