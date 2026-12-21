@@ -165,6 +165,18 @@ enum SelfTest {
                                    audio: speech, duration: 20, settings: CullSettings())
         check("Talking clip is kept whole", r.keptWhole && r.segments.filter(\.good).count == 1, "\(r.segments.count) parts")
 
+        // --- camera moves: a gimbal glide is a shot, a swing to the next subject is not
+        func move(_ dx: @escaping (Int) -> Double, sharp: @escaping (Int) -> Double = { _ in 1 }) -> CullResult {
+            VideoCull.evaluate(samples: (0..<120).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: sharp($0), dx: dx($0), dy: 0) },
+                               audio: [], duration: 8, settings: CullSettings())
+        }
+        let glide = move { _ in 0.06 }
+        check("Smooth gimbal move is kept", abs(glide.keepSeconds - 8) < 0.01, "\(glide.keepSeconds) of 8 s")
+        let swing = move { $0 >= 45 && $0 < 75 ? 0.07 + (Double($0 % 2) - 0.5) * 0.08 : 0 }
+        check("Shaky swing is dropped", !swing.segments.contains { $0.good && $0.start < 4 && $0.end > 4 }, "\(swing.keepSeconds) of 8 s")
+        let whip = move({ $0 >= 45 && $0 < 75 ? 0.15 : 0 })
+        check("Fast whip is dropped", !whip.segments.contains { $0.good && $0.start < 4 && $0.end > 4 }, "\(whip.keepSeconds) of 8 s")
+
         // --- editing maths
         var seq = Sequence(name: "t"); seq.rate = .r25
         var m1 = Media(path: "/x/a.mov", name: "a"); m1.duration = 10; m1.hasAudio = true

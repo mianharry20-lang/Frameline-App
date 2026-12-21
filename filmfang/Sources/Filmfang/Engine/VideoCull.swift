@@ -266,6 +266,8 @@ enum VideoCull {
                 let a = max(0, i - half2), b = min(n - 1, i + half2)
                 return samples[a...b].map(\.change).reduce(0, +) / Double(b - a + 1)
             }
+            let moving = (0..<n).map { max(speed[$0] / 0.045, changeS[$0] / 0.35) / k }      // > 1: the camera (or the whole picture) moves
+            let glide = smoothMoves(moving, jitter: jitter, sharp: sharpS.map { p90 > 0 ? $0 / p90 : 1 }, k: k)
             for i in 0..<n {
                 var r = Set<String>()
                 let sm = samples[i]
@@ -274,7 +276,7 @@ enum VideoCull {
                 if s.exposure && bright { r.insert("too bright") }
                 if s.blur && !dark && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
                 if s.shake && jitter[i] > 0.011 * k { r.insert("shaky") }
-                if speed[i] > 0.045 * k || changeS[i] > 0.35 * k { r.insert("camera moving") }
+                if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 bad.append((sm.t, r))
                 res.times.append(Float(sm.t)); res.luma.append(Float(sm.luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
                 res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
@@ -319,6 +321,26 @@ enum VideoCull {
             res.segments[i].score = max(0, min(100, sh * 70 + (1 - min(1, jt / 0.02)) * 30))
         }
         return res
+    }
+
+    /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not
+    /// tremble and the picture stays clear. A swing to the next subject is very fast, shaky or smeared.
+    /// Measured on gimbal and handheld wedding footage: good moves shake up to 0.005, swings from 0.011.
+    static func smoothMoves(_ moving: [Double], jitter: [Double], sharp: [Double], k: Double) -> [Bool] {
+        let n = moving.count
+        var ok = [Bool](repeating: false, count: n)
+        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.0055 * k && sharp[i] >= 0.55 / k }
+        var i = 0
+        while i < n {
+            guard moving[i] > 1, steady(i) else { i += 1; continue }
+            var j = i
+            while j < n, moving[j] > 1, steady(j) { j += 1 }
+            // the whole move must be steady: a calm moment inside a swing is still a swing
+            let clean = (i == 0 || moving[i - 1] <= 1) && (j == n || moving[j] <= 1)
+            if clean { for x in i..<j { ok[x] = true } }
+            i = j
+        }
+        return ok
     }
 
     /// Joins per-sample verdicts into good/bad parts: tiny bad blips are ignored, too-short good parts dropped.
