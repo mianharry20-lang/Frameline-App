@@ -93,6 +93,10 @@ struct Media: Codable, Identifiable, Hashable {
     var bin: String = "Footage"
     var cull: CullResult? = nil
     var keepWhole: Bool? = nil        // nil = decide automatically (talking → keep whole)
+    var autoEV: Double? = nil         // log/HLG: exposure that brings the camera's (often bright) exposure to normal
+    var useAutoEV: Bool? = nil        // nil = on
+    /// Stops added before the editor's own grade (0 for normal Rec.709 footage).
+    var exposureOffset: Double { input.isLog && (useAutoEV ?? true) ? (autoEV ?? 0) : 0 }
 
     var url: URL { URL(fileURLWithPath: path) }
     var rotation: Int { ((rotationOverride ?? fileRotation) % 360 + 360) % 360 }

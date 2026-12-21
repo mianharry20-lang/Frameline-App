@@ -233,6 +233,17 @@ final class AppState: ObservableObject {
             let offline = project.media.filter { !$0.isAvailable }.count
             status = offline > 0 ? "\(offline) file(s) offline: connect the NAS/drive they are on." : "Opened \(project.name)"
             scheduleBuild()
+            // log / HLG clips from older projects get their automatic exposure measured
+            let needEV = project.media.filter { $0.hasVideo && $0.input.isLog && $0.autoEV == nil && $0.isAvailable }
+            if !needEV.isEmpty {
+                Task {
+                    for m in needEV {
+                        guard let ev = await MediaProbe.measureExposure(m), let i = project.media.firstIndex(where: { $0.id == m.id }) else { continue }
+                        project.media[i].autoEV = ev
+                    }
+                    scheduleBuild()
+                }
+            }
             // AI cull results made with older rules are redone, so a new version never shows the old verdicts
             let stale = project.media.filter { ($0.cull?.engine ?? CullResult.currentEngine) < CullResult.currentEngine }.map(\.id)
             if !stale.isEmpty {
@@ -292,7 +303,7 @@ final class AppState: ObservableObject {
         guard let s = seq else { return }
         for c in s.clips where c.kind == .video {
             guard let m = media(c.mediaID) else { continue }
-            LiveStore.shared.set(c.id, .init(grade: c.grade, input: m.input, motion: c.motion, rotation: m.rotation))
+            LiveStore.shared.set(c.id, .init(grade: c.grade.withBase(m.exposureOffset), input: m.input, motion: c.motion, rotation: m.rotation))
         }
     }
     /// Re-draws the current frame after a grade/motion change without rebuilding the timeline.

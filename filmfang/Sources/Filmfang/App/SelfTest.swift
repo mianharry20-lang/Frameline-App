@@ -306,6 +306,15 @@ enum SelfTest {
         try makeVideo(slog, w: 320, h: 180, fps: 25, frames: 25, gray: grey) { _ in (0, 0, false, 1, 0) }
         var lm = try await MediaProbe.probe(slog)
         lm.inputOverride = .slog3Cine
+        // automatic exposure: S-Log3 shot normally stays, shot 2 stops bright comes back down
+        let evNormal = await MediaProbe.measureExposure(lm) ?? 99
+        let bright = dir.appendingPathComponent("slog-bright.mov")
+        try makeVideo(bright, w: 320, h: 180, fps: 25, frames: 25, gray: Transfer.slog3Encode(0.72)) { _ in (0, 0, false, 1, 0) }
+        var bm = try await MediaProbe.probe(bright)
+        bm.inputOverride = .slog3Cine
+        let evBright = await MediaProbe.measureExposure(bm) ?? 99
+        check("Auto exposure leaves normal S-Log3 alone", abs(evNormal) <= 0.3, String(format: "%+.1f", evNormal))
+        check("Auto exposure brings 2-stop-bright S-Log3 down", evBright < -1.4 && evBright > -2.6, String(format: "%+.1f", evBright))
 
         // --- build + export
         var ts = Sequence.make(from: sm, name: "Selects")

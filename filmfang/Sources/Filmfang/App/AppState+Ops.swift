@@ -297,6 +297,11 @@ extension AppState {
         status = "Grade pasted on \(ids.count) clip(s)."
     }
     func resetGrade() { updateGrade { $0 = Grade() }; selectedNode = colorClip?.grade.nodes.first?.id }
+    /// Automatic exposure for log / HLG footage (on by default) for the clip being coloured.
+    func setAutoExposure(_ on: Bool) {
+        guard let c = colorClip else { return }
+        edit(on ? "Auto exposure on" : "Auto exposure off") { p in if let i = p.media.firstIndex(where: { $0.id == c.mediaID }) { p.media[i].useAutoEV = on } }
+    }
     /// Puts a built-in look on the clip. Like Premiere's Creative look there is one look slot: choosing another
     /// look replaces the old one instead of stacking.
     func applyLook(_ index: Int) { setLook(index) }

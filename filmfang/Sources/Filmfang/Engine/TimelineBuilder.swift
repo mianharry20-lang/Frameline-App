@@ -114,7 +114,7 @@ enum TimelineBuilder {
                     }
                     trackIDs[c.id] = t.trackID
                     placed.append((c, start, start + frames))
-                    LiveStore.shared.set(c.id, LiveStore.Entry(grade: c.grade, input: m.input, motion: c.motion, rotation: m.rotation))
+                    LiveStore.shared.set(c.id, LiveStore.Entry(grade: c.grade.withBase(m.exposureOffset), input: m.input, motion: c.motion, rotation: m.rotation))
                 } catch {
                     warnings.append("“\(m.name)”: \(error.localizedDescription)")
                 }
@@ -178,10 +178,10 @@ enum TimelineBuilder {
                 for (vi, tr) in seq.videoTracks.enumerated() where !tr.hidden {
                     let act = placed.filter { $0.clip.track == vi && $0.start <= f0 && $0.end > f0 }.sorted { $0.clip.start < $1.clip.start }
                     guard let first = act.first, let tid = trackIDs[first.clip.id], let fm = media[first.clip.mediaID] else { continue }
-                    let a = RenderSource(trackID: tid, clipID: first.clip.id, entry: .init(grade: first.clip.grade, input: fm.input, motion: first.clip.motion, rotation: fm.rotation))
+                    let a = RenderSource(trackID: tid, clipID: first.clip.id, entry: .init(grade: first.clip.grade.withBase(fm.exposureOffset), input: fm.input, motion: first.clip.motion, rotation: fm.rotation))
                     if act.count >= 2, let tid2 = trackIDs[act[1].clip.id], let m2 = media[act[1].clip.mediaID] {
                         let inc = act[1].clip
-                        let b = RenderSource(trackID: tid2, clipID: inc.id, entry: .init(grade: inc.grade, input: m2.input, motion: inc.motion, rotation: m2.rotation))
+                        let b = RenderSource(trackID: tid2, clipID: inc.id, entry: .init(grade: inc.grade.withBase(m2.exposureOffset), input: m2.input, motion: inc.motion, rotation: m2.rotation))
                         let ts = act[1].start, te = first.end
                         layers.append(LayerSpec(a: a, b: b, transition: inc.transitionIn?.kind ?? .crossDissolve, tStart: r.time(ts), tEnd: r.time(te)))
                     } else {

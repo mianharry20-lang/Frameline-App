@@ -82,3 +82,8 @@ enum Looks {
         ("Black & White", { n in n.saturation = 0; n.contrast = 1.15 }),
     ]
 }
+
+extension Grade {
+    /// The same grade with the clip's automatic exposure added in front.
+    func withBase(_ ev: Double) -> Grade { if ev == 0 { return self }; var g = self; g.exposure += ev; return g }
+}

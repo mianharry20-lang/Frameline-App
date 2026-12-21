@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import CoreGraphics
 
 /// Reads what a video file is: size, rate, rotation (portrait), codec, bit depth, camera colour (log or not).
 enum MediaProbe {
@@ -76,7 +77,56 @@ enum MediaProbe {
         }
         if let model = meta["model"] { m.camera = model }
         if let r = meta["rotation"], let deg = Int(r), [90, 180, 270].contains(deg), m.fileRotation == 0 { m.fileRotation = deg }
+        if m.hasVideo, m.input.isLog { m.autoEV = await measureExposure(m) }
         return m
+    }
+
+    /// Log and HLG footage is often shot brighter than normal on purpose (cleaner shadows). Converted with the
+    /// camera's formula it then looks over-exposed. This looks at 7 frames and returns the exposure (stops) that
+    /// brings the middle of the picture to a normal level without blowing the highlights; 0 when it looks fine.
+    static func measureExposure(_ m: Media) async -> Double? {
+        let asset = AVURLAsset(url: m.url)
+        let g = AVAssetImageGenerator(asset: asset)
+        g.maximumSize = CGSize(width: 320, height: 320)
+        g.appliesPreferredTrackTransform = false
+        g.requestedTimeToleranceBefore = CMTime(seconds: 0.3, preferredTimescale: 600)
+        g.requestedTimeToleranceAfter = CMTime(seconds: 0.3, preferredTimescale: 600)
+        let curve: (Double) -> Double
+        switch m.input {
+        case .slog3, .slog3Cine: curve = Transfer.slog3
+        case .appleLog: curve = Transfer.appleLog
+        case .hlg: curve = Transfer.hlg
+        case .rec709: return nil
+        }
+        var lin = [Double](repeating: 0, count: 256)
+        for i in 0..<256 { lin[i] = max(0, curve(Double(i) / 255)) }
+        var values: [Double] = []
+        let d = max(0.1, m.duration)
+        for k in 0..<7 {
+            let t = d * (Double(k) + 0.5) / 7
+            guard let img = try? await g.image(at: CMTime(seconds: t, preferredTimescale: 600)).image else { continue }
+            let w = img.width, h = img.height
+            var buf = [UInt8](repeating: 0, count: w * h * 4)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return true
+            }
+            if !ok { continue }
+            for i in stride(from: 0, to: w * h * 4, by: 8) {
+                let code = 0.2126 * Double(buf[i]) + 0.7152 * Double(buf[i + 1]) + 0.0722 * Double(buf[i + 2])
+                values.append(lin[min(255, Int(code.rounded()))])
+            }
+        }
+        guard values.count > 100 else { return nil }
+        values.sort()
+        let median = max(1e-4, values[values.count / 2]), p99 = values[min(values.count - 1, Int(Double(values.count) * 0.99))]
+        var ev = log2(0.16 / median)                       // middle of a typical scene (dark suits, bright walls) to normal
+        if p99 * pow(2, ev) > 4 { ev = log2(4 / max(1e-4, p99)) }   // and the bright dress / lights must not burn out
+        ev = min(0.5, max(-3, ev))
+        let r = (ev * 10).rounded() / 10
+        return abs(r) < 0.25 ? 0 : r                       // normally exposed footage is left alone
     }
 
     static func rotation(of t: CGAffineTransform) -> Int {

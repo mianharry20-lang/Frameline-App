@@ -80,14 +80,14 @@ enum Exporter {
                            min(Double(size.width) / Double(seq.width), Double(size.height) / Double(seq.height))
                 for i in s.clips.indices where s.clips[i].kind == .video {
                     s.clips[i].motion.scale *= fill
-                    LiveStore.shared.set(s.clips[i].id, .init(grade: s.clips[i].grade, input: media[s.clips[i].mediaID]?.input ?? .rec709, motion: s.clips[i].motion, rotation: media[s.clips[i].mediaID]?.rotation ?? 0))
+                    LiveStore.shared.set(s.clips[i].id, .init(grade: s.clips[i].grade.withBase(media[s.clips[i].mediaID]?.exposureOffset ?? 0), input: media[s.clips[i].mediaID]?.input ?? .rec709, motion: s.clips[i].motion, rotation: media[s.clips[i].mediaID]?.rotation ?? 0))
                 }
             }
             s.width = Int(size.width); s.height = Int(size.height)
         }
         defer {   // put the live look back to the timeline's own values
             for c in seq.clips where c.kind == .video {
-                LiveStore.shared.set(c.id, .init(grade: c.grade, input: media[c.mediaID]?.input ?? .rec709, motion: c.motion, rotation: media[c.mediaID]?.rotation ?? 0))
+                LiveStore.shared.set(c.id, .init(grade: c.grade.withBase(media[c.mediaID]?.exposureOffset ?? 0), input: media[c.mediaID]?.input ?? .rec709, motion: c.motion, rotation: media[c.mediaID]?.rotation ?? 0))
             }
         }
         let built = await TimelineBuilder.build(s, media: media, renderSize: size, highQuality: true)
@@ -141,7 +141,7 @@ enum FrameGrabber {
             if let c = CIContext().createCGImage(r, from: r.extent) { img = c }
         }
         // log footage: show it converted so thumbnails look normal
-        if m.input.isLog, let cube = ColorEngine.cubeData(Grade(), input: m.input, dim: 24) {
+        if m.input.isLog, let cube = ColorEngine.cubeData(Grade().withBase(m.exposureOffset), input: m.input, dim: 24) {
             let ci = CIImage(cgImage: img, options: [.colorSpace: NSNull()])
             let f = CIFilter(name: "CIColorCube")!
             f.setValue(24, forKey: "inputCubeDimension"); f.setValue(cube, forKey: "inputCubeData"); f.setValue(ci, forKey: kCIInputImageKey)

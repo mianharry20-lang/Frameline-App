@@ -108,7 +108,7 @@ enum VideoCull {
         reader.add(out)
         guard reader.startReading() else { throw reader.error ?? NSError(domain: "Filmfang", code: 3) }
         let fps = max(1, m.fps)
-        let toDisplay = ColorEngine.inputTransform(m.input, convert: true, exposure: 0)
+        let toDisplay = ColorEngine.inputTransform(m.input, convert: true, exposure: m.exposureOffset)
         var lumaMap = [Float](repeating: 0, count: 256)
         for i in 0..<256 { let v = Double(i) / 255; lumaMap[i] = Float(toDisplay((v, v, v)).1) }
         var frames: [Sample] = []
