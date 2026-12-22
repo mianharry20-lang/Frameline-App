@@ -191,8 +191,11 @@ struct FFButtonStyle: ButtonStyle {
                 .background(
                     RoundedRectangle(cornerRadius: 6).fill(active ? FF.accentGradient
                                                          : AnyShapeStyle(Color.white.opacity(c.isPressed ? 0.16 : (hover ? 0.12 : 0.07)))))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? FF.accent.opacity(0.9) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
-                
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? Color.white.opacity(0.35) : Color.white.opacity(hover ? 0.28 : 0.15), lineWidth: 1))
+                // inner top shine, like light on glass
+                .overlay(RoundedRectangle(cornerRadius: 6).fill(FF.grad(Color.white.opacity(active ? 0.22 : (hover ? 0.10 : 0.05)), .clear)).padding(1).allowsHitTesting(false))
+                // soft light from the button: violet-blue when active, faint on hover
+                .ffGlow(active ? FF.accent.opacity(c.isPressed ? 0.75 : 0.5) : (hover ? FF.violet.opacity(0.35) : .clear), radius: active ? 10 : 7)
                 .foregroundStyle(active ? Color.white : FF.text)
                 .scaleEffect(c.isPressed ? 0.97 : 1)
                 .animation(.easeOut(duration: 0.15), value: hover)
@@ -213,7 +216,7 @@ struct IconButton: View {
             Image(systemName: icon).font(.system(size: 12)).frame(width: 26, height: 22)
                 .foregroundStyle(active ? FF.accent : FF.text)
                 .background(RoundedRectangle(cornerRadius: 5).fill(active ? FF.accentDim.opacity(0.6) : Color.white.opacity(hover ? 0.10 : 0)))
-                
+                .ffGlow(active ? FF.accent.opacity(0.55) : (hover ? FF.violet.opacity(0.3) : .clear), radius: 6)
                 .animation(.easeOut(duration: 0.12), value: hover)
         }
         .buttonStyle(.plain).help(help)
