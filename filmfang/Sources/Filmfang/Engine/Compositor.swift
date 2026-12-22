@@ -56,6 +56,8 @@ class FFCompositor: NSObject, AVVideoCompositing {
     static let ciContext: CIContext = {
         let opts: [CIContextOption: Any] = [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(),
                                             .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]
+        // virtual Macs without a usable GPU (build servers) crash loading Metal kernels: render in software there
+        if FF.safeUI { var o = opts; o[.useSoftwareRenderer] = true; return CIContext(options: o) }
         if let dev = MTLCreateSystemDefaultDevice() { return CIContext(mtlDevice: dev, options: opts) }
         return CIContext(options: opts)
     }()
