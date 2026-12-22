@@ -122,4 +122,30 @@ Rules 8 wali branch aur v0.3 jor di gayi hain. Shake ki sakht limit (0.0050), je
 - Filmfang aur Premiere Pro 2027 dono mein check: 82 + 6, awaz 82, koi gap nahi.
 - Self-test: sab pass.
 
-Abhi baqi: couple shoot mein baat-cheet ki pehchan, 4794 ki katai (4.9 se 6.1 s), shots ke aakhir ka halka hilna, aur purane project ka khulte hi dobara cull hona.
+Abhi baqi: 4794 ki katai (4.9 se 6.1 s), shots ke aakhir ka halka hilna, aur purane project ka khulte hi dobara cull hona.
+
+## v0.5, rules 11: couple shoot mein baat-cheet (22 Dec 2026)
+
+Ab har chehra (sirf sab se bara nahi) 15 dafa per second dekha jata hai, aur munh ke asal pixels ki harkat naak se compare hoti hai. Baat tab mani jati hai jab 1.5 s ke andar munh naak se zyada hile, kam se kam do dafa alag alag khule aur beech mein taqreeban band ho. Hansi, muskurahat, sar ghumana aur side pose baat nahi mane jate.
+
+77 clips "couple shoot" ke taur par cull hue. Baat 9 clips mein kati, 1 s se lambi:
+
+| Clip | Kata |
+|---|---|
+| 4792 | 0 se 3.2 s |
+| 4796 | 0 se 4.0 s, 6.6 se 10.9 s |
+| 4803 | 0 se 2.6 s |
+| 4818 | 4.9 se 7.3 s |
+| 4824 | 10.4 se 12.4 s, 15.7 se 18.0 s |
+| 4829 | 67.2 se 71.2 s |
+| 4915 | 12.2 s se aakhir tak |
+| 4916 | 15.5 s se aakhir tak |
+| 4947 | 7.8 se 10.0 s |
+
+- Aankh se 15 baat wale hisse chune the: 11 pakre gaye, 4 reh gaye (4802 ka 3 se 4.9 s, 4796 ka 3.9 se 5 s, 4916 ka 12.9 se 13.6 s, 4947 ka 4.3 se 5.1 s). Aakhri clips ki baat mukhtasar hai.
+- Hansi wale hisse (4820, 4871) poore bache. Aankh se dekhi strips mein kisi hansi, muskurahat ya bose ko baat nahi samjha gaya.
+- Chehra tasveer ki unchai ke 7% se chhota ho to faisla nahi hota. Bina is had ke 4802 aur 4827 mein khamosh log ghalat kate the.
+- Portrait aur ghumai hui video (90, 180, 270) mein bhi pakarta hai.
+- Events ka natija nahi badalta, aur unhein dobara cull nahi kiya jata. Couple shoot ka cull taqreeban 1.7 guna waqt leta hai (77 clips: 6 min, event mein 3.5 min).
+- Self-test: sab pass, hansi, sar ghumane aur side pose ke naye tests samet.
+- Awaz nahi suni gayi; label sirf tasveer dekh kar hain. Rule isi shaadi par bana aur isi par jancha gaya, is liye asal couple shoot par dekhna baqi hai.

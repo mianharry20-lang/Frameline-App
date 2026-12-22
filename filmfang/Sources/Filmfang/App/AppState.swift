@@ -236,7 +236,7 @@ final class AppState: ObservableObject {
             scheduleBuild()
             // AI cull results made with older rules are redone, so a new version never shows the old verdicts
             // (clips whose Keep/Drop the editor changed by hand keep those decisions)
-            let stale = project.media.filter { ($0.cull?.engine ?? CullResult.currentEngine) < CullResult.currentEngine && $0.cull?.edited != true }.map(\.id)
+            let stale = project.media.filter { $0.cull?.isOutdated == true }.map(\.id)
             for i in project.media.indices where stale.contains(project.media[i].id) { project.media[i].cull = nil }
             let ready = stale.filter { id in project.media.first { $0.id == id }?.isAvailable == true }
             // exposure first: the culling judges "too dark / too bright" on the corrected picture

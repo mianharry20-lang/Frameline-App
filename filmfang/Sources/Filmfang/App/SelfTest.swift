@@ -239,12 +239,29 @@ enum SelfTest {
         // rules v9: scene from the folder name; talking faces are cut in couple shoots, kept on stage
         check("Scene from folder: couple shoot", SceneKind.guess("/Volumes/NAS/Ali Sara/Pre Wedding Shoot/A001.MP4") == .shoot)
         check("Scene from folder: stage", SceneKind.guess("/Volumes/NAS/Ali Sara/Mehndi/Stage/A002.MP4") == .event)
-        var talkFaces: [FaceSample] = []
-        for i in 0..<150 { var f = FaceSample(t: Double(i) / 15); f.count = 2; f.size = 0.3; f.mouth = i >= 30 && i < 90 ? 0.03 + 0.16 * abs(sin(Double(i) * 1.3)) : 0.03; f.eyes = 0.3; talkFaces.append(f) }
+        // one person, 10 s: mouth(i) = (how much the mouth moves, nose moves, lips open %, lips width %)
+        func person(_ mouth: (Int) -> (Double, Double, Double, Double)) -> [MouthTrack] {
+            [MouthTrack(samples: (0..<150).map { i in
+                let m = mouth(i)
+                return MouthSample(t: Double(i) / 15, x: 0.5, y: 0.6, size: 0.2, motion: m.0, still: m.1, open: m.2, width: m.3, frontal: true)
+            })]
+        }
+        let rhythm = [1.0, 2, 4, 6, 5, 3, 2, 3, 5, 6, 4, 2]                    // like clip 4792: opens and nearly closes
+        let talks = person { i in i >= 30 && i < 90 ? (0.23, 0.10, rhythm[i % 12], 31) : (0.13, 0.08, 1, 30) }
+        let laughs = person { i in i >= 30 && i < 90 ? (0.23, 0.10, 7 + rhythm[i % 12] / 3, 41) : (0.13, 0.08, 1, 32) }
+        let headTurn = person { i in i >= 30 && i < 90 ? (0.38, 0.25, rhythm[i % 12], 30) : (0.13, 0.08, 1, 30) }
+        let sideways = person { i in i >= 30 && i < 90 ? (0.30, 0.13, rhythm[i % 12], 15) : (0.13, 0.08, 1, 15) }
         let still = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: 0.85) }
-        let shootR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .shoot)
-        let stageR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .event)
+        let shootR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), mouths: talks, scene: .shoot)
+        let stageR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), mouths: talks, scene: .event)
         check("Couple shoot: talking to the camera is cut", shootR.segments.contains { !$0.good && $0.reasons.contains("talking to camera") && $0.start < 3 && $0.end > 5 }, shootR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))\($0.reasons)" }.joined(separator: " "))
+        for (name, who) in [("a laugh", laughs), ("a turning head", headTurn), ("a face in profile", sideways)] {
+            let r = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), mouths: who, scene: .shoot)
+            check("Couple shoot: \(name) is not talking", abs(r.keepSeconds - 10) < 0.05, "\(r.keepSeconds) s kept")
+        }
+        var older = CullResult(); older.engine = 10; older.scene = "event"
+        var olderShoot = older; olderShoot.scene = "shoot"
+        check("New talking rules redo couple shoots only", !older.isOutdated && olderShoot.isOutdated)
         check("Stage: talking is fine", abs(stageR.keepSeconds - 10) < 0.05, "\(stageR.keepSeconds) s")
         // a sudden jerk (camera jumps and stops in 0.2 s) is cut even though the clip is steady otherwise
         let jerky = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: $0 >= 70 && $0 < 73 ? 0.03 : 0, dy: 0, detail: 0.85) }

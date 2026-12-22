@@ -33,10 +33,13 @@ struct CullResult: Codable, Hashable {
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 10
+    static let currentEngine = 11
 }
 
 extension CullResult {
+    /// Made with older rules, and the new ones could judge this clip differently. (Rules 11 changed couple shoots only.)
+    var isOutdated: Bool { !edited && engine < (scene == SceneKind.shoot.rawValue ? CullResult.currentEngine : 10) }
+
     private enum CodingKeys: String, CodingKey {
         case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames, edited, scene, faceQ
     }
@@ -98,13 +101,12 @@ enum SceneKind: String, Codable {
     }
 }
 
-/// The biggest face in a frame (Vision): size, where it looks, how open the mouth and eyes are.
+/// The biggest face in a frame (Vision): size, where it looks, how open the eyes are.
 struct FaceSample {
     var t: Double
     var count = 0
     var size = 0.0        // face height / frame height
     var yaw = 0.0, pitch = 0.0
-    var mouth = -1.0      // inner lips opening / face height
     var eyes = -1.0       // eye height / width (closed ≈ 0.1, open ≈ 0.3)
 }
 
@@ -144,14 +146,14 @@ enum VideoCull {
         let asset = AssetCache.shared.asset(m.path)
         var res = CullResult()
         var samples: [Sample] = []
-        var faces: [FaceSample] = []
+        var faces: [FaceSample] = [], mouths: [MouthTrack] = []
         let kind: SceneKind = settings.mode == .shoot ? .shoot : (settings.mode == .event ? .event : SceneKind.guess(m.path))
         if m.hasVideo, let vt = await AssetCache.shared.videoTrack(m.path) {
-            (samples, faces) = try await Background.run(Background.cull, throwing: { try readVideo(asset, vt, media: m, faces: true, progress: progress) })
+            (samples, faces, mouths) = try await Background.run(Background.cull, throwing: { try readVideo(asset, vt, media: m, faces: true, talking: kind == .shoot, progress: progress) })
         }
         var audio: [(Double, Double)] = []
         if m.hasAudio, let at = await AssetCache.shared.audioTrack(m.path) { audio = await Background.run(Background.cull) { (try? readAudio(asset, at)) ?? [] } }
-        res = evaluate(samples: samples, audio: audio, duration: m.duration, settings: settings, keepWhole: keepWhole, faces: faces, scene: kind)
+        res = evaluate(samples: samples, audio: audio, duration: m.duration, settings: settings, keepWhole: keepWhole, faces: faces, mouths: mouths, scene: kind)
         progress(1)
         return res
     }
@@ -161,7 +163,7 @@ enum VideoCull {
     /// Reads EVERY frame of the clip at its own frame rate (50, 60, 100, 120 fps…): nothing is skipped, so a jerk
     /// or a zoom to the next person is seen on the frame where it happens. Per frame: brightness, plain sharpness,
     /// camera shift against the previous frame, how much the picture changed in the last 0.33 s and fine detail.
-    private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, faces: Bool, progress: (Double) -> Void) throws -> ([Sample], [FaceSample]) {
+    private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, faces: Bool, talking: Bool, progress: (Double) -> Void) throws -> ([Sample], [FaceSample], [MouthTrack]) {
         let reader = try AVAssetReader(asset: asset)
         let aspect = Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))
         // focus is judged on real detail: decode with the short side at up to 960 px (a 320 px picture looks sharp even
@@ -193,9 +195,10 @@ enum VideoCull {
         var g = [Float](repeating: 0, count: gw * gh)
         var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
         var coarse = [Float](repeating: 0, count: cw * chh)
-        // faces 5 times a second (who looks where, is the mouth moving, are the eyes open)
+        // faces 5 times a second (who looks where, are the eyes open); in couple shoots 15 times, to see who talks
         var faceSamples: [FaceSample] = []
-        let faceStep = max(1, Int((fps / 5).rounded()))
+        let faceStep = max(1, Int((fps / (talking ? MouthReader.perSecond : 5)).rounded()))
+        let mouths = MouthReader()
         let orient: CGImagePropertyOrientation = m.rotation == 90 ? .right : (m.rotation == 180 ? .down : (m.rotation == 270 ? .left : .up))
         while let sb = out.copyNextSampleBuffer() {
             if cancelAll { reader.cancelReading(); throw CancellationError() }
@@ -282,7 +285,13 @@ enum VideoCull {
                 for k in 0..<6 { best = max(best, detailRatio(p + (k / 3) * th * stride + (k % 3) * tw, width: tw, height: th, stride: stride, border: 0)) }
             }
             frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail, changeSpread: spread, bestDetail: best))
-            if faces, (frames.count - 1) % faceStep == 0 { faceSamples.append(faceSample(pb, orientation: orient, t: t)) }
+            if faces, (frames.count - 1) % faceStep == 0 {
+                autoreleasepool {
+                    let (f, all) = faceSample(pb, orientation: orient, t: t)
+                    faceSamples.append(f)
+                    if talking { mouths.add(pb, orientation: orient, faces: all, t: t) }
+                }
+            }
             if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
@@ -301,15 +310,15 @@ enum VideoCull {
         if let firstKnown = frames.first(where: { $0.change >= 0 })?.change {
             for i in frames.indices where frames[i].change < 0 { frames[i].change = firstKnown }
         } else { for i in frames.indices { frames[i].change = 0 } }
-        return (frames, faceSamples)
+        return (frames, faceSamples, mouths.tracks)
     }
 
     /// The biggest face in the frame, from Apple's Vision face landmarks.
-    static func faceSample(_ pb: CVPixelBuffer, orientation: CGImagePropertyOrientation, t: Double) -> FaceSample {
+    static func faceSample(_ pb: CVPixelBuffer, orientation: CGImagePropertyOrientation, t: Double) -> (FaceSample, [VNFaceObservation]) {
         var f = FaceSample(t: t)
         let req = VNDetectFaceLandmarksRequest()
         let h = VNImageRequestHandler(cvPixelBuffer: pb, orientation: orientation, options: [:])
-        guard (try? h.perform([req])) != nil, let all = req.results, !all.isEmpty else { return f }
+        guard (try? h.perform([req])) != nil, let all = req.results, !all.isEmpty else { return (f, []) }
         let faces = all.sorted { $0.boundingBox.height > $1.boundingBox.height }
         let big = faces[0]
         f.count = faces.filter { $0.boundingBox.height > 0.06 }.count
@@ -323,11 +332,10 @@ enum VideoCull {
             return ((xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0))
         }
         if let lm = big.landmarks {
-            if let m = spread(lm.innerLips) { f.mouth = m.1 }
             let eyes = [spread(lm.leftEye), spread(lm.rightEye)].compactMap { $0 }.filter { $0.0 > 0 }.map { $0.1 / $0.0 }
             if !eyes.isEmpty { f.eyes = eyes.reduce(0, +) / Double(eyes.count) }
         }
-        return f
+        return (f, all)
     }
 
     /// How much fine detail the picture holds compared with coarse detail, independent of contrast and content:
@@ -451,7 +459,7 @@ enum VideoCull {
     }
 
     static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil,
-                         faces: [FaceSample] = [], scene: SceneKind = .event) -> CullResult {
+                         faces: [FaceSample] = [], mouths: [MouthTrack] = [], scene: SceneKind = .event) -> CullResult {
         var res = CullResult()
         res.scene = scene.rawValue
         res.settingsKey = s.key
@@ -541,36 +549,14 @@ enum VideoCull {
                 let before = samples[max(0, i - fk)].luma, after = samples[min(n - 1, i + fk)].luma
                 return l - before > 0.1 && l - after > 0.1
             }
-            // faces: nearest face sample for every frame; talking = the biggest face's mouth keeps opening and closing
+            // couple shoot: who talks when (one word is fine, a laugh as well)
             var talking = [Bool](repeating: false, count: n), frontal = talking
-            if !faces.isEmpty {
-                let fs = faces.sorted { $0.t < $1.t }
-                var j = 0
-                var mouthAt = [Double](repeating: -1, count: n)
-                for i in 0..<n {
-                    let t = samples[i].t
-                    while j + 1 < fs.count, abs(fs[j + 1].t - t) <= abs(fs[j].t - t) { j += 1 }
-                    let f = fs[j]
-                    guard abs(f.t - t) < 0.35, f.count > 0, f.size > 0.10 else { continue }
-                    frontal[i] = abs(f.yaw) < 0.3 && abs(f.pitch) < 0.35
-                    mouthAt[i] = f.mouth
-                }
-                let w = max(2, Int(rate * 0.6))
-                for i in 0..<n where mouthAt[i] >= 0 {
-                    let win = mouthAt[max(0, i - w)...min(n - 1, i + w)].filter { $0 >= 0 }
-                    guard win.count >= Int(Double(w) * 1.2) else { continue }
-                    let mean = win.reduce(0, +) / Double(win.count)
-                    let sd = (win.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(win.count)).squareRoot()
-                    talking[i] = sd > 0.035 && (win.max() ?? 0) > 0.08
-                }
-                // only talking that lasts 1 s or more (a smile or one word is fine)
-                var i = 0
-                while i < n {
-                    guard talking[i] else { i += 1; continue }
-                    var e = i
-                    while e + 1 < n, talking[e + 1] { e += 1 }
-                    if samples[e].t - samples[i].t < 1.0 { for x in i...e { talking[x] = false } }
-                    i = e + 1
+            if scene == .shoot {
+                for part in mouths.flatMap(Talking.parts) {
+                    for i in 0..<n where samples[i].t >= part.start && samples[i].t <= part.end {
+                        talking[i] = true
+                        if part.frontal { frontal[i] = true }
+                    }
                 }
             }
             // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip

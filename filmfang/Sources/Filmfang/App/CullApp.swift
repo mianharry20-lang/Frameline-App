@@ -91,7 +91,7 @@ struct CullRoot: View {
             Button { app.importPanel() } label: { Label("Import footage", systemImage: "square.and.arrow.down") }
                 .buttonStyle(FFButtonStyle())
             Button {
-                let todo = clips.filter { $0.cull == nil || ($0.cull!.engine < CullResult.currentEngine && !$0.cull!.edited) }
+                let todo = clips.filter { $0.cull == nil || $0.cull!.isOutdated }
                 app.analyze((todo.isEmpty ? clips : todo).map(\.id))
             } label: { Label(running ? "Culling…" : "Cull", systemImage: "wand.and.stars").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 8) }
                 .buttonStyle(FFButtonStyle(active: true)).disabled(clips.isEmpty || running)
