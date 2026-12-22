@@ -75,7 +75,7 @@ struct CullRoot: View {
         let total = clips.reduce(0) { $0 + $1.duration }
         let running = !app.cullRunning.isEmpty
         return HStack(spacing: 12) {
-            Image(systemName: "scissors").foregroundStyle(FF.accent)
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 22, height: 22)
             Text("Shotfang").font(.system(size: 13, weight: .bold))
             Menu(app.project.name) {
                 Button("New session…") { NewProjectPrompt.ask(app) }
