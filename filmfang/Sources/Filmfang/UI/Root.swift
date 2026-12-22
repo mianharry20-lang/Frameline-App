@@ -19,7 +19,7 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             PageBar()
         }
-        .background(FF.bgSolid.ignoresSafeArea())
+        .background(ZStack { CrystalBackdrop(page: app.page); FF.bg }.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .font(FF.font)
         .foregroundStyle(FF.text)

@@ -55,7 +55,7 @@ struct CullRoot: View {
             topBar
             CullPage(standalone: true, onSend: { showSend = true })
         }
-        .background(FF.bgSolid.ignoresSafeArea())
+        .background(ZStack { CrystalBackdrop(page: .media); FF.bg }.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showSend) { SendSheet().environmentObject(app) }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in

@@ -17,13 +17,13 @@ enum FF {
     // (violet → blue → mint) for active buttons, selections and kept shots; amber for the playhead.
     static let night = c(0x121218)
     static let bgSolid = c(0x15151C)
-    static let bg = c(0x15151C)
-    static let panel = c(0x1B1B24)
-    static let panel2 = c(0x22222C)
-    static let header = c(0x1E1E27)
-    static let well = c(0x0E0E13)
-    static let line = c(0x0B0B10)
-    static let glassEdge = Color.white.opacity(0.10)
+    static let bg = c(0x101018, 0.28)            // tint over the moving crystal backdrop
+    static let panel = c(0x1B1B28, 0.55)         // glass: the backdrop shows through
+    static let panel2 = c(0x262636, 0.50)
+    static let header = c(0x22222F, 0.45)
+    static let well = c(0x07070C, 0.60)
+    static let line = Color.white.opacity(0.08)
+    static let glassEdge = Color.white.opacity(0.16)
     static let text = c(0xE2E2EA)
     static let dim = c(0x9D9DB0)
     static let faint = c(0x62627A)
@@ -43,8 +43,17 @@ enum FF {
     static let small = Font.system(size: 10)
     static let mono = Font.system(size: 11, design: .monospaced)
 
-    /// Backdrop (flat, Premiere style; kept as a function for the phone app).
-    static func palette(_ p: Page) -> [Color] { [bgSolid, panel, panel, panel] }
+    /// Crystal backdrop: slowly drifting glows in the logo's colours (base, glow 1, glow 2, glow 3). The Color page is
+    /// calmer so colour can still be judged.
+    static func palette(_ p: Page) -> [Color] {
+        let v = c(0x4A2FB0), b = c(0x1F5FC0), m = c(0x1C8F78)
+        switch p {
+        case .color: return [night, c(0x2A2448), c(0x1E2A48), c(0x1E3A38)]
+        case .audio: return [night, m, b, v]
+        case .edit: return [night, b, v, m]
+        default: return [night, v, b, m]
+        }
+    }
     static func tint(_ p: Page) -> Color { accent }
     /// The logo's gradient, violet → blue → mint (flat blue in safe mode): active buttons, selections, kept parts.
     static var accentGradient: AnyShapeStyle {
@@ -137,7 +146,12 @@ struct GlassPanel: ViewModifier {
     var radius: CGFloat = 0
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: radius).fill(FF.panel))
+            .background(
+                ZStack {
+                    if !FF.safeUI { RoundedRectangle(cornerRadius: radius).fill(.ultraThinMaterial) }
+                    RoundedRectangle(cornerRadius: radius).fill(FF.panel)
+                    RoundedRectangle(cornerRadius: radius).fill(FF.grad(Color.white.opacity(0.07), .clear))
+                })
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(FF.glassEdge, lineWidth: radius > 0 ? 1 : 0))
     }
 }
@@ -155,7 +169,7 @@ struct PanelHeader<Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 8).frame(height: 26)
-        .background(Rectangle().fill(FF.header))
+        .background(Rectangle().fill(FF.grad(Color.white.opacity(0.10), Color.white.opacity(0.03))))
         .overlay(alignment: .bottom) { Rectangle().fill(FF.line).frame(height: 1) }
     }
 }
