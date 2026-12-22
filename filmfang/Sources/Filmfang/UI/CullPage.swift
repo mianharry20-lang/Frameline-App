@@ -186,7 +186,7 @@ struct CullBar: View {
                 Rectangle().fill(FF.well)
                 if let c = media.cull {
                     ForEach(Array(c.segments.enumerated()), id: \.offset) { _, s in
-                        Rectangle().fill(s.good ? FF.good.opacity(0.75) : FF.bad.opacity(0.55))
+                        Rectangle().fill(s.good ? FF.accentGradient : AnyShapeStyle(FF.bad.opacity(0.55)))
                             .frame(width: max(1, g.size.width * CGFloat(s.duration / d)), height: 26)
                             .offset(x: g.size.width * CGFloat(s.start / d), y: 4)
                             .help(s.good ? "Good: \(String(format: "%.1f", s.duration)) s" : s.reasons.joined(separator: ", "))
@@ -232,7 +232,7 @@ struct MiniBar: View {
             ZStack(alignment: .leading) {
                 Rectangle().fill(FF.well)
                 ForEach(Array(result.segments.enumerated()), id: \.offset) { _, s in
-                    Rectangle().fill(s.good ? FF.good : FF.bad.opacity(0.6))
+                    Rectangle().fill(s.good ? FF.accentGradient : AnyShapeStyle(FF.bad.opacity(0.6)))
                         .frame(width: max(1, g.size.width * CGFloat(s.duration / max(0.01, duration))))
                         .offset(x: g.size.width * CGFloat(s.start / max(0.01, duration)))
                 }

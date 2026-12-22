@@ -13,29 +13,30 @@ enum FF {
     private static func c(_ hex: UInt32, _ a: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255).opacity(a)
     }
-    // Premiere Pro look: flat neutral greys, one blue accent. Only the floating tab bar keeps the crystal glass
-    // with its violet → blue pill.
-    static let night = c(0x1A1A1A)
-    static let bgSolid = c(0x1D1D1D)
-    static let bg = c(0x1D1D1D)
-    static let panel = c(0x232323)
-    static let panel2 = c(0x2A2A2A)
-    static let header = c(0x262626)
-    static let well = c(0x151515)
-    static let line = c(0x0E0E0E)
+    // Shotfang / Filmfang look: flat dark indigo-grey panels (simple, Premiere-like) with the logo's gradient
+    // (violet → blue → mint) for active buttons, selections and kept shots; amber for the playhead.
+    static let night = c(0x121218)
+    static let bgSolid = c(0x15151C)
+    static let bg = c(0x15151C)
+    static let panel = c(0x1B1B24)
+    static let panel2 = c(0x22222C)
+    static let header = c(0x1E1E27)
+    static let well = c(0x0E0E13)
+    static let line = c(0x0B0B10)
     static let glassEdge = Color.white.opacity(0.10)
-    static let text = c(0xDADADA)
-    static let dim = c(0x9C9C9C)
-    static let faint = c(0x666666)
-    static let accent = c(0x2D8CEB)          // Premiere blue
+    static let text = c(0xE2E2EA)
+    static let dim = c(0x9D9DB0)
+    static let faint = c(0x62627A)
+    static let violet = c(0x965AFF)
+    static let accent = c(0x2887FF)          // the gradient's blue (solid uses)
     static let accent2 = c(0x5C9EFF)
-    static let violet = c(0x7A6CFF)
-    static let mint = c(0x8FF0D2)
-    static let accentDim = c(0x1E4F80)
-    static let playhead = c(0x2D8CEB)
-    static let videoClip = c(0x8A7FD6)        // Premiere-like lavender video clips
-    static let audioClip = c(0x3FA06E)        // green audio clips
-    static let good = c(0x46C267)
+    static let mint = c(0x3CE1B9)
+    static let amber = c(0xFFBE5A)
+    static let accentDim = c(0x1F3E73)
+    static let playhead = c(0xFFBE5A)
+    static let videoClip = c(0x6A5BE0)
+    static let audioClip = c(0x23A98C)
+    static let good = c(0x3CE1B9)
     static let bad = c(0xE5534B)
     static let warn = c(0xF2BD4D)
     static let font = Font.system(size: 11)
@@ -45,12 +46,12 @@ enum FF {
     /// Backdrop (flat, Premiere style; kept as a function for the phone app).
     static func palette(_ p: Page) -> [Color] { [bgSolid, panel, panel, panel] }
     static func tint(_ p: Page) -> Color { accent }
-    /// Solid blue for active buttons, like Premiere.
-    static var accentGradient: AnyShapeStyle { AnyShapeStyle(accent) }
-    /// Violet → blue for the crystal tab bar's pill (flat violet in safe mode).
-    static var tabGradient: AnyShapeStyle {
-        safeUI ? AnyShapeStyle(violet) : AnyShapeStyle(LinearGradient(colors: [violet, accent2], startPoint: .leading, endPoint: .trailing))
+    /// The logo's gradient, violet → blue → mint (flat blue in safe mode): active buttons, selections, kept parts.
+    static var accentGradient: AnyShapeStyle {
+        safeUI ? AnyShapeStyle(accent) : AnyShapeStyle(LinearGradient(colors: [violet, accent, mint], startPoint: .leading, endPoint: .trailing))
     }
+    /// Same gradient for the crystal tab bar's pill.
+    static var tabGradient: AnyShapeStyle { accentGradient }
 
     /// Virtual Macs (paravirtual GPU, e.g. build servers) cannot load SwiftUI's Metal shaders for gradients,
     /// glows and blurs and would crash; there Filmfang draws the same layout with flat colours.
