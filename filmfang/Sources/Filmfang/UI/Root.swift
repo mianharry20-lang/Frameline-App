@@ -9,7 +9,7 @@ struct RootView: View {
             Group {
                 switch app.page {
                 case .media: MediaPage()
-                case .cut: MediaPage()      // culling is its own app now (Filmfang Cull)
+                case .cut: MediaPage()      // culling is its own app now (Shotfang)
                 case .edit: EditPage()
                 case .color: ColorPage()
                 case .audio: AudioPage()

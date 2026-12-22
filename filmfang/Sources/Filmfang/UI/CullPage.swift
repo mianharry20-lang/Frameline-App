@@ -4,7 +4,7 @@ import AVFoundation
 
 struct CullPage: View {
     @EnvironmentObject var app: AppState
-    var standalone = false              // inside the Filmfang Cull app
+    var standalone = false              // inside the Shotfang app
     var onSend: () -> Void = {}
     @ObservedObject var thumbs = Thumbs.shared
     @State private var current: UUID? = nil

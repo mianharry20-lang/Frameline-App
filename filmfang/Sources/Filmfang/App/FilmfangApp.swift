@@ -19,7 +19,7 @@ struct FilmfangMain {
             SelfTest.runAndExit(report: out)
         }
         if AppMode.isCull {
-            ProjectStore.subfolder = "Filmfang Cull Sessions"
+            ProjectStore.subfolder = "Shotfang Sessions"
             FilmfangCullApp.main()
         } else {
             FilmfangApp.main()
@@ -30,7 +30,7 @@ struct FilmfangMain {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static weak var state: AppState?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    /// Projects sent from Filmfang Cull (or double-clicked .filmfang files) open in the running editor.
+    /// Projects sent from Shotfang (or double-clicked .filmfang files) open in the running editor.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let u = urls.first(where: { $0.pathExtension == "filmfang" }) else { return }
         Task { @MainActor in

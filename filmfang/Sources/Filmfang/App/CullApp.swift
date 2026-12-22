@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 import AVFoundation
 
-/// "Filmfang Cull": a separate app for culling only. Import footage, press Cull, see how many shots are usable,
+/// "Shotfang": a separate app for culling only. Import footage, press Cull, see how many shots are usable,
 /// then send the good parts as a timeline to Premiere Pro (XML) or to Filmfang. It is the same program as Filmfang,
 /// started from its own app bundle (its own name, icon and settings).
 enum AppMode {
-    static let cullBundleID = "com.shotbyharis.filmfang.cull"
+    static let cullBundleID = "com.shotbyharis.shotfang"
     static let isCull: Bool = Bundle.main.bundleIdentifier == cullBundleID || CommandLine.arguments.contains("--cull-app")
 }
 
@@ -19,7 +19,7 @@ struct FilmfangCullApp: App {
     @StateObject private var app = AppState()
 
     var body: some Scene {
-        WindowGroup("Filmfang Cull") {
+        WindowGroup("Shotfang") {
             CullRoot()
                 .environmentObject(app)
                 .frame(minWidth: 1100, minHeight: 680)
@@ -76,7 +76,7 @@ struct CullRoot: View {
         let running = !app.cullRunning.isEmpty
         return HStack(spacing: 12) {
             Image(systemName: "scissors").foregroundStyle(FF.accent)
-            Text("Filmfang Cull").font(.system(size: 13, weight: .bold))
+            Text("Shotfang").font(.system(size: 13, weight: .bold))
             Menu(app.project.name) {
                 Button("New session…") { NewProjectPrompt.ask(app) }
                 Button("Open session…") { openProjectPanel(app) }

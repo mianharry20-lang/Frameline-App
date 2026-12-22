@@ -4,10 +4,10 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleExecutable</key><string>Filmfang</string>
-	<key>CFBundleIdentifier</key><string>com.shotbyharis.filmfang.cull</string>
+	<key>CFBundleIdentifier</key><string>com.shotbyharis.shotfang</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Filmfang Cull</string>
-	<key>CFBundleDisplayName</key><string>Filmfang Cull</string>
+	<key>CFBundleName</key><string>Shotfang</string>
+	<key>CFBundleDisplayName</key><string>Shotfang</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>
 	<key>CFBundleVersion</key><string>1</string>

@@ -210,7 +210,7 @@ enum ProjectStore {
         try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
         return f
     }
-    /// "Filmfang Projects" for the editor, "Filmfang Cull Sessions" for the culling app.
+    /// "Filmfang Projects" for the editor, "Shotfang Sessions" for the culling app.
     static var subfolder = "Filmfang Projects"
     /// Where the editor keeps its projects (the culling app saves the timelines it sends to Filmfang there).
     static var editorFolder: URL {

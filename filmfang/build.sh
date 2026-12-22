@@ -8,7 +8,7 @@ swift build -c release $ARCHS
 BIN="$(swift build -c release $ARCHS --show-bin-path)/Filmfang"
 rm -rf dist
 mkdir -p dist
-# Two apps from one program: the editor (Filmfang) and the culling app (Filmfang Cull, its own name, icon and settings)
+# Two apps from one program: the editor (Filmfang) and the culling app (Shotfang, its own name, icon and settings)
 make_app() {   # $1 app name, $2 Info.plist, $3 icon png
   local APP="dist/$1.app"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -27,8 +27,8 @@ make_app() {   # $1 app name, $2 Info.plist, $3 icon png
   codesign --verify --verbose "$APP"
 }
 make_app "Filmfang" Resources/Info.plist Resources/icon-1024.png
-make_app "Filmfang Cull" Resources/Info-Cull.plist Resources/icon-cull-1024.png
+make_app "Shotfang" Resources/Info-Cull.plist Resources/icon-cull-1024.png
 lipo -info "dist/Filmfang.app/Contents/MacOS/Filmfang"
 cp Resources/INSTALL.txt "dist/How to install.txt"
-(cd dist && mkdir -p pack && cp -R Filmfang.app "Filmfang Cull.app" "How to install.txt" pack/ && cd pack && ditto -c -k --sequesterRsrc . ../Filmfang-mac.zip) && rm -rf dist/pack
+(cd dist && mkdir -p pack && cp -R Filmfang.app "Shotfang.app" "How to install.txt" pack/ && cd pack && ditto -c -k --sequesterRsrc . ../Filmfang-mac.zip) && rm -rf dist/pack
 ls -la dist

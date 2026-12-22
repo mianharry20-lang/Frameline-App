@@ -76,13 +76,13 @@ jobs:
             wait $P || true; kill $W 2>/dev/null || true; tail -3 shots_nobg.log
           fi
           ls -la shots
-      - name: Screenshot of Filmfang Cull (culls 6 test clips, every frame)
+      - name: Screenshot of Shotfang (culls 6 test clips, every frame)
         if: success()
         continue-on-error: true
         working-directory: filmfang
         run: |
           mkdir -p shots
-          FILMFANG_SAFE_UI=1 "dist/Filmfang Cull.app/Contents/MacOS/Filmfang" --snapshots "$PWD/shots" > cullshot.log 2>&1 & P=$!
+          FILMFANG_SAFE_UI=1 "dist/Shotfang.app/Contents/MacOS/Filmfang" --snapshots "$PWD/shots" > cullshot.log 2>&1 & P=$!
           ( sleep 400; kill -9 $P 2>/dev/null ) & W=$!
           wait $P || true; kill $W 2>/dev/null || true
           tail -5 cullshot.log; ls -la shots

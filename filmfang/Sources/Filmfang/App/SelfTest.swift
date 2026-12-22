@@ -384,7 +384,7 @@ enum SelfTest {
         let back = try ProjectStore.load(pu)
         check("Project save/load", back.sequences.first?.clips.count == ts.clips.count && back.media.first?.cull?.segments.count == cr.segments.count)
         #if os(macOS)
-        // Filmfang Cull: the usable parts as a Premiere Pro timeline (FCP7 XML) and as a Filmfang project
+        // Shotfang: the usable parts as a Premiere Pro timeline (FCP7 XML) and as a Filmfang project
         sm.cull = cr
         let xml = CullExport.premiereXML([sm], name: "Selects", rate: .r25)
         let goodN = cr.segments.filter(\.good).count

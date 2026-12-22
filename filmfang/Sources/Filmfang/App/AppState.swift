@@ -17,7 +17,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .deliver: return "Export"
         }
     }
-    /// The editor's pages (culling is its own app: Filmfang Cull).
+    /// The editor's pages (culling is its own app: Shotfang).
     static let editorPages: [Page] = [.media, .edit, .audio, .color, .deliver]
     var icon: String {
         switch self {
