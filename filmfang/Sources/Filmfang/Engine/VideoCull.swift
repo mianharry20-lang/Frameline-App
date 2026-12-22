@@ -497,7 +497,14 @@ enum VideoCull {
             }, max(1, Int(rate * 0.04)))
             // flash: the whole picture jumps brighter for a moment
             let lumaS = box(samples.map(\.luma), max(2, Int(rate * 0.25)))
-            let flash = (0..<n).map { samples[$0].luma - lumaS[$0] > 0.12 }
+            // (a flash goes up and comes back: 0.25 s before and after are darker again; a light switched on stays on)
+            let fk = max(1, Int(rate * 0.25))
+            let flash = (0..<n).map { i -> Bool in
+                let l = samples[i].luma
+                guard l - lumaS[i] > 0.12 else { return false }
+                let before = samples[max(0, i - fk)].luma, after = samples[min(n - 1, i + fk)].luma
+                return l - before > 0.1 && l - after > 0.1
+            }
             // faces: nearest face sample for every frame; talking = the biggest face's mouth keeps opening and closing
             var talking = [Bool](repeating: false, count: n), frontal = talking
             if !faces.isEmpty {
