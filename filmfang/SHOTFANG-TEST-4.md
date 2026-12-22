@@ -149,3 +149,5 @@ Ab har chehra (sirf sab se bara nahi) 15 dafa per second dekha jata hai, aur mun
 - Events ka natija nahi badalta, aur unhein dobara cull nahi kiya jata. Couple shoot ka cull taqreeban 1.7 guna waqt leta hai (77 clips: 6 min, event mein 3.5 min).
 - Self-test: sab pass, hansi, sar ghumane aur side pose ke naye tests samet.
 - Awaz nahi suni gayi; label sirf tasveer dekh kar hain. Rule isi shaadi par bana aur isi par jancha gaya, is liye asal couple shoot par dekhna baqi hai.
+
+**App ki khidki mein test (v0.5 installed):** Scene "Couple shoot" chun kar Cull dabaya. 77 mein se 77 clips ka apna natija, 94 shots, 958 s rakhe gaye, taqreeban 5 min. Baat unhi 9 clips mein, unhi jagahon par kati; baqi 68 clips ka natija event mode jaisa hi raha. Mac ne garmi ki koi warning nahi di, raw files waise hi hain.
