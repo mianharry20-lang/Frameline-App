@@ -1,7 +1,6 @@
 import Foundation
 import AVFoundation
 import CoreMedia
-import CoreGraphics
 
 /// Reads what a video file is: size, rate, rotation (portrait), codec, bit depth, camera colour (log or not).
 enum MediaProbe {
@@ -85,12 +84,6 @@ enum MediaProbe {
     /// camera's formula it then looks over-exposed. This looks at 7 frames and returns the exposure (stops) that
     /// brings the middle of the picture to a normal level without blowing the highlights; 0 when it looks fine.
     static func measureExposure(_ m: Media) async -> Double? {
-        let asset = AVURLAsset(url: m.url)
-        let g = AVAssetImageGenerator(asset: asset)
-        g.maximumSize = CGSize(width: 320, height: 320)
-        g.appliesPreferredTrackTransform = false
-        g.requestedTimeToleranceBefore = CMTime(seconds: 0.3, preferredTimescale: 600)
-        g.requestedTimeToleranceAfter = CMTime(seconds: 0.3, preferredTimescale: 600)
         let curve: (Double) -> Double
         switch m.input {
         case .slog3, .slog3Cine: curve = Transfer.slog3
@@ -100,24 +93,30 @@ enum MediaProbe {
         }
         var lin = [Double](repeating: 0, count: 256)
         for i in 0..<256 { lin[i] = max(0, curve(Double(i) / 255)) }
+        let asset = AVURLAsset(url: m.url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
+        // the camera's own luma codes (like the culling reads them): no colour conversion on the way
+        let w = 160, h = max(16, Int(160 * Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))) / 2 * 2)
         var values: [Double] = []
         let d = max(0.1, m.duration)
         for k in 0..<7 {
             let t = d * (Double(k) + 0.5) / 7
-            guard let img = try? await g.image(at: CMTime(seconds: t, preferredTimescale: 600)).image else { continue }
-            let w = img.width, h = img.height
-            var buf = [UInt8](repeating: 0, count: w * h * 4)
-            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
-                guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
-                ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
-                return true
+            guard let reader = try? AVAssetReader(asset: asset) else { continue }
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0, t - 0.05), preferredTimescale: 600), duration: CMTime(seconds: 0.5, preferredTimescale: 600))
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
+            guard reader.canAdd(out) else { continue }
+            reader.add(out)
+            guard reader.startReading(), let sb = out.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sb) else { reader.cancelReading(); continue }
+            CVPixelBufferLockBaseAddress(pb, .readOnly)
+            if let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) {
+                let bw = CVPixelBufferGetWidthOfPlane(pb, 0), bh = CVPixelBufferGetHeightOfPlane(pb, 0), stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+                let p = base.assumingMemoryBound(to: UInt8.self)
+                for y in Swift.stride(from: 0, to: bh, by: 2) { for x in Swift.stride(from: 0, to: bw, by: 2) { values.append(lin[Int(p[y * stride + x])]) } }
             }
-            if !ok { continue }
-            for i in stride(from: 0, to: w * h * 4, by: 8) {
-                let code = 0.2126 * Double(buf[i]) + 0.7152 * Double(buf[i + 1]) + 0.0722 * Double(buf[i + 2])
-                values.append(lin[min(255, Int(code.rounded()))])
-            }
+            CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+            reader.cancelReading()
         }
         guard values.count > 100 else { return nil }
         values.sort()

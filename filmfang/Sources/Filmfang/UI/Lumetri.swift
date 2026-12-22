@@ -283,7 +283,7 @@ struct LSlider: View {
         }
     }
     func gradient(_ c: [Color]) -> some View {
-        Capsule().fill(LinearGradient(colors: c, startPoint: .leading, endPoint: .trailing)).opacity(0.55).padding(.horizontal, 2)
+        Capsule().fill(FF.safeUI ? AnyShapeStyle(c[c.count / 2]) : AnyShapeStyle(LinearGradient(colors: c, startPoint: .leading, endPoint: .trailing))).opacity(0.55).padding(.horizontal, 2)
     }
 }
 

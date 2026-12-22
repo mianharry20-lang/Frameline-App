@@ -409,7 +409,7 @@ struct CrystalTabBar: View {
             if FF.safeUI { shape.fill(FF.night.opacity(0.92)) } else { shape.fill(.ultraThinMaterial) }
             shape.fill(Color.white.opacity(0.08))
             shape.fill(FF.grad(Color.white.opacity(0.10), .clear))
-            shape.stroke(LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            shape.stroke(FF.grad(Color.white.opacity(0.30), Color.white.opacity(0.08)), lineWidth: 1)
         }
         .environment(\.colorScheme, .dark)
     }
