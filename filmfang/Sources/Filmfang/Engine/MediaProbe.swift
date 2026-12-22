@@ -80,9 +80,6 @@ enum MediaProbe {
         return m
     }
 
-    /// Log and HLG footage is often shot brighter than normal on purpose (cleaner shadows). Converted with the
-    /// camera's formula it then looks over-exposed. This looks at 7 frames and returns the exposure (stops) that
-    /// brings the middle of the picture to a normal level without blowing the highlights; 0 when it looks fine.
     static func measureExposure(_ m: Media) async -> Double? {
         let curve: (Double) -> Double
         switch m.input {

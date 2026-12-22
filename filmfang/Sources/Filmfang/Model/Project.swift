@@ -95,11 +95,12 @@ struct Media: Codable, Identifiable, Hashable {
     var keepWhole: Bool? = nil        // nil = decide automatically (talking → keep whole)
     var autoEV: Double? = nil         // log/HLG: exposure that brings the camera's (often bright) exposure to normal
     var useAutoEV: Bool? = nil        // nil = on
+    var autoEVVersion: Int? = nil     // the same number as written by v0.3
     var autoEVRules: Int? = nil       // exposure rules autoEV was measured with (nil: before they were counted)
     /// Raise when the exposure rules change, so values saved in projects are measured again.
     static let currentEVRules = 2
     /// Log/HLG clip whose exposure was never measured, or with older rules.
-    var needsExposure: Bool { hasVideo && input.isLog && (autoEV == nil || autoEVRules != Media.currentEVRules) }
+    var needsExposure: Bool { hasVideo && input.isLog && (autoEV == nil || (autoEVRules ?? autoEVVersion) != Media.currentEVRules) }
     /// Stops added before the editor's own grade (0 for normal Rec.709 footage).
     var exposureOffset: Double { input.isLog && (useAutoEV ?? true) ? (autoEV ?? 0) : 0 }
 
@@ -145,6 +146,7 @@ struct Clip: Codable, Identifiable, Hashable {
     var link: UUID? = nil          // video and its own audio move together
     var transitionIn: Transition? = nil   // transition on the cut at this clip's start
     var name: String = ""
+    var label: String? = nil       // colour label: "orange" = a similar alternative from Shotfang
 
     var end: Int { start + duration }
     func sourceOut(_ r: Rational) -> Double { sourceIn + r.seconds(duration) * speed }

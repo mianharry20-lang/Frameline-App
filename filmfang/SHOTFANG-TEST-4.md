@@ -103,3 +103,23 @@ Dono mein 12:21 ki V1 timeline khuli, sahi project, Filmfang ki ek hi window. Ma
 2. Timeline se ghayab shots aur V2 ki jagah (section 4).
 3. Baat-cheet ki pehchan (section 3).
 4. 4794 aur 4802 wali katai, aur clip ke aakhir ki trimming (section 2).
+
+## Baad mein theek kiya: v0.4, rules 10 (22 Dec 2026)
+
+Rules 8 wali branch aur v0.3 jor di gayi hain. Shake ki sakht limit (0.0050), jerk, flash aur 0.3 s margin v0.3 wale hi hain. Us ke saath rules 8 ki pehchan bhi hai ke koi lens ke qareeb se guzar raha hai.
+
+| | v0.3 | v0.4 |
+|---|---|---|
+| Cull button, 77 clips | sab results pehle clip par | har result apne clip par (77 of 77), 3.5 min |
+| Shots | 89, 987 s | 88, 992 s |
+| Timeline | 68 V1 + 16 V2, 5 ghayab | 82 V1 + 6 V2 = 88, koi ghayab nahi |
+| Alternates apne scene se bahar | 15 of 16 | 0 of 6 |
+
+- **Cull button:** self-test ne bug pakra (6 clips, 6 results sab pehle clip par). Number wala tuple hata kar har result apne clip ki ID saath lata hai; wahi test ab pass hai.
+- **Cull ka farq sirf 3 clips mein:** 4802 (0 se 1.6 s) wapas aaya; 4962 (5.6 se 8.0 s) aur 4973 (7.0 se 8.1 s) bhi, dono dekhe, saaf hain.
+- **Scenes:** group ka har shot baqi sab se milna chahiye (pehle zanjeer banti thi), had 0.6 se 0.55. Is had ko sirf is shaadi ke 89 shots par dekha gaya hai.
+- **Alternates:** bilkul apne best shot ke upar, us se lambe nahi (lamba ho to beech ka hissa; baqi kinare kheench kar milta hai). Doosra alternate V3 par.
+- Filmfang aur Premiere Pro 2027 dono mein check: 82 + 6, awaz 82, koi gap nahi.
+- Self-test: sab pass.
+
+Abhi baqi: couple shoot mein baat-cheet ki pehchan, 4794 ki katai (4.9 se 6.1 s), shots ke aakhir ka halka hilna, aur purane project ka khulte hi dobara cull hona.

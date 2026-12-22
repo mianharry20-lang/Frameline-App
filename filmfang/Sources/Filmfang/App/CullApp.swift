@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import Vision
 
 /// "Shotfang": a separate app for culling only. Import footage, press Cull, see how many shots are usable,
 /// then send the good parts as a timeline to Premiere Pro (XML) or to Filmfang. It is the same program as Filmfang,
@@ -79,6 +80,9 @@ struct CullRoot: View {
         return HStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 22, height: 22)
             Text("Shotfang").font(.system(size: 13, weight: .bold))
+            // the version always shows, so it is clear which build and which culling rules are running
+            Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") · rules \(CullResult.currentEngine)")
+                .font(.system(size: 10, design: .monospaced)).foregroundStyle(FF.dim)
             Menu(app.project.name) {
                 Button("New session…") { NewProjectPrompt.ask(app) }
                 Button("Open session…") { openProjectPanel(app) }
@@ -122,6 +126,8 @@ struct SendSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var rate: Rational = .r25
     @State private var result = ""
+    @State private var plan: [[CullExport.Planned]]? = nil
+    @State private var planning = "Grouping similar shots…"
 
     var clips: [Media] { app.project.media.filter { $0.hasVideo && $0.cull != nil } }
 
@@ -130,8 +136,17 @@ struct SendSheet: View {
         let keep = clips.reduce(0) { $0 + ($1.cull?.keepSeconds ?? 0) }
         VStack(alignment: .leading, spacing: 14) {
             Text("Send the usable shots as a timeline").font(.system(size: 15, weight: .bold))
-            Text("\(shots) shots · \(clock(keep)) from \(clips.count) clips, in file order. The original files are used where they are; nothing is copied.")
+            Text("\(shots) usable shots · \(clock(keep)) from \(clips.count) clips, in recording order. The original files are used where they are; nothing is copied.")
                 .font(FF.font).foregroundStyle(FF.dim)
+            if let plan {
+                let alts = plan.reduce(0) { $0 + $1.count - 1 }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(plan.count) scenes → \(plan.count) best shots on V1").font(.system(size: 12, weight: .semibold)).foregroundStyle(FF.good)
+                    Text("\(alts) similar shot\(alts == 1 ? "" : "s") above them (V2, V3), orange and switched off: turn one on to swap it in").font(FF.small).foregroundStyle(Color.orange)
+                }
+            } else {
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text(planning).font(FF.small).foregroundStyle(FF.dim) }
+            }
             Picker("Timeline frame rate", selection: $rate) {
                 ForEach(Rational.all, id: \.self) { Text("\($0.label) fps").tag($0) }
             }.frame(width: 300)
@@ -142,20 +157,27 @@ struct SendSheet: View {
                         Text("Premiere Pro").font(.system(size: 13, weight: .semibold))
                         Text("XML timeline (File › Import)").font(FF.small).foregroundStyle(FF.dim)
                     }.frame(width: 200, height: 96)
-                }.buttonStyle(FFButtonStyle(active: true))
+                }.buttonStyle(FFButtonStyle(active: true)).disabled(plan == nil)
                 Button { send(premiere: false) } label: {
                     VStack(spacing: 4) {
                         Image(systemName: "film.stack").font(.system(size: 26))
                         Text("Filmfang").font(.system(size: 13, weight: .semibold))
                         Text("Opens as a new project").font(FF.small).foregroundStyle(FF.dim)
                     }.frame(width: 200, height: 96)
-                }.buttonStyle(FFButtonStyle(active: true))
+                }.buttonStyle(FFButtonStyle(active: true)).disabled(plan == nil)
             }
             if !result.isEmpty { Text(result).font(FF.small).foregroundStyle(FF.good).textSelection(.enabled) }
             HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
         }
         .padding(22).frame(width: 470)
-        .onAppear { rate = CullExport.commonRate(clips) }
+        .onAppear {
+            rate = CullExport.commonRate(clips)
+            let cs = clips
+            Task {
+                let p = await CullExport.plan(cs) { msg in Task { @MainActor in planning = msg } }
+                plan = p
+            }
+        }
     }
 
     func send(premiere: Bool) {
@@ -168,7 +190,7 @@ struct SendSheet: View {
                 p.directoryURL = dir
                 p.message = "Save the timeline for Premiere Pro"
                 guard p.runModal() == .OK, let url = p.url else { return }
-                try CullExport.premiereXML(clips, name: name + " – Selects", rate: rate).write(to: url, atomically: true, encoding: .utf8)
+                try CullExport.premiereXML(plan ?? CullExport.plainPlan(clips), name: name + " – Selects", rate: rate).write(to: url, atomically: true, encoding: .utf8)
                 if let pr = CullExport.premiereApp() {
                     NSWorkspace.shared.open([url], withApplicationAt: pr, configuration: NSWorkspace.OpenConfiguration())
                     result = "Saved and opened in Premiere Pro: \(url.lastPathComponent)"
@@ -177,7 +199,7 @@ struct SendSheet: View {
                     result = "Saved \(url.lastPathComponent). In Premiere Pro: File › Import… and choose it."
                 }
             } else {
-                let url = try CullExport.filmfangProject(clips, name: name + " – Selects", rate: rate)
+                let url = try CullExport.filmfangProject(clips, groups: plan ?? CullExport.plainPlan(clips), name: name + " – Selects", rate: rate)
                 if let ff = CullExport.filmfangApp() {
                     let cfg = NSWorkspace.OpenConfiguration()
                     if NSRunningApplication.runningApplications(withBundleIdentifier: "com.shotbyharis.filmfang").isEmpty {
@@ -205,10 +227,111 @@ enum CullExport {
         return count.max { $0.value < $1.value }?.key ?? .r25
     }
 
-    /// The good parts of every clip, in file order: (clip, source in, source out) in seconds.
-    static func parts(_ clips: [Media]) -> [(Media, Double, Double)] {
-        clips.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }.flatMap { m in
-            (m.cull?.segments ?? []).filter(\.good).map { (m, $0.start, min($0.end, m.duration)) }.filter { $0.2 - $0.1 > 0.05 }
+    /// One shot on the timeline: best of its group (V1) or a similar, still usable alternative (V2, orange, switched off).
+    struct Planned { var media: Media; var a: Double; var b: Double; var score: Double; var time: Double }
+
+    /// The good parts of every clip, in recording order (camera file time, then file name).
+    static func ordered(_ clips: [Media]) -> [Planned] {
+        let byPath = clips.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        var out: [Planned] = []
+        for (k, m) in byPath.enumerated() {
+            let base = m.created?.timeIntervalSince1970 ?? Double(k)
+            for seg in (m.cull?.segments ?? []) where seg.good {
+                let b = min(seg.end, m.duration)
+                if b - seg.start > 0.05 { out.append(Planned(media: m, a: seg.start, b: b, score: seg.score, time: base + seg.start)) }
+            }
+        }
+        return out.sorted { $0.time == $1.time ? $0.media.path < $1.media.path : $0.time < $1.time }
+    }
+    /// Every good part as its own group (no grouping).
+    static func plainPlan(_ clips: [Media]) -> [[Planned]] { ordered(clips).map { [$0] } }
+    /// For the old callers: (clip, in, out) in recording order.
+    static func parts(_ clips: [Media]) -> [(Media, Double, Double)] { ordered(clips).map { ($0.media, $0.a, $0.b) } }
+
+    /// Groups shots of the same scene (same place, pose and direction, shot within 20 minutes): Apple Vision compares
+    /// a frame from the middle of every shot. Each group: best first (by score), then up to 2 similar ones.
+    static func plan(_ clips: [Media], progress: @escaping (String) -> Void = { _ in }) async -> [[Planned]] {
+        let shots = ordered(clips)
+        guard shots.count > 2 else { return shots.map { [$0] } }
+        var prints: [VNFeaturePrintObservation?] = []
+        for (i, s) in shots.enumerated() {
+            if i % 5 == 0 { progress("Comparing shots \(i + 1) of \(shots.count)…") }
+            prints.append(await featurePrint(s.media, at: (s.a + s.b) / 2))
+        }
+        let n = shots.count
+        var dist = [[Float]](repeating: [Float](repeating: .infinity, count: n), count: n)
+        var all: [Float] = []
+        for i in 0..<n { for j in (i + 1)..<n where abs(shots[i].time - shots[j].time) < 1200 {
+            guard let a = prints[i], let b = prints[j] else { continue }
+            var d: Float = 0
+            if (try? a.computeDistance(&d, to: b)) != nil { dist[i][j] = d; dist[j][i] = d; all.append(d) }
+        } }
+        guard all.count >= 3 else { return shots.map { [$0] } }
+        all.sort()
+        // "similar" relative to this shoot: much closer than a typical pair of its shots. 0.55 (checked by eye on 89 wedding
+        // shots): at 0.6 the groom signing and the bride signing became one scene, and one of them was switched off
+        return scenes(shots, distance: dist, limit: all[all.count / 2] * 0.55)
+    }
+
+    /// Scenes out of the distances between shots. In a scene every shot is similar to every other one: not a chain
+    /// (A like B, B like C), which put a whole room into one scene. Best shot first (by score), then at most 2 similar
+    /// ones; what is left over makes scenes of its own, so every usable shot is on the timeline.
+    /// In recording order of the best shots.
+    static func scenes(_ shots: [Planned], distance: [[Float]], limit: Float) -> [[Planned]] {
+        var groups = shots.indices.map { [$0] }
+        while true {
+            var best: (d: Float, a: Int, b: Int) = (limit, -1, -1)
+            for a in groups.indices {
+                for b in groups.indices where b > a && distance[groups[a][0]][groups[b][0]] < limit {     // (quick no for most pairs)
+                    var far: Float = 0
+                    for i in groups[a] { for j in groups[b] { far = max(far, distance[i][j]) } }
+                    if far < best.d { best = (far, a, b) }
+                }
+            }
+            guard best.a >= 0 else { break }
+            groups[best.a] += groups.remove(at: best.b)
+        }
+        var out: [[Int]] = []
+        for g in groups {
+            let sorted = g.sorted { shots[$0].score == shots[$1].score ? $0 < $1 : shots[$0].score > shots[$1].score }
+            for k in stride(from: 0, to: sorted.count, by: 3) { out.append(Array(sorted[k..<min(k + 3, sorted.count)])) }
+        }
+        return out.sorted { $0[0] < $1[0] }.map { $0.map { shots[$0] } }
+    }
+
+    /// Where a shot goes on the timeline, in timeline frames. Track 0 = V1.
+    struct Placed { var shot: Planned; var track: Int; var start: Int; var length: Int; var source: Double }
+
+    /// Best shots one after another on V1. The similar ones lie exactly above their best shot (V2, the second one V3)
+    /// and end with it: a longer one shows its middle, the rest can be pulled out at its edges. So switching one on
+    /// never covers the next scene.
+    static func layout(_ groups: [[Planned]], rate: Rational) -> [Placed] {
+        func fr(_ s: Double) -> Int { Int((s * rate.fps).rounded()) }
+        var out: [Placed] = [], at = 0
+        for g in groups {
+            guard let best = g.first else { continue }
+            let len = max(1, fr(best.b) - fr(best.a))
+            out.append(Placed(shot: best, track: 0, start: at, length: len, source: best.a))
+            for (k, o) in g.dropFirst().enumerated() {
+                let whole = max(1, fr(o.b) - fr(o.a)), l = min(whole, len)
+                out.append(Placed(shot: o, track: k + 1, start: at, length: l, source: o.a + Double((whole - l) / 2) / rate.fps))
+            }
+            at += len
+        }
+        return out
+    }
+
+    static func featurePrint(_ m: Media, at t: Double) async -> VNFeaturePrintObservation? {
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: m.url))
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: 480, height: 480)
+        g.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
+        g.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
+        guard let img = try? await g.image(at: CMTime(seconds: t, preferredTimescale: 600)).image else { return nil }
+        return await Background.run {
+            let r = VNGenerateImageFeaturePrintRequest()
+            try? VNImageRequestHandler(cgImage: img, options: [:]).perform([r])
+            return r.results?.first
         }
     }
 
@@ -221,73 +344,87 @@ enum CullExport {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    static func premiereXML(_ clips: [Media], name: String, rate: Rational) -> String {
+    static func premiereXML(_ clips: [Media], name: String, rate: Rational) -> String { premiereXML(plainPlan(clips), name: name, rate: rate) }
+
+    /// Premiere Pro timeline (Final Cut Pro 7 XML): best shots on V1 (with their sound on A1), similar alternatives on
+    /// V2 (V3) above their best shot, switched off and labelled orange ("Mango").
+    static func premiereXML(_ groups: [[Planned]], name: String, rate: Rational) -> String {
         let (tb, ntsc) = timebase(rate.fps)
         let rateXML = "<rate><timebase>\(tb)</timebase><ntsc>\(ntsc ? "TRUE" : "FALSE")</ntsc></rate>"
-        let ps = parts(clips)
-        let first = ps.first?.0 ?? clips.first
+        let first = groups.first?.first?.media
         let w = first?.displayWidth ?? 1920, h = first?.displayHeight ?? 1080
         func fr(_ s: Double) -> Int { Int((s * rate.fps).rounded()) }
         var fileDone = Set<UUID>()
-        var vItems = "", aItems = ""
-        var at = 0
-        for (k, (m, a, b)) in ps.enumerated() {
-            let i = k + 1
-            let inF = fr(a), outF = max(inF + 1, fr(b)), len = outF - inF
+        func fileXML(_ m: Media) -> String {
             let fileID = "file-\(m.id.uuidString.prefix(8))"
+            guard !fileDone.contains(m.id) else { return "<file id=\"\(fileID)\"/>" }
+            fileDone.insert(m.id)
             let (ftb, fntsc) = timebase(m.fps)
-            var fileXML = "<file id=\"\(fileID)\"/>"
-            if !fileDone.contains(m.id) {
-                fileDone.insert(m.id)
-                let url = URL(fileURLWithPath: m.path).absoluteString.replacingOccurrences(of: "file:///", with: "file://localhost/")
-                fileXML = """
-                <file id="\(fileID)"><name>\(esc(m.name))</name><pathurl>\(esc(url))</pathurl><rate><timebase>\(ftb)</timebase><ntsc>\(fntsc ? "TRUE" : "FALSE")</ntsc></rate><duration>\(Int((m.duration * m.fps).rounded()))</duration><media><video><samplecharacteristics><width>\(m.displayWidth)</width><height>\(m.displayHeight)</height></samplecharacteristics></video>\(m.hasAudio ? "<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio>" : "")</media></file>
-                """
-            }
-            let links = m.hasAudio ? "<link><linkclipref>clipitem-v\(i)</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>\(i)</clipindex></link><link><linkclipref>clipitem-a\(i)</linkclipref><mediatype>audio</mediatype><trackindex>1</trackindex><clipindex>\(i)</clipindex></link>" : ""
-            vItems += """
-            <clipitem id="clipitem-v\(i)"><name>\(esc(m.name))</name><enabled>TRUE</enabled><duration>\(fr(m.duration))</duration>\(rateXML)<start>\(at)</start><end>\(at + len)</end><in>\(inF)</in><out>\(outF)</out>\(fileXML)\(links)</clipitem>
-
-            """
-            if m.hasAudio {
-                aItems += """
-                <clipitem id="clipitem-a\(i)"><name>\(esc(m.name))</name><enabled>TRUE</enabled><duration>\(fr(m.duration))</duration>\(rateXML)<start>\(at)</start><end>\(at + len)</end><in>\(inF)</in><out>\(outF)</out><file id="\(fileID)"/><sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>\(links)</clipitem>
-
-                """
-            }
-            at += len
+            let url = URL(fileURLWithPath: m.path).absoluteString.replacingOccurrences(of: "file:///", with: "file://localhost/")
+            return "<file id=\"\(fileID)\"><name>\(esc(m.name))</name><pathurl>\(esc(url))</pathurl><rate><timebase>\(ftb)</timebase><ntsc>\(fntsc ? "TRUE" : "FALSE")</ntsc></rate><duration>\(Int((m.duration * m.fps).rounded()))</duration><media><video><samplecharacteristics><width>\(m.displayWidth)</width><height>\(m.displayHeight)</height></samplecharacteristics></video>\(m.hasAudio ? "<audio><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics><channelcount>2</channelcount></audio>" : "")</media></file>"
         }
+        var v1 = "", a1 = ""
+        var alts = [""]                    // V2, V3
+        var end = 0, k = 0, alt = 0
+        for p in layout(groups, rate: rate) {
+            let m = p.shot.media
+            let inF = fr(p.source), outF = inF + p.length
+            let times = "<duration>\(fr(m.duration))</duration>\(rateXML)<start>\(p.start)</start><end>\(p.start + p.length)</end><in>\(inF)</in><out>\(outF)</out>"
+            guard p.track == 0 else {
+                alt += 1
+                while alts.count < p.track { alts.append("") }
+                alts[p.track - 1] += "<clipitem id=\"clipitem-alt\(alt)\"><name>\(esc(m.name)) (similar)</name><enabled>FALSE</enabled>\(times)\(fileXML(m))<labels><label2>Mango</label2></labels></clipitem>\n"
+                continue
+            }
+            k += 1
+            end = p.start + p.length
+            let fx = fileXML(m)
+            let links = m.hasAudio ? "<link><linkclipref>clipitem-v\(k)</linkclipref><mediatype>video</mediatype><trackindex>1</trackindex><clipindex>\(k)</clipindex></link><link><linkclipref>clipitem-a\(k)</linkclipref><mediatype>audio</mediatype><trackindex>1</trackindex><clipindex>\(k)</clipindex></link>" : ""
+            v1 += "<clipitem id=\"clipitem-v\(k)\"><name>\(esc(m.name))</name><enabled>TRUE</enabled>\(times)\(fx)\(links)</clipitem>\n"
+            if m.hasAudio {
+                a1 += "<clipitem id=\"clipitem-a\(k)\"><name>\(esc(m.name))</name><enabled>TRUE</enabled>\(times)<file id=\"file-\(m.id.uuidString.prefix(8))\"/><sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>\(links)</clipitem>\n"
+            }
+        }
+        let altXML = alts.map { "<track>\n\($0)</track>" }.joined(separator: "\n")
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE xmeml>
         <xmeml version="4">
-        <sequence id="sequence-1"><name>\(esc(name))</name><duration>\(at)</duration>\(rateXML)
+        <sequence id="sequence-1"><name>\(esc(name))</name><duration>\(end)</duration>\(rateXML)
         <timecode>\(rateXML)<string>00:00:00:00</string><frame>0</frame><displayformat>NDF</displayformat></timecode>
         <media>
         <video><format><samplecharacteristics>\(rateXML)<width>\(w)</width><height>\(h)</height><pixelaspectratio>square</pixelaspectratio></samplecharacteristics></format>
         <track>
-        \(vItems)</track></video>
+        \(v1)</track>
+        \(altXML)</video>
         <audio><numOutputChannels>2</numOutputChannels><format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>
         <track>
-        \(aItems)</track></audio>
+        \(a1)</track></audio>
         </media></sequence>
         </xmeml>
 
         """
     }
 
-    /// A Filmfang project holding the culled clips and a "Selects" timeline of their good parts.
-    static func filmfangProject(_ clips: [Media], name: String, rate: Rational) throws -> URL {
+    static func filmfangProject(_ clips: [Media], name: String, rate: Rational) throws -> URL { try filmfangProject(clips, groups: plainPlan(clips), name: name, rate: rate) }
+
+    /// A Filmfang project: best shots on V1 with their sound, similar alternatives on V2 (orange, switched off).
+    static func filmfangProject(_ clips: [Media], groups: [[Planned]], name: String, rate: Rational) throws -> URL {
         var p = Project(name: name)
         p.media = clips
-        let ps = parts(clips)
-        if let first = ps.first?.0 {
+        if let first = groups.first?.first?.media {
             var s = Sequence.make(from: first, name: "Selects")
             s.rate = rate
-            var at = 0
-            for (m, a, b) in ps {
-                _ = s.place(m, from: a, to: b, at: at, overwrite: true)
-                at += max(1, s.rate.frame(b - a))
+            for x in layout(groups, rate: rate) {
+                let m = x.shot.media
+                guard x.track > 0 else {
+                    _ = s.place(m, from: x.source, to: x.source + Double(x.length) / rate.fps, at: x.start, overwrite: true)
+                    continue
+                }
+                while s.videoTracks.count <= x.track { s.videoTracks.append(Track(name: "V\(s.videoTracks.count + 1)")) }
+                var c = Clip(mediaID: m.id, kind: .video, track: x.track, start: x.start, duration: x.length, sourceIn: x.source)
+                c.enabled = false; c.label = "orange"; c.name = m.name + " (similar)"
+                s.clips.append(c)
             }
             p.sequences = [s]
             p.activeSequence = s.id

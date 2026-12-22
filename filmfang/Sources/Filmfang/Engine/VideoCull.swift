@@ -1,6 +1,8 @@
 import Foundation
 import AVFoundation
 import CoreVideo
+import Vision
+import ImageIO
 
 struct CullSegment: Codable, Hashable {
     var start: Double
@@ -25,16 +27,18 @@ struct CullResult: Codable, Hashable {
     var speechDetected = false       // people talking (nikah, dua, speeches): the clip is kept whole
     var keptWhole = false
     var edited = false               // the editor changed Keep/Drop by hand
+    var scene = "event"              // "shoot" (couple shoot) or "event" (stage); from the folder name
+    var faceQ: [Float] = []          // face quality per stored sample (-1: no face data)
     var frames = 0                   // frames checked (every frame of the clip)
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 8
+    static let currentEngine = 10
 }
 
 extension CullResult {
     private enum CodingKeys: String, CodingKey {
-        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames, edited
+        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames, edited, scene, faceQ
     }
     /// Tolerant reading: projects saved by older versions lack newer fields and must still open.
     init(from decoder: Decoder) throws {
@@ -55,6 +59,8 @@ extension CullResult {
         engine = try c.decodeIfPresent(Int.self, forKey: .engine) ?? 0
         frames = try c.decodeIfPresent(Int.self, forKey: .frames) ?? 0
         edited = try c.decodeIfPresent(Bool.self, forKey: .edited) ?? false
+        scene = try c.decodeIfPresent(String.self, forKey: .scene) ?? "event"
+        faceQ = try c.decodeIfPresent([Float].self, forKey: .faceQ) ?? []
     }
 }
 
@@ -65,29 +71,87 @@ struct CullSettings: Codable, Hashable {
     var blur = true
     var exposure = true
     var headTail = true
-    var minKeep: Double = 1.0
-    var key: String { "\(strictness.rawValue)-\(shake)-\(blur)-\(exposure)-\(headTail)-\(minKeep)" }
+    var minKeep: Double = 2.0                     // shortest usable clip (editors need 2 s)
+    enum Mode: String, Codable, CaseIterable { case auto, shoot, event }
+    var mode: Mode = .auto                        // auto: from the folder name (shoot / event)
+    var key: String { "\(strictness.rawValue)-\(shake)-\(blur)-\(exposure)-\(headTail)-\(minKeep)-\(mode.rawValue)" }
 }
 
 /// Watches every frame of every clip and finds the usable parts: drops shaky, out-of-focus, too dark/bright parts,
 /// the gimbal settling at the start, the camera being lowered at the end and swings between shots. Talking does not
 /// protect a shaky part; only a clip the editor marked "keep whole" stays as it is.
+/// What kind of footage a clip is: a couple shoot (talking to the camera or to someone else is not usable) or an
+/// event / stage (people talk on stage; only shake and blur count). Guessed from the folder names.
+enum SceneKind: String, Codable {
+    case shoot, event
+    static let shootWords = ["shoot", "pre wedding", "prewedding", "pre-wedding", "post wedding", "postwedding", "couple", "portrait", "outdoor", "session", "photoshoot", "save the date"]
+    static let eventWords = ["stage", "mehndi", "mehendi", "barat", "baraat", "walima", "valima", "nikah", "reception", "event", "dholki", "mayun", "mayoun", "rukhsati", "haldi", "sangeet", "ceremony"]
+    static func guess(_ path: String) -> SceneKind {
+        let folders = (path as NSString).deletingLastPathComponent.lowercased()
+        // the folder closest to the file decides
+        for part in folders.split(separator: "/").reversed() {
+            let p = String(part).replacingOccurrences(of: "_", with: " ")
+            if eventWords.contains(where: { p.contains($0) }) { return .event }
+            if shootWords.contains(where: { p.contains($0) }) { return .shoot }
+        }
+        return .event
+    }
+}
+
+/// The biggest face in a frame (Vision): size, where it looks, how open the mouth and eyes are.
+struct FaceSample {
+    var t: Double
+    var count = 0
+    var size = 0.0        // face height / frame height
+    var yaw = 0.0, pitch = 0.0
+    var mouth = -1.0      // inner lips opening / face height
+    var eyes = -1.0       // eye height / width (closed ≈ 0.1, open ≈ 0.3)
+}
+
 enum VideoCull {
     /// Set to stop running analyses (the reading runs on its own queue, outside Swift's task cancellation).
     static var cancelAll = false
     struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1; var changeSpread: Double = 1
         var bestDetail: Double = -1 }      // fine detail of the sharpest sixth of the picture (-1: not measured)
 
+    private struct Outcome: Sendable { let id: UUID; let result: CullResult?; let error: String? }
+
+    /// Several clips at once (the Mac decodes a few videos in parallel); every frame of each is checked.
+    /// `finished` is called once per clip, with the clip's own id.
+    /// (The result carries that id itself. As a plain tuple with the clip's number, release builds with Swift 6.4 gave the
+    /// number back as 0 every time, and all results landed on the first clip.)
+    @MainActor static func analyzeAll(_ todo: [Media], settings: CullSettings, finished: @MainActor (UUID, CullResult?, String?) -> Void) async {
+        let width = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        var next = 0
+        await withTaskGroup(of: Outcome.self) { group in
+            func add() {
+                guard next < todo.count else { return }
+                let m = todo[next]; next += 1
+                group.addTask {
+                    do { return Outcome(id: m.id, result: try await VideoCull.analyze(m, settings: settings, keepWhole: m.keepWhole), error: nil) }
+                    catch { return Outcome(id: m.id, result: nil, error: "\(m.name): \(error.localizedDescription)") }
+                }
+            }
+            for _ in 0..<width { add() }
+            while let res = await group.next() {
+                finished(res.id, res.result, res.error)
+                add()
+            }
+        }
+    }
+
     static func analyze(_ m: Media, settings: CullSettings, keepWhole: Bool? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> CullResult {
         let asset = AssetCache.shared.asset(m.path)
         var res = CullResult()
         var samples: [Sample] = []
+        var faces: [FaceSample] = []
+        let kind: SceneKind = settings.mode == .shoot ? .shoot : (settings.mode == .event ? .event : SceneKind.guess(m.path))
         if m.hasVideo, let vt = await AssetCache.shared.videoTrack(m.path) {
-            samples = try await Background.run(Background.cull, throwing: { try readVideo(asset, vt, media: m, progress: progress) })
+            (samples, faces) = try await Background.run(Background.cull, throwing: { try readVideo(asset, vt, media: m, faces: true, progress: progress) })
         }
         var audio: [(Double, Double)] = []
         if m.hasAudio, let at = await AssetCache.shared.audioTrack(m.path) { audio = await Background.run(Background.cull) { (try? readAudio(asset, at)) ?? [] } }
-        res = evaluate(samples: samples, audio: audio, duration: m.duration, settings: settings, keepWhole: keepWhole)
+        res = evaluate(samples: samples, audio: audio, duration: m.duration, settings: settings, keepWhole: keepWhole, faces: faces, scene: kind)
         progress(1)
         return res
     }
@@ -97,7 +161,7 @@ enum VideoCull {
     /// Reads EVERY frame of the clip at its own frame rate (50, 60, 100, 120 fps…): nothing is skipped, so a jerk
     /// or a zoom to the next person is seen on the frame where it happens. Per frame: brightness, plain sharpness,
     /// camera shift against the previous frame, how much the picture changed in the last 0.33 s and fine detail.
-    private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, progress: (Double) -> Void) throws -> [Sample] {
+    private static func readVideo(_ asset: AVAsset, _ track: AVAssetTrack, media m: Media, faces: Bool, progress: (Double) -> Void) throws -> ([Sample], [FaceSample]) {
         let reader = try AVAssetReader(asset: asset)
         let aspect = Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))
         // focus is judged on real detail: decode with the short side at up to 960 px (a 320 px picture looks sharp even
@@ -129,6 +193,10 @@ enum VideoCull {
         var g = [Float](repeating: 0, count: gw * gh)
         var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
         var coarse = [Float](repeating: 0, count: cw * chh)
+        // faces 5 times a second (who looks where, is the mouth moving, are the eyes open)
+        var faceSamples: [FaceSample] = []
+        let faceStep = max(1, Int((fps / 5).rounded()))
+        let orient: CGImagePropertyOrientation = m.rotation == 90 ? .right : (m.rotation == 180 ? .down : (m.rotation == 270 ? .left : .up))
         while let sb = out.copyNextSampleBuffer() {
             if cancelAll { reader.cancelReading(); throw CancellationError() }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
@@ -214,6 +282,7 @@ enum VideoCull {
                 for k in 0..<6 { best = max(best, detailRatio(p + (k / 3) * th * stride + (k % 3) * tw, width: tw, height: th, stride: stride, border: 0)) }
             }
             frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail, changeSpread: spread, bestDetail: best))
+            if faces, (frames.count - 1) % faceStep == 0 { faceSamples.append(faceSample(pb, orientation: orient, t: t)) }
             if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
@@ -232,7 +301,33 @@ enum VideoCull {
         if let firstKnown = frames.first(where: { $0.change >= 0 })?.change {
             for i in frames.indices where frames[i].change < 0 { frames[i].change = firstKnown }
         } else { for i in frames.indices { frames[i].change = 0 } }
-        return frames
+        return (frames, faceSamples)
+    }
+
+    /// The biggest face in the frame, from Apple's Vision face landmarks.
+    static func faceSample(_ pb: CVPixelBuffer, orientation: CGImagePropertyOrientation, t: Double) -> FaceSample {
+        var f = FaceSample(t: t)
+        let req = VNDetectFaceLandmarksRequest()
+        let h = VNImageRequestHandler(cvPixelBuffer: pb, orientation: orientation, options: [:])
+        guard (try? h.perform([req])) != nil, let all = req.results, !all.isEmpty else { return f }
+        let faces = all.sorted { $0.boundingBox.height > $1.boundingBox.height }
+        let big = faces[0]
+        f.count = faces.filter { $0.boundingBox.height > 0.06 }.count
+        f.size = Double(big.boundingBox.height)
+        f.yaw = big.yaw?.doubleValue ?? 0
+        f.pitch = big.pitch?.doubleValue ?? 0
+        func spread(_ r: VNFaceLandmarkRegion2D?) -> (Double, Double)? {
+            guard let r, r.pointCount > 2 else { return nil }
+            let pts = r.normalizedPoints
+            let xs = pts.map { Double($0.x) }, ys = pts.map { Double($0.y) }
+            return ((xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0))
+        }
+        if let lm = big.landmarks {
+            if let m = spread(lm.innerLips) { f.mouth = m.1 }
+            let eyes = [spread(lm.leftEye), spread(lm.rightEye)].compactMap { $0 }.filter { $0.0 > 0 }.map { $0.1 / $0.0 }
+            if !eyes.isEmpty { f.eyes = eyes.reduce(0, +) / Double(eyes.count) }
+        }
+        return f
     }
 
     /// How much fine detail the picture holds compared with coarse detail, independent of contrast and content:
@@ -355,8 +450,10 @@ enum VideoCull {
         return (speech, first ?? 0, last)
     }
 
-    static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil) -> CullResult {
+    static func evaluate(samples: [Sample], audio: [(Double, Double)], duration: Double, settings s: CullSettings, keepWhole: Bool? = nil,
+                         faces: [FaceSample] = [], scene: SceneKind = .event) -> CullResult {
         var res = CullResult()
+        res.scene = scene.rawValue
         res.settingsKey = s.key
         res.engine = CullResult.currentEngine
         // the file's own length wins: parts must never reach past the end of the clip (the padded guess is only for unknown lengths)
@@ -424,6 +521,58 @@ enum VideoCull {
             // so it only decides where the fine detail could not be measured
             let clear = (0..<n).map { (i: Int) -> Double in detS[i] >= 0 ? (detS[i] >= blurFloor * 0.85 ? 1 : 0) : (p90 > 0 ? sharpS[i] / p90 : 1) }
             let glide = smoothMoves(moving, jitter: jitter, sharp: clear, k: k)
+            // a part of the frame changes a lot while the camera holds still: a person passing in front
+            let localChange = box((0..<n).map { let sp = samples[$0].changeSpread; return sp > 0.12 && sp < 0.7 ? samples[$0].change : 0 }, max(1, Int(rate * 0.25)))
+            let occluded = (0..<n).map { localChange[$0] > 0.3 && speed[$0] < 0.02 && jitter[$0] < 0.0045 * k }
+            // jerk: how fast the camera's speed changes within 0.1 s (lightly smoothed, so one-frame noise does not count)
+            let vx = box(dxs, max(1, Int(rate * 0.04))), vy = box(dys, max(1, Int(rate * 0.04)))
+            let jh = max(1, Int(rate * 0.1))
+            let jerk = box((0..<n).map { i -> Double in
+                let a = max(0, i - jh), b = min(n - 1, i + jh)
+                return ((vx[b] - vx[a]) * (vx[b] - vx[a]) + (vy[b] - vy[a]) * (vy[b] - vy[a])).squareRoot()
+            }, max(1, Int(rate * 0.04)))
+            // flash: the whole picture jumps brighter for a moment
+            let lumaS = box(samples.map(\.luma), max(2, Int(rate * 0.25)))
+            // (a flash goes up and comes back: 0.25 s before and after are darker again; a light switched on stays on)
+            let fk = max(1, Int(rate * 0.25))
+            let flash = (0..<n).map { i -> Bool in
+                let l = samples[i].luma
+                guard l - lumaS[i] > 0.12 else { return false }
+                let before = samples[max(0, i - fk)].luma, after = samples[min(n - 1, i + fk)].luma
+                return l - before > 0.1 && l - after > 0.1
+            }
+            // faces: nearest face sample for every frame; talking = the biggest face's mouth keeps opening and closing
+            var talking = [Bool](repeating: false, count: n), frontal = talking
+            if !faces.isEmpty {
+                let fs = faces.sorted { $0.t < $1.t }
+                var j = 0
+                var mouthAt = [Double](repeating: -1, count: n)
+                for i in 0..<n {
+                    let t = samples[i].t
+                    while j + 1 < fs.count, abs(fs[j + 1].t - t) <= abs(fs[j].t - t) { j += 1 }
+                    let f = fs[j]
+                    guard abs(f.t - t) < 0.35, f.count > 0, f.size > 0.10 else { continue }
+                    frontal[i] = abs(f.yaw) < 0.3 && abs(f.pitch) < 0.35
+                    mouthAt[i] = f.mouth
+                }
+                let w = max(2, Int(rate * 0.6))
+                for i in 0..<n where mouthAt[i] >= 0 {
+                    let win = mouthAt[max(0, i - w)...min(n - 1, i + w)].filter { $0 >= 0 }
+                    guard win.count >= Int(Double(w) * 1.2) else { continue }
+                    let mean = win.reduce(0, +) / Double(win.count)
+                    let sd = (win.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(win.count)).squareRoot()
+                    talking[i] = sd > 0.035 && (win.max() ?? 0) > 0.08
+                }
+                // only talking that lasts 1 s or more (a smile or one word is fine)
+                var i = 0
+                while i < n {
+                    guard talking[i] else { i += 1; continue }
+                    var e = i
+                    while e + 1 < n, talking[e + 1] { e += 1 }
+                    if samples[e].t - samples[i].t < 1.0 { for x in i...e { talking[x] = false } }
+                    i = e + 1
+                }
+            }
             // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
             // (0.65× of the clip: a deliberate focus pull to soft flowers drops less than a real miss)
             var soft = (0..<n).map { (i: Int) -> Bool in detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) }
@@ -437,11 +586,18 @@ enum VideoCull {
                 if s.exposure && dark { r.insert("too dark") }
                 if s.exposure && bright { r.insert("too bright") }
                 if s.blur && !dark && detS[i] < 0 && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
-                if s.blur && !dark && soft[i] { r.insert("out of focus") }
-                // checked by eye on 77 wedding clips (CULL-DIAG.md): good handheld moves stay under 0.007, bad swings go above 0.0095;
-                // a real tremble (back and forth) shows from 0.0045. Between the two, one single nudge of a steady hand
-                // (4794: the groom signing) is no shake: it needs some back and forth as well
-                if s.shake && (jitter[i] > 0.0095 * k || (jitter[i] > 0.007 * k && tremble[i] > 0.0045 * k) || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
+                // someone walking close past the lens is not a missed focus (two ways to see it: clearPassersBy, occluded)
+                if s.blur && !dark && soft[i] && !occluded[i] { r.insert("out of focus") }
+                // rules v9 (owner's choice): no visible shake at all, the limit is 0.0050 (steady clips stay under 0.0025);
+                // a real tremble (back and forth) shows from 0.0045
+                if s.shake && (jitter[i] > 0.005 * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
+                // a sudden jerk or a sudden change of angle, even a small one
+                if s.shake && jerk[i] > 0.02 * k { r.insert("jerk") }
+                // a flash from another photographer
+                if flash[i] { r.insert("flash") }
+                // couple shoot: talking to the camera man, or talking to someone else, is not usable (audio is ignored:
+                // this is seen in the faces)
+                if scene == .shoot, talking[i] { r.insert(frontal[i] ? "talking to camera" : "talking") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 // the start and the end are judged harder: the gimbal settling after "record", the camera being lowered
                 // before "stop". A smooth deliberate move stays; a wobble or a move that speeds up does not.
@@ -473,12 +629,40 @@ enum VideoCull {
                 walk(Array(0..<n), settling, "start of recording")
                 walk(Array((0..<n).reversed()), lowering, "end of recording")
             }
+            // 0.3 s safety margin on both sides of every fault, so not one bad frame stays in a kept clip
+            let severe: Set<String> = ["shaky", "jerk", "out of focus", "camera moving", "flash", "talking", "talking to camera"]
+            let margin = max(1, Int(rate * 0.3))
+            var grow = [Set<String>](repeating: [], count: n)
+            for i in 0..<n {
+                let f = bad[i].1.intersection(severe)
+                guard !f.isEmpty else { continue }
+                for x in max(0, i - margin)...min(n - 1, i + margin) where bad[x].1.isEmpty { grow[x].formUnion(f) }
+            }
+            for i in 0..<n where !grow[i].isEmpty { bad[i].1.formUnion(grow[i]) }
+            // face quality per frame for the score: a big, open-eyed face looking roughly forward
+            var faceQ = [Double](repeating: -1, count: n)
+            if !faces.isEmpty {
+                let fs = faces.sorted { $0.t < $1.t }
+                var j = 0
+                for i in 0..<n {
+                    let t = samples[i].t
+                    while j + 1 < fs.count, abs(fs[j + 1].t - t) <= abs(fs[j].t - t) { j += 1 }
+                    let f = fs[j]
+                    guard abs(f.t - t) < 0.35 else { continue }
+                    if f.count == 0 { faceQ[i] = 0.4; continue }
+                    let eyesOpen = f.eyes < 0 ? 0.6 : min(1, max(0, (f.eyes - 0.12) / 0.15))
+                    let facing = max(0, 1 - abs(f.yaw) / 0.8)
+                    let big = min(1, f.size / 0.25)
+                    faceQ[i] = 0.5 * eyesOpen + 0.3 * facing + 0.2 * big
+                }
+            }
             // store the measurements at up to 30 per second (enough for the graphs, keeps project files small)
             let keepEvery = max(1, Int((rate / 30).rounded()))
             for i in stride(from: 0, to: n, by: keepEvery) {
                 res.times.append(Float(samples[i].t)); res.luma.append(Float(samples[i].luma)); res.sharp.append(Float(p90 > 0 ? sharpS[i] / p90 : 1))
                 res.shake.append(Float(jitter[i])); res.motion.append(Float(max(speed[i] / 0.045, changeS[i] / 0.35) * 0.045))
                 res.detail.append(Float(detS[i]))
+                res.faceQ.append(Float(faceQ[i]))
             }
             res.sampleRate = rate / Double(keepEvery)
         }
@@ -489,7 +673,11 @@ enum VideoCull {
             if idx.isEmpty { continue }
             let sh = idx.map { Double(res.sharp[$0]) }.reduce(0, +) / Double(idx.count)
             let jt = idx.map { Double(res.shake[$0]) }.reduce(0, +) / Double(idx.count)
-            res.segments[i].score = max(0, min(100, sh * 70 + (1 - min(1, jt / 0.02)) * 30))
+            // best shot = steady + sharp + good faces (eyes open, facing, big enough) + a usable length (3–8 s ideal)
+            let fq = idx.compactMap { res.faceQ.indices.contains($0) && res.faceQ[$0] >= 0 ? Double(res.faceQ[$0]) : nil }
+            let face = fq.isEmpty ? 0.5 : fq.reduce(0, +) / Double(fq.count)
+            let len = seg.duration < 3 ? seg.duration / 3 : (seg.duration > 8 ? max(0.6, 1 - (seg.duration - 8) / 30) : 1)
+            res.segments[i].score = max(0, min(100, min(1, sh) * 30 + (1 - min(1, jt / 0.005)) * 30 + face * 30 + len * 10))
         }
         return res
     }
@@ -515,11 +703,11 @@ enum VideoCull {
 
     /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not
     /// tremble and the picture stays clear. A swing to the next subject is very fast, shaky or smeared.
-    /// Good handheld and gimbal moves stay under 0.007 (CULL-DIAG.md), the same limit as "shaky".
+    /// A deliberate move must be as steady as a kept shot (under 0.0050, rules v9).
     static func smoothMoves(_ moving: [Double], jitter: [Double], sharp: [Double], k: Double) -> [Bool] {
         let n = moving.count
         var ok = [Bool](repeating: false, count: n)
-        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.007 * k && sharp[i] >= 0.55 / k }
+        func steady(_ i: Int) -> Bool { moving[i] <= 2.2 && jitter[i] <= 0.005 * k && sharp[i] >= 0.55 / k }
         var i = 0
         while i < n {
             guard moving[i] > 1, steady(i) else { i += 1; continue }

@@ -217,7 +217,7 @@ struct TimelineCanvas: View {
             var rect = layout.rect(c, zoom: zoom)
             let sel = app.selectedClips.contains(c.id)
             if sel { rect = preview(rect, c) }
-            let base = c.kind == .video ? FF.videoClip : FF.audioClip
+            let base = c.label == "orange" ? Color.orange : (c.kind == .video ? FF.videoClip : FF.audioClip)
             let m = mm[c.mediaID]
             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(c.enabled ? base : base.opacity(0.35)))
             if c.kind == .video, let m, rect.width > 30, let img = thumbs.image(m, at: c.sourceIn + 0.1) {

@@ -210,11 +210,11 @@ enum SelfTest {
         }
         check("Somebody walking past the lens is kept", softMoment(best: 0.66).keepSeconds > 7.9, "\(softMoment(best: 0.66).keepSeconds) s kept")
         check("Focus lost inside a clip is dropped", softMoment(best: 0.5).keepSeconds < 6.5, "\(softMoment(best: 0.5).keepSeconds) s kept")
-        // one nudge of the hand is no shake; trembling just as strong is
+        // rules v9 (owner's choice): no visible shake at all, so one nudge of the hand is cut too, but only the nudge
         let bump = [0.004, 0.008, 0.022, 0.038, 0.022, 0.010, 0.005]          // like clip 4794 at 6.2 s, 20 % stronger
         let nudge = move { i in i >= 55 && i < 62 ? bump[i - 55] : 0 }
         let trembling = move { i in i >= 50 && i < 80 ? (i % 2 == 0 ? 0.009 : -0.009) : 0 }
-        check("One nudge of the camera is kept", nudge.keepSeconds > 7.9, "\(nudge.keepSeconds) s kept")
+        check("One nudge of the camera is cut, the rest stays", nudge.keepSeconds > 6 && nudge.keepSeconds < 7.7, "\(nudge.keepSeconds) s kept")
         check("Trembling hands are dropped", trembling.keepSeconds < 7, "\(trembling.keepSeconds) s kept")
         var pan: [VideoCull.Sample] = []
         for i in 0..<240 {
@@ -236,6 +236,24 @@ enum SelfTest {
         let goodE = endsR.segments.filter(\.good)
         check("Gimbal settling at the start is cut", (goodE.first?.start ?? 0) >= 0.8, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
         check("Camera lowered at the end is cut", (goodE.last?.end ?? 10) <= 9.2, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
+        // rules v9: scene from the folder name; talking faces are cut in couple shoots, kept on stage
+        check("Scene from folder: couple shoot", SceneKind.guess("/Volumes/NAS/Ali Sara/Pre Wedding Shoot/A001.MP4") == .shoot)
+        check("Scene from folder: stage", SceneKind.guess("/Volumes/NAS/Ali Sara/Mehndi/Stage/A002.MP4") == .event)
+        var talkFaces: [FaceSample] = []
+        for i in 0..<150 { var f = FaceSample(t: Double(i) / 15); f.count = 2; f.size = 0.3; f.mouth = i >= 30 && i < 90 ? 0.03 + 0.16 * abs(sin(Double(i) * 1.3)) : 0.03; f.eyes = 0.3; talkFaces.append(f) }
+        let still = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: 0.85) }
+        let shootR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .shoot)
+        let stageR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .event)
+        check("Couple shoot: talking to the camera is cut", shootR.segments.contains { !$0.good && $0.reasons.contains("talking to camera") && $0.start < 3 && $0.end > 5 }, shootR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))\($0.reasons)" }.joined(separator: " "))
+        check("Stage: talking is fine", abs(stageR.keepSeconds - 10) < 0.05, "\(stageR.keepSeconds) s")
+        // a sudden jerk (camera jumps and stops in 0.2 s) is cut even though the clip is steady otherwise
+        let jerky = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: $0 >= 70 && $0 < 73 ? 0.03 : 0, dy: 0, detail: 0.85) }
+        let jerkR = VideoCull.evaluate(samples: jerky, audio: [], duration: 10, settings: CullSettings())
+        check("Sudden jerk is cut", !jerkR.segments.contains { $0.good && $0.start < 4.8 && $0.end > 4.8 }, jerkR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
+        // a camera flash is cut
+        let flashy = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: $0 == 75 ? 0.75 : 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: 0.85) }
+        let flashR = VideoCull.evaluate(samples: flashy, audio: [], duration: 10, settings: CullSettings())
+        check("Camera flash is cut", flashR.segments.contains { !$0.good && $0.reasons.contains("flash") }, flashR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 
@@ -282,32 +300,47 @@ enum SelfTest {
         // --- test footage
         let shots = dir.appendingPathComponent("shots.mov")
         let fps = 25
-        try makeVideo(shots, w: 640, h: 360, fps: Int32(fps), frames: 14 * fps) { i in
+        // four steady shots of 3.4 s between the kinds of junk the culling must drop (real recordings have no hard
+        // scene cuts, so the steady parts must be long enough to survive the 0.3 s margins around each fault)
+        try makeVideo(shots, w: 640, h: 360, fps: Int32(fps), frames: 18 * fps) { i in
             let t = Double(i) / Double(fps)
             let jx = (hash(i, 7) - 0.5) * 40, jy = (hash(i, 9) - 0.5) * 30
             switch t {
             case ..<0.8: return (jx, jy, false, 1, 1)                              // shaky start
-            case ..<3.2: return (t * 4, 0, false, 1, 1)                            // shot A
-            case ..<4.2: return ((t - 3.2) * 900 + jx, jy, false, 1, 1)           // camera moving + shake
-            case ..<6.6: return (t * 3, 0, false, 1, 2)                            // shot B
-            case ..<7.4: return (0, 0, true, 1, 2)                                 // out of focus
-            case ..<9.6: return (t * 2, 0, false, 1, 3)                            // shot C
-            case ..<10.4: return (0, 0, false, 0.06, 3)                            // too dark
-            case ..<13.0: return (t * 2, 0, false, 1, 4)                           // shot D
+            case ..<4.2: return (t * 4, 0, false, 1, 1)                            // shot A
+            case ..<5.2: return ((t - 4.2) * 900 + jx, jy, false, 1, 1)           // camera moving + shake
+            case ..<8.6: return (t * 3, 0, false, 1, 2)                            // shot B
+            case ..<9.4: return (0, 0, true, 1, 2)                                 // out of focus
+            case ..<12.8: return (t * 2, 0, false, 1, 3)                           // shot C
+            case ..<13.6: return (0, 0, false, 0.06, 3)                            // too dark
+            case ..<17.2: return (t * 2, 0, false, 1, 4)                           // shot D
             default: return (jx, jy, false, 1, 4)                                  // shaky end
             }
         }
         var sm = try await MediaProbe.probe(shots)
-        check("Probe test clip", abs(sm.duration - 14) < 0.1 && abs(sm.fps - 25) < 0.1 && sm.codec == "avc1" && !sm.isPortrait, "\(sm.duration) s \(sm.fps) fps \(sm.codec)")
-        let cr = try await VideoCull.analyze(sm, settings: CullSettings())
+        check("Probe test clip", abs(sm.duration - 18) < 0.1 && abs(sm.fps - 25) < 0.1 && sm.codec == "avc1" && !sm.isPortrait, "\(sm.duration) s \(sm.fps) fps \(sm.codec)")
+        var shortShots = CullSettings(); shortShots.minKeep = 1.0     // a test clip of 18 s: shots after margins are 2–3 s
+        let cr = try await VideoCull.analyze(sm, settings: shortShots)
         sm.cull = cr
         let goods = cr.segments.filter(\.good)
         func goodAt(_ t: Double) -> Bool { goods.contains { $0.start <= t && $0.end >= t } }
         let desc = cr.segments.map { String(format: "%@%.1f-%.1f[%@]", $0.good ? "+" : "-", $0.start, $0.end, $0.reasons.joined(separator: "/")) }.joined(separator: " ")
-        check("Cull keeps the 4 steady shots", goodAt(2.0) && goodAt(5.4) && goodAt(8.5) && goodAt(11.7), desc)
-        check("Cull drops shake/move/blur/dark", !goodAt(0.3) && !goodAt(3.7) && !goodAt(7.0) && !goodAt(10.0) && !goodAt(13.7), desc)
+        check("Cull keeps the 4 steady shots", goodAt(2.5) && goodAt(6.9) && goodAt(11.1) && goodAt(15.4), desc)
+        check("Cull drops shake/move/blur/dark", !goodAt(0.3) && !goodAt(4.7) && !goodAt(9.0) && !goodAt(13.2) && !goodAt(17.7), desc)
         check("Cull splits one recording into separate shots", goods.count >= 4, "\(goods.count) shots")
-        check("Cull checks every frame (25 fps × 14 s)", abs(cr.frames - 350) <= 3, "\(cr.frames) frames")
+        check("Cull checks every frame (25 fps × 18 s)", abs(cr.frames - 450) <= 3, "\(cr.frames) frames")
+
+        // the Cull button: several clips at once, every result must land on its own clip (v0.3 put them all on the first)
+        var batch: [Media] = []
+        for k in 0..<6 {
+            let u = dir.appendingPathComponent("batch\(k).mov")
+            try makeVideo(u, w: 320, h: 180, fps: 25, frames: 30 + k * 15) { i in (Double(i), 0, false, 1, k) }
+            batch.append(try await MediaProbe.probe(u))
+        }
+        var landed: [UUID: [Int]] = [:]
+        await VideoCull.analyzeAll(batch, settings: shortShots) { id, r, _ in landed[id, default: []].append(r?.frames ?? -1) }
+        check("Cull of several clips: every result lands on its own clip", batch.enumerated().allSatisfy { k, m in landed[m.id]?.count == 1 && abs(landed[m.id]![0] - (30 + k * 15)) <= 2 },
+              batch.map { "\(landed[$0.id] ?? [])" }.joined(separator: " "))
 
         let portrait = dir.appendingPathComponent("portrait.mov")
         try makeVideo(portrait, w: 640, h: 360, fps: 25, frames: 50, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 360, ty: 0)) { i in (Double(i), 0, false, 1, 5) }
@@ -427,6 +460,32 @@ enum SelfTest {
             let ins = ((try? doc.nodes(forXPath: "//video/track/clipitem/in")) ?? []).compactMap { Int($0.stringValue ?? "") }
             check("Premiere XML: one clip per usable part", v == goodN && files == 1 && (a == goodN || !sm.hasAudio) && ins.count == goodN, "video \(v) audio \(a) files \(files) of \(goodN) parts")
         } else { check("Premiere XML parses", false, String(xml.prefix(300))) }
+        // scenes: A like B, B like C, but A not like C is no scene of three; nothing is lost; similar shots stay above their own scene
+        let lens: [Double] = [4, 9, 2, 5, 6, 7, 3, 5], points: [Double] = [70, 80, 60, 40, 75, 74, 73, 72]
+        let planned = lens.indices.map { CullExport.Planned(media: sm, a: 1, b: 1 + lens[$0], score: points[$0], time: Double($0)) }
+        var far = [[Float]](repeating: [Float](repeating: 9, count: 8), count: 8)
+        func near(_ a: Int, _ b: Int, _ d: Float) { far[a][b] = d; far[b][a] = d }
+        near(0, 1, 0.3); near(1, 2, 0.4)                                                  // a chain
+        for a in 3..<8 { for b in (a + 1)..<8 { near(a, b, 0.2) } }                       // five of the same
+        let sc = CullExport.scenes(planned, distance: far, limit: 0.5)
+        check("Scenes: no chains, at most 3 shots, best first", sc.map { $0.map { Int($0.time) } } == [[1, 0], [2], [4, 5, 6], [7, 3]], "\(sc.map { $0.map { Int($0.time) } })")
+        check("Scenes: every usable shot is on the timeline", sc.flatMap { $0 }.count == planned.count)
+        let laid = CullExport.layout(sc, rate: .r25)
+        var badLay: [String] = []
+        for tr in 0..<3 {
+            let q = laid.filter { $0.track == tr }.sorted { $0.start < $1.start }
+            for (x, y) in zip(q, q.dropFirst()) where x.start + x.length > y.start || (tr == 0 && x.start + x.length != y.start) { badLay.append("V\(tr + 1) at \(y.start)") }
+        }
+        for x in laid where x.track > 0 {
+            if !laid.contains(where: { $0.track == 0 && $0.start == x.start && $0.length >= x.length }) { badLay.append("over the next scene at \(x.start)") }
+        }
+        for x in laid where x.source < x.shot.a - 0.001 || x.source + Double(x.length) / 25 > x.shot.b + 0.03 { badLay.append("outside the good part") }
+        check("Similar shots stay above their own scene", badLay.isEmpty && laid.count == 8, badLay.joined(separator: "; "))
+        if let doc = try? XMLDocument(xmlString: CullExport.premiereXML(sc, name: "s", rate: .r25), options: []) {
+            let per = (1...3).map { (try? doc.nodes(forXPath: "//video/track[\($0)]/clipitem").count) ?? -1 }
+            let off = (try? doc.nodes(forXPath: "//clipitem[enabled='FALSE' and labels/label2='Mango']").count) ?? -1
+            check("Premiere XML: V1 best, V2 and V3 similar and switched off", per == [4, 3, 1] && off == 4, "\(per) off \(off)")
+        } else { check("Premiere XML: V1 best, V2 and V3 similar and switched off", false) }
         if let fu = try? CullExport.filmfangProject([sm], name: "Selftest Selects", rate: .r25), let fp = try? ProjectStore.load(fu) {
             check("Filmfang project from the cull", fp.sequences.first?.clips.filter { $0.kind == .video }.count == goodN, "\(fp.sequences.first?.clips.count ?? -1) clips")
             try? FileManager.default.removeItem(at: fu)
