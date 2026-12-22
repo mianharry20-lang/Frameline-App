@@ -286,33 +286,35 @@ enum SelfTest {
         // --- test footage
         let shots = dir.appendingPathComponent("shots.mov")
         let fps = 25
-        try makeVideo(shots, w: 640, h: 360, fps: Int32(fps), frames: 14 * fps) { i in
+        // four steady shots of 3.4 s between the kinds of junk the culling must drop (real recordings have no hard
+        // scene cuts, so the steady parts must be long enough to survive the 0.3 s margins around each fault)
+        try makeVideo(shots, w: 640, h: 360, fps: Int32(fps), frames: 18 * fps) { i in
             let t = Double(i) / Double(fps)
             let jx = (hash(i, 7) - 0.5) * 40, jy = (hash(i, 9) - 0.5) * 30
             switch t {
             case ..<0.8: return (jx, jy, false, 1, 1)                              // shaky start
-            case ..<3.2: return (t * 4, 0, false, 1, 1)                            // shot A
-            case ..<4.2: return ((t - 3.2) * 900 + jx, jy, false, 1, 1)           // camera moving + shake
-            case ..<6.6: return (t * 3, 0, false, 1, 2)                            // shot B
-            case ..<7.4: return (0, 0, true, 1, 2)                                 // out of focus
-            case ..<9.6: return (t * 2, 0, false, 1, 3)                            // shot C
-            case ..<10.4: return (0, 0, false, 0.06, 3)                            // too dark
-            case ..<13.0: return (t * 2, 0, false, 1, 4)                           // shot D
+            case ..<4.2: return (t * 4, 0, false, 1, 1)                            // shot A
+            case ..<5.2: return ((t - 4.2) * 900 + jx, jy, false, 1, 1)           // camera moving + shake
+            case ..<8.6: return (t * 3, 0, false, 1, 2)                            // shot B
+            case ..<9.4: return (0, 0, true, 1, 2)                                 // out of focus
+            case ..<12.8: return (t * 2, 0, false, 1, 3)                           // shot C
+            case ..<13.6: return (0, 0, false, 0.06, 3)                            // too dark
+            case ..<17.2: return (t * 2, 0, false, 1, 4)                           // shot D
             default: return (jx, jy, false, 1, 4)                                  // shaky end
             }
         }
         var sm = try await MediaProbe.probe(shots)
-        check("Probe test clip", abs(sm.duration - 14) < 0.1 && abs(sm.fps - 25) < 0.1 && sm.codec == "avc1" && !sm.isPortrait, "\(sm.duration) s \(sm.fps) fps \(sm.codec)")
-        var shortShots = CullSettings(); shortShots.minKeep = 1.0     // this test clip's shots are only 2.2–2.6 s long
+        check("Probe test clip", abs(sm.duration - 18) < 0.1 && abs(sm.fps - 25) < 0.1 && sm.codec == "avc1" && !sm.isPortrait, "\(sm.duration) s \(sm.fps) fps \(sm.codec)")
+        var shortShots = CullSettings(); shortShots.minKeep = 1.0     // a test clip of 18 s: shots after margins are 2–3 s
         let cr = try await VideoCull.analyze(sm, settings: shortShots)
         sm.cull = cr
         let goods = cr.segments.filter(\.good)
         func goodAt(_ t: Double) -> Bool { goods.contains { $0.start <= t && $0.end >= t } }
         let desc = cr.segments.map { String(format: "%@%.1f-%.1f[%@]", $0.good ? "+" : "-", $0.start, $0.end, $0.reasons.joined(separator: "/")) }.joined(separator: " ")
-        check("Cull keeps the 4 steady shots", goodAt(2.0) && goodAt(5.4) && goodAt(8.5) && goodAt(11.7), desc)
-        check("Cull drops shake/move/blur/dark", !goodAt(0.3) && !goodAt(3.7) && !goodAt(7.0) && !goodAt(10.0) && !goodAt(13.7), desc)
+        check("Cull keeps the 4 steady shots", goodAt(2.5) && goodAt(6.9) && goodAt(11.1) && goodAt(15.4), desc)
+        check("Cull drops shake/move/blur/dark", !goodAt(0.3) && !goodAt(4.7) && !goodAt(9.0) && !goodAt(13.2) && !goodAt(17.7), desc)
         check("Cull splits one recording into separate shots", goods.count >= 4, "\(goods.count) shots")
-        check("Cull checks every frame (25 fps × 14 s)", abs(cr.frames - 350) <= 3, "\(cr.frames) frames")
+        check("Cull checks every frame (25 fps × 18 s)", abs(cr.frames - 450) <= 3, "\(cr.frames) frames")
 
         let portrait = dir.appendingPathComponent("portrait.mov")
         try makeVideo(portrait, w: 640, h: 360, fps: 25, frames: 50, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 360, ty: 0)) { i in (Double(i), 0, false, 1, 5) }
