@@ -44,6 +44,7 @@ extension AppState {
                     added.append(m)
                 } catch { errors.append(error.localizedDescription) }
                 progress = Double(i + 1) / Double(files.count)
+                busy = "Reading \(i + 1) of \(files.count) file(s)…"
             }
             busy = nil
             guard !added.isEmpty else { status = errors.first ?? "Could not read those files."; return }
@@ -425,6 +426,7 @@ extension AppState {
         edit("Keep/drop part", rebuild: false) { p in
             guard let i = p.media.firstIndex(where: { $0.id == mediaID }), p.media[i].cull?.segments.indices.contains(index) == true else { return }
             p.media[i].cull!.segments[index].good.toggle()
+            p.media[i].cull!.edited = true        // the editor's decision: never redone automatically
         }
     }
 

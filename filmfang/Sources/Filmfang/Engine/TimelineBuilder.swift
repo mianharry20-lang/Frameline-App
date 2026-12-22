@@ -54,7 +54,7 @@ enum TimelineBuilder {
                 for k in 1..<max(1, cs.count) where k < cs.count {
                     let prev = cs[k - 1], cur = cs[k]
                     guard let tr = cur.transitionIn, tr.frames > 1, prev.end == cur.start else { continue }
-                    guard let pm = media[prev.mediaID], let cm = media[cur.mediaID] else { continue }
+                    guard let pm = media[prev.mediaID], media[cur.mediaID] != nil else { continue }
                     let tailAvail = max(0, r.frameFloor((pm.duration - prev.sourceOut(r)) / max(prev.speed, 0.01)) - 1)
                     let headAvail = max(0, r.frameFloor(cur.sourceIn / max(cur.speed, 0.01)))
                     let want = min(tr.frames, prev.duration + (ext[prev.id]?.head ?? 0), cur.duration)

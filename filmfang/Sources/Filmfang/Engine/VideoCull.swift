@@ -24,16 +24,17 @@ struct CullResult: Codable, Hashable {
     var settingsKey: String = ""
     var speechDetected = false       // people talking (nikah, dua, speeches): the clip is kept whole
     var keptWhole = false
+    var edited = false               // the editor changed Keep/Drop by hand
     var frames = 0                   // frames checked (every frame of the clip)
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 6
+    static let currentEngine = 7
 }
 
 extension CullResult {
     private enum CodingKeys: String, CodingKey {
-        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames
+        case sampleRate, times, luma, sharp, shake, motion, detail, audioDB, segments, settingsKey, speechDetected, keptWhole, engine, frames, edited
     }
     /// Tolerant reading: projects saved by older versions lack newer fields and must still open.
     init(from decoder: Decoder) throws {
@@ -53,6 +54,7 @@ extension CullResult {
         keptWhole = try c.decodeIfPresent(Bool.self, forKey: .keptWhole) ?? false
         engine = try c.decodeIfPresent(Int.self, forKey: .engine) ?? 0
         frames = try c.decodeIfPresent(Int.self, forKey: .frames) ?? 0
+        edited = try c.decodeIfPresent(Bool.self, forKey: .edited) ?? false
     }
 }
 
@@ -71,17 +73,19 @@ struct CullSettings: Codable, Hashable {
 /// the gimbal settling at the start, the camera being lowered at the end and swings between shots. Talking does not
 /// protect a shaky part; only a clip the editor marked "keep whole" stays as it is.
 enum VideoCull {
-    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1 }
+    /// Set to stop running analyses (the reading runs on its own queue, outside Swift's task cancellation).
+    static var cancelAll = false
+    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1; var changeSpread: Double = 1 }
 
     static func analyze(_ m: Media, settings: CullSettings, keepWhole: Bool? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> CullResult {
         let asset = AssetCache.shared.asset(m.path)
         var res = CullResult()
         var samples: [Sample] = []
         if m.hasVideo, let vt = await AssetCache.shared.videoTrack(m.path) {
-            samples = try readVideo(asset, vt, media: m, progress: progress)
+            samples = try await Background.run(Background.cull, throwing: { try readVideo(asset, vt, media: m, progress: progress) })
         }
         var audio: [(Double, Double)] = []
-        if m.hasAudio, let at = await AssetCache.shared.audioTrack(m.path) { audio = (try? readAudio(asset, at)) ?? [] }
+        if m.hasAudio, let at = await AssetCache.shared.audioTrack(m.path) { audio = await Background.run(Background.cull) { (try? readAudio(asset, at)) ?? [] } }
         res = evaluate(samples: samples, audio: audio, duration: m.duration, settings: settings, keepWhole: keepWhole)
         progress(1)
         return res
@@ -123,7 +127,7 @@ enum VideoCull {
         var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
         var coarse = [Float](repeating: 0, count: cw * chh)
         while let sb = out.copyNextSampleBuffer() {
-            if Task.isCancelled { reader.cancelReading(); throw CancellationError() }
+            if cancelAll { reader.cancelReading(); throw CancellationError() }
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
             let t = CMSampleBufferGetPresentationTimeStamp(sb).seconds
             CVPixelBufferLockBaseAddress(pb, .readOnly)
@@ -186,17 +190,20 @@ enum VideoCull {
             }
             let cm = coarse.reduce(0, +) / Float(coarse.count)
             let csd = (coarse.reduce(Float(0)) { $0 + ($1 - cm) * ($1 - cm) } / Float(coarse.count)).squareRoot()
-            var change = -1.0
+            var change = -1.0, spread = 1.0
             if history.count >= lag {
                 let old = history[history.count - lag]
                 var d: Float = 0
-                for i in 0..<coarse.count { d += abs(coarse[i] - old[i]) }
+                var moved = 0
+                let cellLimit = (csd + 0.05) * 0.5
+                for i in 0..<coarse.count { let e = abs(coarse[i] - old[i]); d += e; if e > cellLimit { moved += 1 } }
                 change = Double(d / Float(coarse.count) / (csd + 0.05))
+                spread = Double(moved) / Double(coarse.count)    // zoom / pan: most of the frame; people walking: a part
             }
             history.append(coarse)
             if history.count > lag + 1 { history.removeFirst() }
             let detail = detailRatio(p, width: bw, height: bh, stride: stride)
-            frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail))
+            frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail, changeSpread: spread))
             if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
@@ -384,7 +391,9 @@ enum VideoCull {
             let sharpSorted = samples.map(\.sharp).sorted()
             let p90 = sharpSorted[min(n - 1, Int(Double(n) * 0.9))]
             let sharpS = box(samples.map(\.sharp), half)
-            let changeS = box(samples.map(\.change), max(1, Int(rate * 0.15)))
+            // the picture changing counts as a camera move only when most of the frame changes (zoom, fast pan);
+            // guests walking up to a still camera change only part of it (owner's clips: selfies, photographers)
+            let changeS = box((0..<n).map { samples[$0].change * min(1, max(0, (samples[$0].changeSpread - 0.3) / 0.4)) }, max(1, Int(rate * 0.15)))
             let moving = (0..<n).map { max(speed[$0] / 0.045, changeS[$0] / 0.35) / k }      // > 1: the camera (or the whole picture) moves
             // fine detail: frames without texture (-1) take their neighbours' value, then smooth over ~0.4 s
             var det = samples.map(\.detail)

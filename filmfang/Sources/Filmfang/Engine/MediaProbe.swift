@@ -97,35 +97,48 @@ enum MediaProbe {
         guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
         // the camera's own luma codes (like the culling reads them): no colour conversion on the way
         let w = 160, h = max(16, Int(160 * Double(max(1, m.codedHeight)) / Double(max(1, m.codedWidth))) / 2 * 2)
-        var values: [Double] = []
         let d = max(0.1, m.duration)
-        for k in 0..<7 {
-            let t = d * (Double(k) + 0.5) / 7
-            guard let reader = try? AVAssetReader(asset: asset) else { continue }
-            reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0, t - 0.05), preferredTimescale: 600), duration: CMTime(seconds: 0.5, preferredTimescale: 600))
-            let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
-            guard reader.canAdd(out) else { continue }
-            reader.add(out)
-            guard reader.startReading(), let sb = out.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sb) else { reader.cancelReading(); continue }
-            CVPixelBufferLockBaseAddress(pb, .readOnly)
-            if let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) {
-                let bw = CVPixelBufferGetWidthOfPlane(pb, 0), bh = CVPixelBufferGetHeightOfPlane(pb, 0), stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
-                let p = base.assumingMemoryBound(to: UInt8.self)
-                for y in Swift.stride(from: 0, to: bh, by: 2) { for x in Swift.stride(from: 0, to: bw, by: 2) { values.append(lin[Int(p[y * stride + x])]) } }
+        return await Background.run {
+            var values: [Double] = []
+            for k in 0..<7 {
+                let t = d * (Double(k) + 0.5) / 7
+                guard let reader = try? AVAssetReader(asset: asset) else { continue }
+                reader.timeRange = CMTimeRange(start: CMTime(seconds: max(0, t - 0.05), preferredTimescale: 600), duration: CMTime(seconds: 0.5, preferredTimescale: 600))
+                let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                    kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
+                guard reader.canAdd(out) else { continue }
+                reader.add(out)
+                guard reader.startReading(), let sb = out.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sb) else { reader.cancelReading(); continue }
+                CVPixelBufferLockBaseAddress(pb, .readOnly)
+                if let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) {
+                    let bw = CVPixelBufferGetWidthOfPlane(pb, 0), bh = CVPixelBufferGetHeightOfPlane(pb, 0), stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+                    let p = base.assumingMemoryBound(to: UInt8.self)
+                    for y in Swift.stride(from: 0, to: bh, by: 2) { for x in Swift.stride(from: 0, to: bw, by: 2) { values.append(lin[Int(p[y * stride + x])]) } }
+                }
+                CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+                reader.cancelReading()
             }
-            CVPixelBufferUnlockBaseAddress(pb, .readOnly)
-            reader.cancelReading()
+            return exposure(for: values)
         }
-        guard values.count > 100 else { return nil }
-        values.sort()
-        let median = max(1e-4, values[values.count / 2]), p99 = values[min(values.count - 1, Int(Double(values.count) * 0.99))]
-        var ev = log2(0.16 / median)                       // middle of a typical scene (dark suits, bright walls) to normal
-        if p99 * pow(2, ev) > 4 { ev = log2(4 / max(1e-4, p99)) }   // and the bright dress / lights must not burn out
-        ev = min(0.5, max(-3, ev))
+    }
+
+    /// The exposure decision from scene-linear brightness values (tested on the owner's 77 S-Log3 wedding clips):
+    /// - bring the middle of the picture to normal,
+    /// - but never darker than −1.3 stops: white walls, windows and white clothes filling the frame pushed indoor
+    ///   shots down to −2.7 and turned faces black,
+    /// - and keep the darker quarter of the picture (faces, suits) out of the shadows.
+    static func exposure(for v: [Double]) -> Double? {
+        guard v.count > 100 else { return nil }
+        let values = v.sorted()
+        func q(_ f: Double) -> Double { max(1e-4, values[min(values.count - 1, Int(Double(values.count) * f))]) }
+        let median = q(0.5), p25 = q(0.25), p99 = q(0.99)
+        var ev = log2(0.16 / median)
+        if p99 * pow(2, ev) > 4 { ev = log2(4 / p99) }          // the bright dress / lights must not burn out
+        ev = max(ev, log2(0.035 / p25))                          // faces and dark suits stay out of the shadows
+        ev = min(0.5, max(-1.3, ev))
         let r = (ev * 10).rounded() / 10
-        return abs(r) < 0.25 ? 0 : r                       // normally exposed footage is left alone
+        return abs(r) < 0.25 ? 0 : r                             // normally exposed footage is left alone
     }
 
     static func rotation(of t: CGAffineTransform) -> Int {

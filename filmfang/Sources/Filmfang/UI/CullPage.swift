@@ -63,6 +63,7 @@ struct CullPage: View {
         }
         .onAppear { if let m = cur { load(m) } }
         .onChange(of: current) { _, _ in if let m = cur { load(m) } }
+        .onChange(of: clips.count) { _, _ in if player.currentItem == nil, let m = cur { load(m) } }   // first import: show a clip right away
         .onDisappear { player.pause(); timer?.invalidate() }
     }
 

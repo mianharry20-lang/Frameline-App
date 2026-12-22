@@ -314,7 +314,12 @@ enum SelfTest {
         bm.inputOverride = .slog3Cine
         let evBright = await MediaProbe.measureExposure(bm) ?? 99
         check("Auto exposure leaves normal S-Log3 alone", abs(evNormal) <= 0.3, String(format: "%+.1f", evNormal))
-        check("Auto exposure brings 2-stop-bright S-Log3 down", evBright < -1.4 && evBright > -2.6, String(format: "%+.1f", evBright))
+        check("Auto exposure brings 2-stop-bright S-Log3 down (at most 1.3 stops)", evBright <= -1.0 && evBright >= -1.3, String(format: "%+.1f", evBright))
+        // a white wall filling most of the frame with people in the darker part: the people must not go black
+        var wall = [Double](repeating: 0.9, count: 6000) + [Double](repeating: 0.06, count: 2500)
+        wall.shuffle()
+        let evWall = MediaProbe.exposure(for: wall) ?? 99
+        check("Auto exposure keeps people visible in front of a white wall", evWall >= -1.3 && evWall <= -0.2, String(format: "%+.1f", evWall))
 
         // --- build + export
         var ts = Sequence.make(from: sm, name: "Selects")

@@ -85,7 +85,7 @@ struct CullRoot: View {
             Button { app.importPanel() } label: { Label("Import footage", systemImage: "square.and.arrow.down") }
                 .buttonStyle(FFButtonStyle())
             Button {
-                let todo = clips.filter { $0.cull == nil || $0.cull!.engine < CullResult.currentEngine }
+                let todo = clips.filter { $0.cull == nil || ($0.cull!.engine < CullResult.currentEngine && !$0.cull!.edited) }
                 app.analyze((todo.isEmpty ? clips : todo).map(\.id))
             } label: { Label(running ? "Culling…" : "Cull", systemImage: "wand.and.stars").font(.system(size: 12, weight: .semibold)).padding(.horizontal, 8) }
                 .buttonStyle(FFButtonStyle(active: true)).disabled(clips.isEmpty || running)
@@ -178,8 +178,12 @@ struct SendSheet: View {
                 let url = try CullExport.filmfangProject(clips, name: name + " – Selects", rate: rate)
                 if let ff = CullExport.filmfangApp() {
                     let cfg = NSWorkspace.OpenConfiguration()
-                    cfg.arguments = ["--open", url.path]
-                    NSWorkspace.shared.open([url], withApplicationAt: ff, configuration: cfg)
+                    if NSRunningApplication.runningApplications(withBundleIdentifier: "com.shotbyharis.filmfang").isEmpty {
+                        cfg.arguments = ["--open", url.path]                       // starting: it opens this project (one window)
+                        NSWorkspace.shared.openApplication(at: ff, configuration: cfg)
+                    } else {
+                        NSWorkspace.shared.open([url], withApplicationAt: ff, configuration: cfg)   // running: hand it the file
+                    }
                     result = "Opened in Filmfang: \(url.lastPathComponent)"
                 } else {
                     NSWorkspace.shared.activateFileViewerSelecting([url])

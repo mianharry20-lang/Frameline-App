@@ -151,6 +151,23 @@ enum FrameGrabber {
     }
 }
 
+/// Work that blocks a thread while it reads a file (waveforms, culling, exposure) runs on its own small queues,
+/// never on Swift's few shared threads: 90 clips on a timeline used to fill those and freeze the player and thumbnails.
+enum Background {
+    static let light: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 2; q.qualityOfService = .utility; q.name = "filmfang.light"; return q }()
+    static let cull: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        q.qualityOfService = .userInitiated; q.name = "filmfang.cull"; return q
+    }()
+    static func run<T>(_ queue: OperationQueue = light, _ work: @escaping () -> T) async -> T {
+        await withCheckedContinuation { c in queue.addOperation { c.resume(returning: work()) } }
+    }
+    static func run<T>(_ queue: OperationQueue, throwing work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { c in queue.addOperation { do { c.resume(returning: try work()) } catch { c.resume(throwing: error) } } }
+    }
+}
+
 /// Peak levels of a file's audio for drawing waveforms (100 per second).
 enum Waveform {
     private static var cache: [String: [Float]] = [:]
@@ -158,8 +175,15 @@ enum Waveform {
 
     static func peaks(_ m: Media) async -> [Float] {
         lock.lock(); if let c = cache[m.path] { lock.unlock(); return c }; lock.unlock()
-        guard m.hasAudio, let track = await AssetCache.shared.audioTrack(m.path),
-              let reader = try? AVAssetReader(asset: AssetCache.shared.asset(m.path)) else { return [] }
+        guard m.hasAudio, let track = await AssetCache.shared.audioTrack(m.path) else { return [] }
+        let asset = AssetCache.shared.asset(m.path)
+        let peaks = await Background.run { read(asset, track) }
+        lock.lock(); cache[m.path] = peaks; lock.unlock()
+        return peaks
+    }
+
+    private static func read(_ asset: AVAsset, _ track: AVAssetTrack) -> [Float] {
+        guard let reader = try? AVAssetReader(asset: asset) else { return [] }
         let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
             AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false, AVNumberOfChannelsKey: 1, AVSampleRateKey: 8000])
@@ -181,7 +205,6 @@ enum Waveform {
                 if n == 80 { peaks.append(Float(cur) / 32767); cur = 0; n = 0 }
             }
         }
-        lock.lock(); cache[m.path] = peaks; lock.unlock()
         return peaks
     }
 }
