@@ -141,6 +141,7 @@ struct Clip: Codable, Identifiable, Hashable {
     var link: UUID? = nil          // video and its own audio move together
     var transitionIn: Transition? = nil   // transition on the cut at this clip's start
     var name: String = ""
+    var label: String? = nil       // colour label: "orange" = a similar alternative from Shotfang
 
     var end: Int { start + duration }
     func sourceOut(_ r: Rational) -> Double { sourceIn + r.seconds(duration) * speed }

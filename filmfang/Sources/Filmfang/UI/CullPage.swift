@@ -101,6 +101,7 @@ struct CullPage: View {
                     MiniBar(result: c, duration: m.duration).frame(height: 6)
                     HStack(spacing: 4) {
                         Text("\(c.segments.filter(\.good).count) shot(s) · \(Int(c.keepSeconds)) s").font(.system(size: 9)).foregroundStyle(FF.dim)
+                        Text(c.scene == "shoot" ? "couple shoot" : "event").font(.system(size: 9, weight: .semibold)).foregroundStyle(c.scene == "shoot" ? FF.mint : FF.dim)
                         if c.keptWhole { Text("kept whole").font(.system(size: 9, weight: .semibold)).foregroundStyle(FF.warn) }
                     }
                 } else { Text("not analysed").font(.system(size: 9)).foregroundStyle(FF.faint) }
@@ -157,6 +158,12 @@ struct CullPage: View {
                 Picker("Strictness", selection: $app.cullSettings.strictness) {
                     Text("Lenient").tag(CullSettings.Strictness.lenient); Text("Normal").tag(CullSettings.Strictness.normal); Text("Strict").tag(CullSettings.Strictness.strict)
                 }.pickerStyle(.segmented)
+                Picker("Scene", selection: $app.cullSettings.mode) {
+                    Text("Auto (from folder name)").tag(CullSettings.Mode.auto)
+                    Text("Couple shoot").tag(CullSettings.Mode.shoot)
+                    Text("Event / stage").tag(CullSettings.Mode.event)
+                }
+                .help("Couple shoot: talking to the camera man or to someone else is cut. Event / stage: talking is fine, only shake and blur count. Auto reads folder names like 'Pre Wedding Shoot' or 'Mehndi Stage'.")
                 Toggle("Cut shaky parts", isOn: $app.cullSettings.shake)
                 Toggle("Cut out-of-focus parts", isOn: $app.cullSettings.blur)
                 Toggle("Cut too dark / too bright parts", isOn: $app.cullSettings.exposure)
@@ -165,7 +172,7 @@ struct CullPage: View {
                     Text("Shortest shot")
                     Stepper(String(format: "%.1f s", app.cullSettings.minKeep), value: $app.cullSettings.minKeep, in: 0.5...5, step: 0.5)
                 }
-                Text("One recording often holds several shots (e.g. dua, then the camera moves, then the next shot). Every steady, sharp part becomes its own shot; camera moves and shakes between them are dropped.")
+                Text("Rules v9: every frame is checked. Cut: any shake (limit 0.0050), sudden jerks, blur and focus hunting, flashes, gimbal settling at the start, the camera going down at the end, and in couple shoots people talking (seen in their faces; sound is ignored). 0.3 s margin around every cut, shots of 2 s or more.")
                     .font(FF.small).foregroundStyle(FF.dim)
                 Text("Every frame is checked at the clip's own frame rate. Nothing is deleted: only the timeline uses the good parts. Click Keep/Drop to change any decision.")
                     .font(FF.small).foregroundStyle(FF.dim)

@@ -222,6 +222,24 @@ enum SelfTest {
         let goodE = endsR.segments.filter(\.good)
         check("Gimbal settling at the start is cut", (goodE.first?.start ?? 0) >= 0.8, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
         check("Camera lowered at the end is cut", (goodE.last?.end ?? 10) <= 9.2, endsR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
+        // rules v9: scene from the folder name; talking faces are cut in couple shoots, kept on stage
+        check("Scene from folder: couple shoot", SceneKind.guess("/Volumes/NAS/Ali Sara/Pre Wedding Shoot/A001.MP4") == .shoot)
+        check("Scene from folder: stage", SceneKind.guess("/Volumes/NAS/Ali Sara/Mehndi/Stage/A002.MP4") == .event)
+        var talkFaces: [FaceSample] = []
+        for i in 0..<150 { var f = FaceSample(t: Double(i) / 15); f.count = 2; f.size = 0.3; f.mouth = i >= 30 && i < 90 ? 0.03 + 0.16 * abs(sin(Double(i) * 1.3)) : 0.03; f.eyes = 0.3; talkFaces.append(f) }
+        let still = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: 0.85) }
+        let shootR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .shoot)
+        let stageR = VideoCull.evaluate(samples: still, audio: [], duration: 10, settings: CullSettings(), faces: talkFaces, scene: .event)
+        check("Couple shoot: talking to the camera is cut", shootR.segments.contains { !$0.good && $0.reasons.contains("talking to camera") && $0.start < 3 && $0.end > 5 }, shootR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))\($0.reasons)" }.joined(separator: " "))
+        check("Stage: talking is fine", abs(stageR.keepSeconds - 10) < 0.05, "\(stageR.keepSeconds) s")
+        // a sudden jerk (camera jumps and stops in 0.2 s) is cut even though the clip is steady otherwise
+        let jerky = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: $0 >= 70 && $0 < 73 ? 0.03 : 0, dy: 0, detail: 0.85) }
+        let jerkR = VideoCull.evaluate(samples: jerky, audio: [], duration: 10, settings: CullSettings())
+        check("Sudden jerk is cut", !jerkR.segments.contains { $0.good && $0.start < 4.8 && $0.end > 4.8 }, jerkR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
+        // a camera flash is cut
+        let flashy = (0..<150).map { VideoCull.Sample(t: Double($0) / 15, luma: $0 == 75 ? 0.75 : 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: 0.85) }
+        let flashR = VideoCull.evaluate(samples: flashy, audio: [], duration: 10, settings: CullSettings())
+        check("Camera flash is cut", flashR.segments.contains { !$0.good && $0.reasons.contains("flash") }, flashR.segments.map { "\($0.good ? "+" : "-")\(String(format: "%.1f-%.1f", $0.start, $0.end))" }.joined(separator: " "))
         let talkBlur = clip(detail: 0.45, speech: true)
         check("Talking but blurred throughout is dropped", talkBlur.keepSeconds < 0.5, "\(talkBlur.keepSeconds) s kept")
 
@@ -285,7 +303,8 @@ enum SelfTest {
         }
         var sm = try await MediaProbe.probe(shots)
         check("Probe test clip", abs(sm.duration - 14) < 0.1 && abs(sm.fps - 25) < 0.1 && sm.codec == "avc1" && !sm.isPortrait, "\(sm.duration) s \(sm.fps) fps \(sm.codec)")
-        let cr = try await VideoCull.analyze(sm, settings: CullSettings())
+        var shortShots = CullSettings(); shortShots.minKeep = 1.0     // this test clip's shots are only 2.2–2.6 s long
+        let cr = try await VideoCull.analyze(sm, settings: shortShots)
         sm.cull = cr
         let goods = cr.segments.filter(\.good)
         func goodAt(_ t: Double) -> Bool { goods.contains { $0.start <= t && $0.end >= t } }
