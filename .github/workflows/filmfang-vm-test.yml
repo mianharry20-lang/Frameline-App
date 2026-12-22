@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-26]
+        os: [macos-15-intel]   # Apple-silicon images (macos-latest, macos-26) never got a machine on this account
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
