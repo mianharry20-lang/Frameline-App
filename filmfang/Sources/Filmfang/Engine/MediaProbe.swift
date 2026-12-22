@@ -76,7 +76,7 @@ enum MediaProbe {
         }
         if let model = meta["model"] { m.camera = model }
         if let r = meta["rotation"], let deg = Int(r), [90, 180, 270].contains(deg), m.fileRotation == 0 { m.fileRotation = deg }
-        if m.hasVideo, m.input.isLog { m.autoEV = await measureExposure(m) }
+        if m.hasVideo, m.input.isLog { m.autoEV = await measureExposure(m); m.autoEVRules = Media.currentEVRules }
         return m
     }
 

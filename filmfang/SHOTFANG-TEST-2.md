@@ -3,7 +3,39 @@
 Branch `claude/mac-test-fixes`, code `3b41efa` (`claude/lucid-ramanujan-l4ur5v` merge ho chuki hai, koi conflict nahi).
 Wahi MacBook Air, wahi 77 clips (4K, S-Log3, kul 17:22). Is test mein code nahi badla gaya. Pichla test: `SHOTFANG-TEST.md`.
 
-## Khulasa
+## Update: teeno masle theek kiye gaye (22.12.2026, cull rules 8)
+
+Neeche ka baqi report theek karne se **pehle** ki haalat batata hai.
+
+| Masla | Ab |
+|---|---|
+| Doosri window | **1 window**: Filmfang band ho ya khuli (khuli par 3 mein se 3 baar), aur har baar bheja hua project khula |
+| Purani session andheri | Session kholte hi 77 clips ki exposure khud dobara naapi aur save hui: saaton andhere clips −2.1…−2.7 se **−1.3** |
+| 4794 | dastakhat wala hissa **bach gaya**: ab sirf 3.41–4.88 (tez pan) katta hai |
+| 4826 | **bach gaya**: 0–44.54 poora |
+| Self-test | 74 PASS / 0 FAIL (5 naye test) |
+
+**Cull ab: 87 shots, 17:03 rakha (pehle 91 shots, 16:55), 22 hisse kate.** Shots kam is liye hain ke tukre jur gaye.
+
+### Kya badla
+- **Window:** `WindowGroup` ki jagah ek hi `Window`. `--open` / aakhri project sirf pehli baar khulta hai, purani file ab kaam ke upar dobara nahi khulti. Pehli baar window ka size 1600×960 (Shotfang 1400×860), us ke baad macOS yaad rakhta hai.
+- **Exposure:** har value ke sath rules ka number save hota hai (`autoEVRules`). Purani values dobara naapi jati hain, cull se pehle. Jin clips ko haath se grade kiya ja chuka hai un ki purani value rehti hai, taake tayyar tasveer na badle. Thumbnails bhi nayi exposure dikhate hain.
+- **Focus:** tasveer ke 6 hisse alag naape jate hain. Camera sakin ho aur ek hissa saaf rahe to matlab koi saamne se guzra hai, focus nahi gaya.
+- **Shake:** haath ka ek akela jhatka ab "shaky" nahi; aage-peeche kaanpna ya bara jhatka pehle ki tarah katta hai.
+
+### Doosri clips par asar
+77 clips par purane aur naye rules ka muqabla kiya aur badli jagahon ke frames dekhe (5–10 per second):
+- Naya rakha aur theek: 4802 (0–1.31), 4819 (4.75–5.38), 4973 (7.39–7.82), 4789 (9.73–11.15), 4794 (32.44–33.29).
+- Kamzor bit ab phir kat gaya: 4789 (12.45–13.77).
+- 4819 (9.90–12.25), jahan focus waqai peeche chala gaya tha, sahi tarah ab bhi katta hai.
+- 4818, 4916, 4967, 4969: farq 0.2 s se kam.
+
+### Yaad rahe
+- Naye focus aur shake rules inhi 77 clips par tay hue hain, doosri footage par nahi azmaye.
+- 4826 mein 6.5–7.1 s tasveer halki si naram hai (camera ghoomta hai), magar istemal ke laiq.
+- 4846 aur 4987 mein chehre −1.3 par bhi kuch gehre hain; yeh hissa nahi badla.
+
+## Khulasa (theek karne se pehle)
 
 | Kya | Pehle | Ab |
 |---|---|---|

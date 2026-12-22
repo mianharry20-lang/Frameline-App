@@ -29,7 +29,7 @@ struct CullResult: Codable, Hashable {
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 7
+    static let currentEngine = 8
 }
 
 extension CullResult {
@@ -75,7 +75,8 @@ struct CullSettings: Codable, Hashable {
 enum VideoCull {
     /// Set to stop running analyses (the reading runs on its own queue, outside Swift's task cancellation).
     static var cancelAll = false
-    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1; var changeSpread: Double = 1 }
+    struct Sample { var t: Double; var luma: Double; var clipped: Double; var sharp: Double; var dx: Double; var dy: Double; var change: Double = 0; var detail: Double = -1; var changeSpread: Double = 1
+        var bestDetail: Double = -1 }      // fine detail of the sharpest sixth of the picture (-1: not measured)
 
     static func analyze(_ m: Media, settings: CullSettings, keepWhole: Bool? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> CullResult {
         let asset = AssetCache.shared.asset(m.path)
@@ -122,6 +123,8 @@ enum VideoCull {
         let gw = 160, gh = max(16, Int(160 * aspect))
         let cw = gw / 4, chh = gh / 4
         let lag = max(1, Int((fps * 0.33).rounded()))        // 0.33 s back, in frames of this clip
+        let tileEvery = max(1, Int((fps / 15).rounded()))
+        var best = -1.0
         var history: [[Float]] = []
         var g = [Float](repeating: 0, count: gw * gh)
         var cols = [Double](repeating: 0, count: gw), rows = [Double](repeating: 0, count: gh)
@@ -203,7 +206,14 @@ enum VideoCull {
             history.append(coarse)
             if history.count > lag + 1 { history.removeFirst() }
             let detail = detailRatio(p, width: bw, height: bh, stride: stride)
-            frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail, changeSpread: spread))
+            // the sharpest sixth of the picture (3 × 2 parts), 15 times a second: tells a missed focus (all of it soft)
+            // from somebody walking past close to the lens (the rest stays sharp)
+            if frames.count % tileEvery == 0 {
+                best = -1
+                let tw = bw / 3, th = bh / 2
+                for k in 0..<6 { best = max(best, detailRatio(p + (k / 3) * th * stride + (k % 3) * tw, width: tw, height: th, stride: stride, border: 0)) }
+            }
+            frames.append(Sample(t: t, luma: Double(mean), clipped: Double(clip) / Double(n), sharp: sharp, dx: 0, dy: 0, change: change, detail: detail, changeSpread: spread, bestDetail: best))
             if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
         if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
@@ -229,8 +239,8 @@ enum VideoCull {
     /// the 99th percentile of the Laplacian at half resolution divided by the same at quarter resolution
     /// (centre two thirds of the frame). In focus ≈ 0.65–0.95; a lens or motion blur of 1 px drops it to ≈ 0.5.
     /// Measured on the owner's 16 wedding clips (good: 0.60 or more) and on the same clips blurred on purpose.
-    static func detailRatio(_ p: UnsafePointer<UInt8>, width bw: Int, height bh: Int, stride: Int) -> Double {
-        let x0 = bw / 6, y0 = bh / 6
+    static func detailRatio(_ p: UnsafePointer<UInt8>, width bw: Int, height bh: Int, stride: Int, border: Double = 1.0 / 6) -> Double {
+        let x0 = Int(Double(bw) * border + 1e-6), y0 = Int(Double(bh) * border + 1e-6)
         let hw = (bw - 2 * x0) / 4 * 2, hh = (bh - 2 * y0) / 4 * 2      // half-resolution size (even)
         guard hw >= 16, hh >= 16 else { return -1 }
         let qw = hw / 2, qh = hh / 2
@@ -414,6 +424,11 @@ enum VideoCull {
             // so it only decides where the fine detail could not be measured
             let clear = (0..<n).map { (i: Int) -> Double in detS[i] >= 0 ? (detS[i] >= blurFloor * 0.85 ? 1 : 0) : (p90 > 0 ? sharpS[i] / p90 : 1) }
             let glide = smoothMoves(moving, jitter: jitter, sharp: clear, k: k)
+            // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
+            // (0.65× of the clip: a deliberate focus pull to soft flowers drops less than a real miss)
+            var soft = (0..<n).map { (i: Int) -> Bool in detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) }
+            clearPassersBy(&soft, best: box(samples.map(\.bestDetail), max(1, Int(rate * 0.2))),
+                           calm: (0..<n).map { jitter[$0] < 0.0045 * k && moving[$0] <= 1 }, k: k)
             var settling = [Bool](repeating: false, count: n), lowering = settling, speeding = settling
             for i in 0..<n {
                 var r = Set<String>()
@@ -422,12 +437,11 @@ enum VideoCull {
                 if s.exposure && dark { r.insert("too dark") }
                 if s.exposure && bright { r.insert("too bright") }
                 if s.blur && !dark && detS[i] < 0 && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
-                // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
-                // (0.65× of the clip: a deliberate focus pull to soft flowers drops less than a real miss)
-                if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) { r.insert("out of focus") }
+                if s.blur && !dark && soft[i] { r.insert("out of focus") }
                 // checked by eye on 77 wedding clips (CULL-DIAG.md): good handheld moves stay under 0.007, bad swings go above 0.0095;
-                // a real tremble (back and forth) shows from 0.0045
-                if s.shake && (jitter[i] > 0.007 * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
+                // a real tremble (back and forth) shows from 0.0045. Between the two, one single nudge of a steady hand
+                // (4794: the groom signing) is no shake: it needs some back and forth as well
+                if s.shake && (jitter[i] > 0.0095 * k || (jitter[i] > 0.007 * k && tremble[i] > 0.0045 * k) || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }
                 if moving[i] > 1 && !glide[i] { r.insert("camera moving") }
                 // the start and the end are judged harder: the gimbal settling after "record", the camera being lowered
                 // before "stop". A smooth deliberate move stays; a wobble or a move that speeds up does not.
@@ -478,6 +492,25 @@ enum VideoCull {
             res.segments[i].score = max(0, min(100, sh * 70 + (1 - min(1, jt / 0.02)) * 30))
         }
         return res
+    }
+
+    /// Takes back "out of focus" where the camera is calm and a part of the picture stays sharp during the whole soft
+    /// moment: somebody walks past close to the lens. When the lens loses focus the sharpest part drops too.
+    /// Judged on the middle value of each soft stretch, compared with the clip's own sharpest parts
+    /// (owner's clips: people walking past 0.70, focus lost to the background 0.56).
+    static func clearPassersBy(_ soft: inout [Bool], best: [Double], calm: [Bool], k: Double) {
+        let known = best.filter { $0 > 0 }.sorted()
+        guard !known.isEmpty else { return }
+        let usual = known[min(known.count - 1, Int(Double(known.count) * 0.75))]
+        var i = 0
+        while i < soft.count {
+            guard soft[i] else { i += 1; continue }
+            var j = i
+            while j < soft.count, soft[j] { j += 1 }
+            let mid = best[i..<j].sorted()[(j - i) / 2]
+            if calm[i..<j].allSatisfy({ $0 }), mid >= 0.56 / k, mid >= usual * 0.64 / k { for x in i..<j { soft[x] = false } }
+            i = j
+        }
     }
 
     /// Deliberate camera moves (gimbal, slider, walking with the couple) are shots, not junk: they do not

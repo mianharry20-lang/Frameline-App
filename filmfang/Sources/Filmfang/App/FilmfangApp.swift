@@ -34,11 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let u = urls.first(where: { $0.pathExtension == "filmfang" }) else { return }
         Task { @MainActor in
-            AppDelegate.state?.saveNow()
-            AppDelegate.state?.open(u)
-            AppDelegate.state?.page = .edit
+            guard let state = AppDelegate.state else { AppDelegate.pending = u; return }     // still starting: opened by the window
+            state.saveNow()
+            state.open(u)
+            state.page = .edit
         }
     }
+    /// A project handed over before the window was there.
+    @MainActor static var pending: URL? = nil
 }
 
 struct FilmfangApp: App {
@@ -47,13 +50,19 @@ struct FilmfangApp: App {
     @State private var monitor: Any? = nil
 
     var body: some Scene {
-        WindowGroup("Filmfang") {
+        // one window only: with a WindowGroup, macOS opened a second one for every project sent from Shotfang
+        Window("Filmfang", id: "main") {
             RootView()
                 .environmentObject(app)
-                .frame(minWidth: 1180, minHeight: 720)
+                .frame(minWidth: 1180, maxWidth: .infinity, minHeight: 720, maxHeight: .infinity)
                 .onAppear {
+                    // the start-up project is opened once; a window that appears again must not load an old file over the work
+                    guard AppDelegate.state == nil else { return }
                     AppDelegate.state = app
-                    if let i = CommandLine.arguments.firstIndex(of: "--open"), i + 1 < CommandLine.arguments.count {
+                    if let u = AppDelegate.pending {
+                        AppDelegate.pending = nil
+                        app.open(u); app.page = .edit
+                    } else if let i = CommandLine.arguments.firstIndex(of: "--open"), i + 1 < CommandLine.arguments.count {
                         app.open(URL(fileURLWithPath: CommandLine.arguments[i + 1])); app.page = .edit
                     } else {
                         app.openLastProject()
@@ -68,6 +77,8 @@ struct FilmfangApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in app.saveNow() }
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1600, height: 960)       // first start; afterwards macOS remembers the size
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Project…") { NewProjectPrompt.ask(app) }.keyboardShortcut("n")

@@ -370,7 +370,7 @@ final class Thumbs: ObservableObject {
     private var pending: Set<String> = []
     func image(_ m: Media, at t: Double = -1) -> CGImage? {
         let time = t >= 0 ? t : min(1, m.duration / 3)
-        let key = "\(m.path)#\(Int(time * 4))#\(m.rotationOverride ?? -1)#\(m.input.rawValue)"
+        let key = "\(m.path)#\(Int(time * 4))#\(m.rotationOverride ?? -1)#\(m.input.rawValue)#\(m.exposureOffset)"
         if let i = images[key] { return i }
         if !pending.contains(key), m.hasVideo {
             pending.insert(key)

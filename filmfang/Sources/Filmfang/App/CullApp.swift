@@ -19,10 +19,10 @@ struct FilmfangCullApp: App {
     @StateObject private var app = AppState()
 
     var body: some Scene {
-        WindowGroup("Shotfang") {
+        Window("Shotfang", id: "main") {
             CullRoot()
                 .environmentObject(app)
-                .frame(minWidth: 1100, minHeight: 680)
+                .frame(minWidth: 1100, maxWidth: .infinity, minHeight: 680, maxHeight: .infinity)
                 .onAppear {
                     app.openLastProject()
                     if app.projectURL == nil { app.newProject("Cull session") }
@@ -33,6 +33,8 @@ struct FilmfangCullApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in app.saveNow() }
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1400, height: 860)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Session…") { NewProjectPrompt.ask(app) }.keyboardShortcut("n")

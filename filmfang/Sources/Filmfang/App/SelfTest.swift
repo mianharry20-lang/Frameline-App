@@ -202,6 +202,20 @@ enum SelfTest {
         check("Handheld wobble is dropped", clip(detail: 0.8, wobble: 0.012).keepSeconds < 0.5, "\(clip(detail: 0.8, wobble: 0.012).keepSeconds) s kept")
         check("Tiny tremble is kept", abs(clip(detail: 0.8, wobble: 0.001).keepSeconds - 8) < 0.01)
         // a 1 s smeared pan (shaky and soft) inside a speech is cut, the rest of the speech stays
+        // a soft moment (3–5 s) in a sharp clip: kept when a part of the picture stays sharp (somebody walks past), dropped when all of it is soft
+        func softMoment(best: Double) -> CullResult {
+            VideoCull.evaluate(samples: (0..<120).map { let on = $0 >= 45 && $0 < 75
+                return VideoCull.Sample(t: Double($0) / 15, luma: 0.4, clipped: 0, sharp: 1, dx: 0, dy: 0, detail: on ? 0.48 : 0.8, bestDetail: on ? best : 0.92) },
+                               audio: [], duration: 8, settings: CullSettings())
+        }
+        check("Somebody walking past the lens is kept", softMoment(best: 0.66).keepSeconds > 7.9, "\(softMoment(best: 0.66).keepSeconds) s kept")
+        check("Focus lost inside a clip is dropped", softMoment(best: 0.5).keepSeconds < 6.5, "\(softMoment(best: 0.5).keepSeconds) s kept")
+        // one nudge of the hand is no shake; trembling just as strong is
+        let bump = [0.004, 0.008, 0.022, 0.038, 0.022, 0.010, 0.005]          // like clip 4794 at 6.2 s, 20 % stronger
+        let nudge = move { i in i >= 55 && i < 62 ? bump[i - 55] : 0 }
+        let trembling = move { i in i >= 50 && i < 80 ? (i % 2 == 0 ? 0.009 : -0.009) : 0 }
+        check("One nudge of the camera is kept", nudge.keepSeconds > 7.9, "\(nudge.keepSeconds) s kept")
+        check("Trembling hands are dropped", trembling.keepSeconds < 7, "\(trembling.keepSeconds) s kept")
         var pan: [VideoCull.Sample] = []
         for i in 0..<240 {
             let f = Double(i), inPan = i >= 90 && i < 105
@@ -320,6 +334,19 @@ enum SelfTest {
         wall.shuffle()
         let evWall = MediaProbe.exposure(for: wall) ?? 99
         check("Auto exposure keeps people visible in front of a white wall", evWall >= -1.3 && evWall <= -0.2, String(format: "%+.1f", evWall))
+
+        // projects from older versions: old exposure values are measured again, but never under a grade made by hand
+        var oldA = lm, oldB = lm, newC = lm
+        oldA.id = UUID(); oldB.id = UUID(); newC.id = UUID()
+        oldA.autoEV = -2.6; oldA.autoEVRules = nil
+        oldB.autoEV = -2.6; oldB.autoEVRules = nil
+        newC.autoEV = -1.3; newC.autoEVRules = Media.currentEVRules
+        var oldP = Project(name: "old"); oldP.media = [oldA, oldB, newC]
+        var os = Sequence.make(from: oldA, name: "s")
+        var plain = Clip(mediaID: oldA.id, kind: .video, track: 0, start: 0, duration: 10, sourceIn: 0), graded = plain
+        plain.grade = Grade(); graded.mediaID = oldB.id; graded.grade.exposure = 1.2
+        os.clips = [plain, graded]; oldP.sequences = [os]
+        check("Old exposure values are measured again (not under a hand-made grade)", oldP.exposureToMeasure.map(\.id) == [oldA.id], "\(oldP.exposureToMeasure.count) of 3")
 
         // --- build + export
         var ts = Sequence.make(from: sm, name: "Selects")

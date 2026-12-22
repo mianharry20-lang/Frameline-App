@@ -95,6 +95,11 @@ struct Media: Codable, Identifiable, Hashable {
     var keepWhole: Bool? = nil        // nil = decide automatically (talking → keep whole)
     var autoEV: Double? = nil         // log/HLG: exposure that brings the camera's (often bright) exposure to normal
     var useAutoEV: Bool? = nil        // nil = on
+    var autoEVRules: Int? = nil       // exposure rules autoEV was measured with (nil: before they were counted)
+    /// Raise when the exposure rules change, so values saved in projects are measured again.
+    static let currentEVRules = 2
+    /// Log/HLG clip whose exposure was never measured, or with older rules.
+    var needsExposure: Bool { hasVideo && input.isLog && (autoEV == nil || autoEVRules != Media.currentEVRules) }
     /// Stops added before the editor's own grade (0 for normal Rec.709 footage).
     var exposureOffset: Double { input.isLog && (useAutoEV ?? true) ? (autoEV ?? 0) : 0 }
 
@@ -196,6 +201,15 @@ struct Project: Codable {
     var savedGrade: Grade? = nil        // "Copy grade" clipboard kept with the project
 
     func media(_ id: UUID) -> Media? { media.first { $0.id == id } }
+
+    /// Clips whose automatic exposure is missing or was measured with older rules. A clip that is already graded by hand
+    /// keeps its old value: a new one under the same grade would change a finished picture.
+    var exposureToMeasure: [Media] {
+        let graded = Set(sequences.flatMap(\.clips).filter {
+            $0.kind == .video && ($0.grade.bypass || !$0.grade.convertLog || $0.grade.exposure != 0 || !$0.grade.nodes.allSatisfy(\.isIdentity))
+        }.map(\.mediaID))
+        return media.filter { $0.needsExposure && ($0.autoEV == nil || !graded.contains($0.id)) }
+    }
 }
 
 enum ProjectStore {

@@ -86,6 +86,7 @@ final class AppState: ObservableObject {
     private var redoStack: [(String, Project)] = []
     private var lastUndoName = "", lastUndoTime = Date.distantPast
     private var saveTask: Task<Void, Never>? = nil
+    private var updateTask: Task<Void, Never>? = nil      // exposure and culling redone for a project from an older version
     private var buildTask: Task<Void, Never>? = nil
     private var timeObserver: Any? = nil
     private var buildVersion = 0
@@ -233,27 +234,44 @@ final class AppState: ObservableObject {
             let offline = project.media.filter { !$0.isAvailable }.count
             status = offline > 0 ? "\(offline) file(s) offline: connect the NAS/drive they are on." : "Opened \(project.name)"
             scheduleBuild()
-            // log / HLG clips from older projects get their automatic exposure measured
-            let needEV = project.media.filter { $0.hasVideo && $0.input.isLog && $0.autoEV == nil && $0.isAvailable }
-            if !needEV.isEmpty {
-                Task {
-                    for m in needEV {
-                        guard let ev = await MediaProbe.measureExposure(m), let i = project.media.firstIndex(where: { $0.id == m.id }) else { continue }
-                        project.media[i].autoEV = ev
-                    }
-                    scheduleBuild()
-                }
-            }
             // AI cull results made with older rules are redone, so a new version never shows the old verdicts
             // (clips whose Keep/Drop the editor changed by hand keep those decisions)
             let stale = project.media.filter { ($0.cull?.engine ?? CullResult.currentEngine) < CullResult.currentEngine && $0.cull?.edited != true }.map(\.id)
-            if !stale.isEmpty {
-                for i in project.media.indices where stale.contains(project.media[i].id) { project.media[i].cull = nil }
-                let ready = stale.filter { id in project.media.first { $0.id == id }?.isAvailable == true }
-                status = "AI cull has new rules: analysing \(ready.count) clip(s) again…"
-                analyze(ready)
+            for i in project.media.indices where stale.contains(project.media[i].id) { project.media[i].cull = nil }
+            let ready = stale.filter { id in project.media.first { $0.id == id }?.isAvailable == true }
+            // exposure first: the culling judges "too dark / too bright" on the corrected picture
+            let measure = project.exposureToMeasure.filter(\.isAvailable)
+            updateTask?.cancel()
+            guard !measure.isEmpty || !ready.isEmpty else { return }
+            if !measure.isEmpty { status = "Measuring the exposure of \(measure.count) clip(s) with the new rules…" }
+            updateTask = Task {
+                if !measure.isEmpty { await measureExposures(measure) }
+                guard !Task.isCancelled else { return }
+                let todo = ready.filter { media($0)?.cull == nil }          // not the ones culled by hand meanwhile
+                if !todo.isEmpty {
+                    status = "AI cull has new rules: analysing \(todo.count) clip(s) again…"
+                    analyze(todo)
+                } else if !measure.isEmpty { status = "Exposure measured again for \(measure.count) clip(s)." }
             }
         } catch { status = "Could not open: \(error.localizedDescription)" }
+    }
+    /// Measures the automatic exposure (two clips at a time) and saves it, so it is done once per clip.
+    private func measureExposures(_ clips: [Media]) async {
+        await withTaskGroup(of: (UUID, Double?).self) { group in
+            var rest = clips.makeIterator()
+            func add() { if let m = rest.next() { group.addTask { (m.id, await MediaProbe.measureExposure(m)) } } }
+            add(); add()
+            for await (id, ev) in group {
+                if Task.isCancelled { break }
+                if let ev, let i = project.media.firstIndex(where: { $0.id == id }) {
+                    project.media[i].autoEV = ev
+                    project.media[i].autoEVRules = Media.currentEVRules
+                }
+                add()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        scheduleSave(); scheduleBuild()
     }
     func newProject(_ name: String) {
         saveNow()
