@@ -467,7 +467,8 @@ enum Snapshots {
             if app.project.media.isEmpty, FileManager.default.fileExists(atPath: clips.path) { app.importURLs([clips]) }
             for _ in 0..<60 where app.project.media.isEmpty { try? await Task.sleep(nanoseconds: 500_000_000) }
             let ms = Array(app.project.media.filter(\.hasVideo).prefix(5))
-            if let first = ms.first, (app.seq?.clips.isEmpty ?? true) {
+            // (virtual build machines without a GPU crash rendering video: there the pages are shown without a timeline)
+            if !FF.safeUI, let first = ms.first, (app.seq?.clips.isEmpty ?? true) {
                 app.newSequence(from: first, name: "Demo")
                 app.editSeq("Demo") { s in
                     var at = 0
