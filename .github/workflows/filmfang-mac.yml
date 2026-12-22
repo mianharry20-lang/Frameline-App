@@ -2,8 +2,10 @@ name: Build Filmfang for Mac
 
 on:
   push:
+    branches: ['claude/lucid-ramanujan-l4ur5v']   # the Mac test session pushes reports only; no builds for those
     paths:
       - 'filmfang/**'
+      - '!filmfang/**/*.md'
       - '.github/workflows/filmfang-mac.yml'
   workflow_dispatch:
 
@@ -88,6 +90,7 @@ jobs:
           tail -5 cullshot.log; ls -la shots
       - name: Publish build
         if: always()
+        continue-on-error: true
         working-directory: filmfang
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,7 +99,7 @@ jobs:
           if [ -f "dist/Filmfang-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
           touch build.log
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of Filmfang." --prerelease --target "$GITHUB_SHA"
-          gh release upload "$TAG" build.log status.txt --clobber
-          if [ -f "dist/Filmfang-mac.zip" ]; then gh release upload "$TAG" "dist/Filmfang-mac.zip" --clobber; fi
+          gh release upload "$TAG" build.log status.txt --clobber || true
+          if [ -f "dist/Filmfang-mac.zip" ]; then gh release upload "$TAG" "dist/Filmfang-mac.zip" --clobber || true; fi
           for f in selftest.txt selftest.log crash.txt cull-report.txt cull.log selects.mp4 shots.log shots_nobg.log shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true

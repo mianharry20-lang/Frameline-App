@@ -2,11 +2,8 @@ name: Filmfang test on latest macOS (VM)
 
 # GitHub's macOS runners are Apple-silicon virtual machines. This one uses the newest macOS image and runs the
 # engine self-test several times plus the frame-by-frame cull report on the owner's test clips, with timings.
+# Started by hand (Actions > this workflow > Run): on every push it doubled the queue for Mac machines.
 on:
-  push:
-    paths:
-      - 'filmfang/**'
-      - '.github/workflows/filmfang-vm-test.yml'
   workflow_dispatch:
     inputs:
       repeats:
@@ -67,6 +64,7 @@ jobs:
           grep -E "frames checked|Total" vm-cull-report.txt | head -40
       - name: Publish
         if: always()
+        continue-on-error: true
         working-directory: filmfang
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,5 +72,5 @@ jobs:
           TAG=filmfang-vm-test-${{ matrix.os }}
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang – test on ${{ matrix.os }} VM" --notes "Automatic test run." --prerelease --target "$GITHUB_SHA"
           echo "$GITHUB_SHA" > vm-sha.txt
-          for f in vm-sha.txt build.log vm-selftest.txt st-1.txt vm-cull-report.txt vm-cull.log; do [ -s "$f" ] && gh release upload "$TAG" "$f" --clobber; done
+          for f in vm-sha.txt build.log vm-selftest.txt st-1.txt vm-cull-report.txt vm-cull.log; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || true; }; done
           true

@@ -2,6 +2,7 @@ name: Build Bildfang for Mac
 
 on:
   push:
+    branches: ['claude/lucid-ramanujan-l4ur5v']   # the Mac test session pushes reports only; no builds for those
     paths:
       - 'mac/**'
       - 'shared/**'
