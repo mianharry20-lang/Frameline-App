@@ -19,7 +19,7 @@ struct FilmfangCullApp: App {
     @StateObject private var app = AppState()
 
     var body: some Scene {
-        WindowGroup("Shotfang") {
+        Window("Shotfang", id: "main") {
             CullRoot()
                 .environmentObject(app)
                 .frame(minWidth: 1100, minHeight: 680)

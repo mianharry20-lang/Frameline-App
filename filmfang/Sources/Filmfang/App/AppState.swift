@@ -234,14 +234,17 @@ final class AppState: ObservableObject {
             status = offline > 0 ? "\(offline) file(s) offline: connect the NAS/drive they are on." : "Opened \(project.name)"
             scheduleBuild()
             // log / HLG clips from older projects get their automatic exposure measured
-            let needEV = project.media.filter { $0.hasVideo && $0.input.isLog && $0.autoEV == nil && $0.isAvailable }
+            // (also those measured with an older, too dark rule) and the result is saved
+            let needEV = project.media.filter { $0.hasVideo && $0.input.isLog && $0.isAvailable && ($0.autoEV == nil || ($0.autoEVVersion ?? 1) < MediaProbe.exposureVersion) }
             if !needEV.isEmpty {
                 Task {
                     for m in needEV {
                         guard let ev = await MediaProbe.measureExposure(m), let i = project.media.firstIndex(where: { $0.id == m.id }) else { continue }
                         project.media[i].autoEV = ev
+                        project.media[i].autoEVVersion = MediaProbe.exposureVersion
                     }
                     scheduleBuild()
+                    saveNow()
                 }
             }
             // AI cull results made with older rules are redone, so a new version never shows the old verdicts

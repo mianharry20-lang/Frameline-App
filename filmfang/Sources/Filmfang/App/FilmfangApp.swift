@@ -29,6 +29,7 @@ struct FilmfangMain {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static weak var state: AppState?
+    @MainActor static var launched = false
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     /// Projects sent from Shotfang (or double-clicked .filmfang files) open in the running editor.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -47,12 +48,15 @@ struct FilmfangApp: App {
     @State private var monitor: Any? = nil
 
     var body: some Scene {
-        WindowGroup("Filmfang") {
+        // one window: projects sent from Shotfang (or opened in Finder) go into it instead of opening a second one
+        Window("Filmfang", id: "main") {
             RootView()
                 .environmentObject(app)
                 .frame(minWidth: 1180, minHeight: 720)
                 .onAppear {
                     AppDelegate.state = app
+                    guard !AppDelegate.launched else { return }       // only once: never reload a project from disk over unsaved work
+                    AppDelegate.launched = true
                     if let i = CommandLine.arguments.firstIndex(of: "--open"), i + 1 < CommandLine.arguments.count {
                         app.open(URL(fileURLWithPath: CommandLine.arguments[i + 1])); app.page = .edit
                     } else {

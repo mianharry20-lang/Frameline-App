@@ -29,7 +29,7 @@ struct CullResult: Codable, Hashable {
     var engine = 0                   // culling rules the result was made with; older results are analysed again
     var keepSeconds: Double { segments.filter(\.good).reduce(0) { $0 + $1.duration } }
     /// Raise when the culling rules change, so results saved in projects are redone with the new rules.
-    static let currentEngine = 7
+    static let currentEngine = 8
 }
 
 extension CullResult {
@@ -414,6 +414,9 @@ enum VideoCull {
             // so it only decides where the fine detail could not be measured
             let clear = (0..<n).map { (i: Int) -> Double in detS[i] >= 0 ? (detS[i] >= blurFloor * 0.85 ? 1 : 0) : (p90 > 0 ? sharpS[i] / p90 : 1) }
             let glide = smoothMoves(moving, jitter: jitter, sharp: clear, k: k)
+            // a part of the frame changes a lot while the camera holds still: a person passing in front
+            let localChange = box((0..<n).map { let sp = samples[$0].changeSpread; return sp > 0.12 && sp < 0.7 ? samples[$0].change : 0 }, max(1, Int(rate * 0.25)))
+            let occluded = (0..<n).map { localChange[$0] > 0.3 && speed[$0] < 0.02 && jitter[$0] < 0.0045 * k }
             var settling = [Bool](repeating: false, count: n), lowering = settling, speeding = settling
             for i in 0..<n {
                 var r = Set<String>()
@@ -424,7 +427,8 @@ enum VideoCull {
                 if s.blur && !dark && detS[i] < 0 && p90 > 0 && sharpS[i] < p90 * (0.5 / k) { r.insert("out of focus") }
                 // absolute: the whole clip can be soft (missed focus, motion blur); relative: focus hunting inside a clip
                 // (0.65× of the clip: a deliberate focus pull to soft flowers drops less than a real miss)
-                if s.blur && !dark && detS[i] >= 0 && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) { r.insert("out of focus") }
+                // someone walking close past the lens fills the centre with a soft shape: that is not a missed focus
+                if s.blur && !dark && detS[i] >= 0 && !occluded[i] && (detS[i] < blurFloor || (detP75 >= 0.6 && detS[i] < detP75 * (0.65 / k))) { r.insert("out of focus") }
                 // checked by eye on 77 wedding clips (CULL-DIAG.md): good handheld moves stay under 0.007, bad swings go above 0.0095;
                 // a real tremble (back and forth) shows from 0.0045
                 if s.shake && (jitter[i] > 0.007 * k || (jitter[i] > 0.0045 * k && tremble[i] > 0.007 * k)) { r.insert("shaky") }

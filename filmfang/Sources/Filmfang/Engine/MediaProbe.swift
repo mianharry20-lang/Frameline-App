@@ -76,13 +76,15 @@ enum MediaProbe {
         }
         if let model = meta["model"] { m.camera = model }
         if let r = meta["rotation"], let deg = Int(r), [90, 180, 270].contains(deg), m.fileRotation == 0 { m.fileRotation = deg }
-        if m.hasVideo, m.input.isLog { m.autoEV = await measureExposure(m) }
+        if m.hasVideo, m.input.isLog { m.autoEV = await measureExposure(m); m.autoEVVersion = exposureVersion }
         return m
     }
 
     /// Log and HLG footage is often shot brighter than normal on purpose (cleaner shadows). Converted with the
     /// camera's formula it then looks over-exposed. This looks at 7 frames and returns the exposure (stops) that
     /// brings the middle of the picture to a normal level without blowing the highlights; 0 when it looks fine.
+    /// Raise when the exposure rule changes: clips measured with an older rule are measured again.
+    static let exposureVersion = 2
     static func measureExposure(_ m: Media) async -> Double? {
         let curve: (Double) -> Double
         switch m.input {

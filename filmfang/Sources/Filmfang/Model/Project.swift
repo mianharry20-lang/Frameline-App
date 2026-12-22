@@ -95,6 +95,7 @@ struct Media: Codable, Identifiable, Hashable {
     var keepWhole: Bool? = nil        // nil = decide automatically (talking → keep whole)
     var autoEV: Double? = nil         // log/HLG: exposure that brings the camera's (often bright) exposure to normal
     var useAutoEV: Bool? = nil        // nil = on
+    var autoEVVersion: Int? = nil     // how it was measured; older measurements are redone
     /// Stops added before the editor's own grade (0 for normal Rec.709 footage).
     var exposureOffset: Double { input.isLog && (useAutoEV ?? true) ? (autoEV ?? 0) : 0 }
 
