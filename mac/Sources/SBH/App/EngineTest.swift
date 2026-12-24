@@ -220,6 +220,18 @@ enum EngineTest {
                              got.p50, ref.p50, got.p01, ref.p01, castGot, castRef, got.chroma, ref.chroma))
         }
 
+        // ── culling: keep emotions and different framings of the same moment
+        do {
+            func make(_ shot: String, _ score: Double, _ feel: Double) -> CullInfo { var c = CullInfo(); c.shot = shot; c.score = score; c.emotion = feel; return c }
+            let infos = [make("medium", 80, 0.2), make("medium", 75, 0.2), make("close", 70, 0.3), make("medium", 65, 0.9)]
+            let extra = Culler.extraKeepers(infos, pool: [0, 1, 2, 3], best: 0, rank: { infos[$0].score })
+            log.check("cull keeps a close-up next to the best medium shot", extra.contains { $0.0 == 2 && $0.1 == "framing" }, "\(extra)")
+            log.check("cull keeps a clearly more emotional moment", extra.contains { $0.0 == 3 && $0.1 == "emotion" }, "\(extra)")
+            log.check("cull still drops a plain duplicate", !extra.contains { $0.0 == 1 }, "\(extra)")
+            log.check("framing from the face size", Culler.shotType(faceHeight: 0.35, faces: 1) == "close" && Culler.shotType(faceHeight: 0.18, faces: 2) == "medium"
+                      && Culler.shotType(faceHeight: 0.05, faces: 2) == "full" && Culler.shotType(faceHeight: 0, faces: 0) == "detail")
+        }
+
         // ── white balance in kelvin (screenshot presets)
         let t = WBPreset.temp(forKelvin: 6500, asShot: 5500)
         log.check("kelvin → Temp: 6500 K on a 5500 K photo is warmer", t > 0 && abs(WBPreset.kelvin(forTemp: t, asShot: 5500) - 6500) < 150, "temp \(Int(t))")

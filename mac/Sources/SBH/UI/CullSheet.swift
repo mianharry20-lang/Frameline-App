@@ -101,14 +101,24 @@ struct CullProgressCard: View {
 }
 
 /// Small markers on a grid cell: best-of-group crown, score and problems.
+func shotName(_ s: String) -> String { ["close": "close-up", "medium": "medium shot", "full": "full shot", "detail": "detail / scene"][s] ?? s }
+func shotShort(_ s: String) -> String { ["close": "CU", "medium": "MS", "full": "FULL", "detail": "DTL"][s] ?? s.uppercased() }
+
 struct CullBadges: View {
     let cull: CullInfo
     var body: some View {
         HStack(spacing: 3) {
             if cull.best && cull.groupSize > 1 {
-                Image(systemName: "crown.fill").font(.system(size: 9)).foregroundStyle(Theme.gold)
-                    .help("Best of \(cull.groupSize) similar shots")
+                if cull.keptFor.isEmpty {
+                    Image(systemName: "crown.fill").font(.system(size: 9)).foregroundStyle(Theme.gold)
+                        .help("Best of \(cull.groupSize) similar shots")
+                } else {
+                    Image(systemName: cull.keptFor == "emotion" ? "heart.fill" : "rectangle.on.rectangle").font(.system(size: 9)).foregroundStyle(Theme.gold)
+                        .help(cull.keptFor == "emotion" ? "Also kept: a more emotional moment of this group" : "Also kept: a different framing (\(shotName(cull.shot))) of this group")
+                }
             }
+            if cull.emotion >= 0.55 { Image(systemName: "heart.fill").font(.system(size: 8)).foregroundStyle(.pink).help("Emotion: smile, laughter or closeness") }
+            if !cull.shot.isEmpty { tag(shotShort(cull.shot), "Framing: \(shotName(cull.shot))") }
             if cull.issues.contains("blur") { tag("BLUR", "Looks out of focus or shaken") }
             if cull.issues.contains("shake") { tag("SHAKE", "Camera shake or motion blur") }
             if cull.issues.contains("eyes") { tag("EYES", "Closed eyes") }

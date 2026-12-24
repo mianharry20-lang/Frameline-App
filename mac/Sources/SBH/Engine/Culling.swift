@@ -23,6 +23,9 @@ struct CullInfo: Codable, Hashable {
     var best = false                 // the best shot of its group
     var keeper = false               // a photo the culler would keep
     var issues: [String] = []        // blur, eyes, dark, bright, dupe
+    var emotion: Double = 0          // 0…1: smiles, laughter, two faces close together (a kiss, foreheads, a hug)
+    var shot = ""                    // framing: "close" (close-up), "medium", "full" (whole people / wide), "detail" (no face)
+    var keptFor = ""                 // why a second photo of a similar group is kept: "framing" or "emotion"
 }
 
 extension CullInfo {
@@ -35,6 +38,7 @@ extension CullInfo {
         group = c.v(.group, 0); groupSize = c.v(.groupSize, 1); best = c.v(.best, false); keeper = c.v(.keeper, false)
         issues = c.v(.issues, [])
         p05 = c.v(.p05, 0); p50 = c.v(.p50, 0); p95 = c.v(.p95, 0); motion = c.v(.motion, 1); edgeFaces = c.v(.edgeFaces, 0)
+        emotion = c.v(.emotion, 0); shot = c.v(.shot, ""); keptFor = c.v(.keptFor, "")
     }
 }
 
@@ -134,12 +138,76 @@ enum Culler {
             }
         }
         info.subjectSharpness = faceSharp.max() ?? 0
+        // emotion: smiles and laughter read from the lips, closeness from two faces near each other
+        var feel = 0.0
+        for f in faces {
+            guard let lm = f.landmarks else { continue }
+            let e = expression(lm)
+            feel = max(feel, max(e.smile, e.laugh))
+            // a laughing face squints: that is not a blink
+            if e.laugh > 0.5, info.eyesClosed > 0 { info.eyesClosed -= 1 }
+        }
+        let big = faces.sorted { $0.boundingBox.height > $1.boundingBox.height }
+        if big.count >= 2 {
+            let a = big[0].boundingBox, b = big[1].boundingBox
+            if min(a.width, b.width) / max(a.width, b.width) > 0.55 {
+                let dx = (a.midX - b.midX) * CGFloat(w), dy = (a.midY - b.midY) * CGFloat(h)
+                let gap = Double((dx * dx + dy * dy).squareRoot() / (((a.width + b.width) / 2) * CGFloat(w)))
+                feel = max(feel, min(1, max(0, (1.7 - gap) / 0.8)) * 0.85)     // faces touching: a kiss, foreheads, a hug
+            }
+        }
+        info.emotion = (feel * 100).rounded() / 100
+        info.shot = shotType(faceHeight: Double(big.first?.boundingBox.height ?? 0), faces: big.count)
         let q = (quality.results ?? []).compactMap { $0.faceCaptureQuality }.map(Double.init)
         info.faceQuality = q.isEmpty ? 0 : q.reduce(0, +) / Double(q.count)
         if #available(macOS 15.0, iOS 18.0, *), let a = aesthetics as? VNCalculateImageAestheticsScoresRequest, let o = a.results?.first {
             info.aesthetic = Double(o.overallScore)
         }
         return Raw(info: info, print: printReq.results?.first, date: date)
+    }
+
+    /// Framing from the biggest face: a close-up fills the frame with a face, a full shot shows whole people.
+    nonisolated static func shotType(faceHeight: Double, faces: Int) -> String {
+        guard faces > 0 else { return "detail" }
+        return faceHeight > 0.26 ? "close" : (faceHeight > 0.11 ? "medium" : "full")
+    }
+
+    /// Smile and laughter from the lip outline (points relative to the face box): a smile widens the mouth and lifts
+    /// its corners, laughter also opens it.
+    nonisolated static func expression(_ lm: VNFaceLandmarks2D) -> (smile: Double, laugh: Double) {
+        guard let outer = lm.outerLips, outer.pointCount >= 6 else { return (0, 0) }
+        let p = outer.normalizedPoints
+        let xs = p.map { Double($0.x) }, ys = p.map { Double($0.y) }
+        let width = (xs.max() ?? 0) - (xs.min() ?? 0)
+        let left = p.min { $0.x < $1.x }!, right = p.max { $0.x < $1.x }!
+        let mid = ys.reduce(0, +) / Double(ys.count)
+        let lift = (Double(left.y + right.y) / 2) - mid          // corners above the middle of the mouth
+        var open = 0.0
+        if let inner = lm.innerLips, inner.pointCount >= 4 {
+            let iy = inner.normalizedPoints.map { Double($0.y) }
+            open = (iy.max() ?? 0) - (iy.min() ?? 0)
+        }
+        let smile = min(1, max(0, (width - 0.36) / 0.14)) * 0.6 + min(1, max(0, lift / 0.04)) * 0.4
+        let laugh = min(1, max(0, (open - 0.06) / 0.08)) * min(1, max(0, (width - 0.38) / 0.1))
+        return (smile, laugh)
+    }
+
+    /// Which more photos of a similar group are worth keeping besides `best`: the best photo of every other framing
+    /// (a full shot and a close-up of the same moment are different pictures), and a clearly more emotional one.
+    nonisolated static func extraKeepers(_ infos: [CullInfo], pool: [Int], best: Int, rank: (Int) -> Double) -> [(Int, String)] {
+        var kept: [(Int, String)] = []
+        var framings: Set<String> = [infos[best].shot]
+        for i in pool.sorted(by: { rank($0) > rank($1) }) where i != best {
+            let f = infos[i]
+            if !f.shot.isEmpty, !framings.contains(f.shot), f.score >= 45 { framings.insert(f.shot); kept.append((i, "framing")) }
+        }
+        let keptIdx = [best] + kept.map { $0.0 }
+        let topFeel = keptIdx.map { infos[$0].emotion }.max() ?? 0
+        if let e = pool.filter({ !keptIdx.contains($0) }).max(by: { infos[$0].emotion < infos[$1].emotion }),
+           infos[e].emotion >= 0.55, infos[e].emotion >= topFeel + 0.25, infos[e].score >= 45 {
+            kept.append((e, "emotion"))
+        }
+        return kept
     }
 
     /// Height-to-width ratio of an eye outline, in image pixels.
@@ -262,6 +330,7 @@ enum Culler {
             var s = 0.38 * sharp + 0.16 * expo + 0.18 * eyes + 0.12 * face
             s += aes.map { 0.16 * $0 } ?? 0.16 * (0.5 * sharp + 0.5 * expo)
             if shaken { s -= 0.12 }
+            s += 0.08 * f.emotion                                              // feelings make a picture
             if f.faces > 0 && f.edgeFaces * 2 >= f.faces { s -= 0.05 }          // main faces cut off by the frame
             if f.eyesClosed > 0 && f.faces >= 3 { s -= 0.06 }                  // someone blinked in a group photo
             f.score = max(0, (s * 100).rounded())
@@ -327,11 +396,16 @@ enum Culler {
                 return f.score + 18 * sh + 10 * open - (f.issues.contains("shake") ? 10 : 0)
             }
             let best = pool.max { rank($0) < rank($1) }!
+            // also keep a different framing (full shot / close-up) and a clearly more emotional moment
+            let extra = clean.isEmpty ? [] : extraKeepers(infos, pool: pool, best: best, rank: rank)
+            let extraIdx = Dictionary(extra.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
             for i in idx {
                 infos[i].group = label; infos[i].groupSize = idx.count
-                infos[i].best = i == best
-                infos[i].keeper = i == best && (clean.contains(i))
-                if i != best { infos[i].issues.append("dupe") }
+                let picked = i == best || extraIdx[i] != nil
+                infos[i].best = picked
+                infos[i].keptFor = extraIdx[i] ?? ""
+                infos[i].keeper = picked && clean.contains(i)
+                if !picked { infos[i].issues.append("dupe") }
             }
         }
         return infos

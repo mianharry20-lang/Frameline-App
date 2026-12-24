@@ -179,6 +179,8 @@ struct CullDetail: View {
 
     func verdict(_ c: CullInfo) -> String {
         if c.issues.contains("blur") || c.issues.contains("eyes") { return "Reject" }
+        if c.group > 0, c.best, c.keptFor == "framing" { return "Kept: other framing" }
+        if c.group > 0, c.best, c.keptFor == "emotion" { return "Kept: more emotion" }
         if c.group > 0 { return c.best ? "Best of \(c.groupSize)" : "Not the best of \(c.groupSize)" }
         return c.keeper ? "Keeper" : "Check it"
     }
@@ -193,6 +195,8 @@ struct CullDetail: View {
             r.append(c.eyesClosed > 0 ? .init(text: "\(c.eyesClosed) with closed eyes", ok: false) : .init(text: "Eyes open", ok: true))
             if c.edgeFaces > 0 { r.append(.init(text: "Face cut off at the edge", ok: false)) }
         }
+        if !c.shot.isEmpty { r.append(.init(text: "Framing: \(shotName(c.shot))", ok: true)) }
+        if c.emotion >= 0.55 { r.append(.init(text: "Emotion: smile, laughter or closeness", ok: true)) }
         if c.issues.contains("dark") { r.append(.init(text: "Too dark", ok: false)) }
         else if c.issues.contains("bright") { r.append(.init(text: "Too bright", ok: false)) }
         else { r.append(.init(text: "Exposure fine", ok: true)) }
