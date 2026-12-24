@@ -52,7 +52,7 @@ final class AppState: ObservableObject {
             #endif
         }
     }
-    @Published var module: Module = .library
+    @Published var module: Module = Edition.isCull ? .cull : .library
     @Published var filter = LibraryFilter()
     @Published var sort: SortOrder = .captured
     @Published var selection: Set<UUID> = []
@@ -205,7 +205,7 @@ final class AppState: ObservableObject {
         // Only runs while Bildfang is connected to Claude: otherwise nothing listens at all.
         ClaudeBridge.shared.state = self
         if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains)
-            && ClaudeDesktopConfig.connectedPath() != nil && licenseState == .valid {
+            && ClaudePairing.stored() != nil && licenseState == .valid && !Edition.isCull {
             ClaudeBridge.shared.start(state: self)
         }
         #endif
@@ -325,6 +325,18 @@ final class AppState: ObservableObject {
         p.prompt = "Open"
         p.message = "Choose a library folder"
         if p.runModal() == .OK, let u = p.url { openLibrary(u) }
+    }
+    #endif
+
+    #if os(macOS)
+    /// One click to Lightroom Classic: the selected photos, or all picks when nothing is selected.
+    func sendToLightroom() {
+        guard let lib = library else { return }
+        let chosen = selection.isEmpty ? lib.photos.filter { $0.flag == 1 } : lib.photos.filter { selection.contains($0.id) }
+        let items = chosen.map { LightroomLink.Item(path: lib.url(for: $0).path, flag: $0.flag, stars: $0.rating) }
+        let date = DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .none)
+        do { flash(try LightroomLink.send(items, collection: "\(lib.root.lastPathComponent) – \(appDisplayName) picks \(date)")) }
+        catch { flash(error.localizedDescription) }
     }
     #endif
 

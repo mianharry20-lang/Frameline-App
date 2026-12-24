@@ -463,6 +463,6 @@ enum LibraryLocations {
     static func named(in parent: URL) -> URL {
         let old = parent.appendingPathComponent("SBH - Shot by Haris", isDirectory: true)
         if FileManager.default.fileExists(atPath: old.appendingPathComponent("catalog.json").path) { return old }
-        return parent.appendingPathComponent("Bildfang", isDirectory: true)
+        return parent.appendingPathComponent(Edition.isCull ? "Blickfang" : "Bildfang", isDirectory: true)
     }
 }

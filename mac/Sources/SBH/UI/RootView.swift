@@ -128,7 +128,7 @@ struct TopBar: View {
             HStack(spacing: 2) {
                 moduleTab("Library", .library, "square.grid.2x2")
                 moduleTab("AI Culling", .cull, "sparkles.rectangle.stack")
-                moduleTab("Develop", .develop, "slider.horizontal.3")
+                if !Edition.isCull { moduleTab("Develop", .develop, "slider.horizontal.3") }   // Blickfang: culling only
             }
             .padding(3)
             .background(Capsule().fill(Theme.well))

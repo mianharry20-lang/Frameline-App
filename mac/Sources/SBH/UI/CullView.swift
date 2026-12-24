@@ -34,6 +34,8 @@ struct CullSidebar: View {
                 Panel("AI Cull") {
                     SmallButton(state.cullProgress == nil ? "Cull Photos…" : "Culling…", prominent: true) { state.showCull = true }
                         .disabled(state.cullProgress != nil)
+                    SmallButton("Send to Lightroom Classic") { state.sendToLightroom() }
+                        .help("The selected photos (or all picks when none is selected) go into Lightroom Classic in one click: the original files, no copy, with their pick flags and stars.")
                     Text("Finds blurry and shaken shots, closed eyes, exposure problems and the best of each burst. Runs on this Mac: free and private.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     if n.culled > 0 {

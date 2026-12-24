@@ -73,6 +73,8 @@ targets:
         group: Shared/App
       - path: ../mac/Sources/SBH/App/Branding.swift
         group: Shared/App
+      - path: ../mac/Sources/SBH/App/Edition.swift
+        group: Shared/App
       - path: ../mac/Sources/SBH/App/AutoCheck.swift
         group: Shared/App
       - path: ../mac/Sources/SBH/App/EngineTest.swift

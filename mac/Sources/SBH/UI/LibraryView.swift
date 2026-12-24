@@ -31,6 +31,11 @@ struct LibrarySidebar: View {
         ScrollView {
             VStack(spacing: 0) {
                 LibrariesPanel()
+                Panel("Lightroom Classic", startOpen: Edition.isCull) {
+                    SmallButton("Send to Lightroom Classic", prominent: Edition.isCull) { state.sendToLightroom() }
+                    Text("Selected photos (or all picks) go into Lightroom in one click: original files, no copy, with flags and stars.")
+                        .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
                 Panel("Catalog") {
                     source("All Photographs", "photo.on.rectangle", "all", n.all)
                     source("Picks", "flag", "picks", n.picks)
