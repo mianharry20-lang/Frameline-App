@@ -40,6 +40,49 @@ enum LightroomLink {
         }
         return nil
     }
+    /// Adobe Lightroom (the cloud one, not Classic).
+    static func lightroomCloudApp() -> URL? {
+        for p in ["/Applications/Adobe Lightroom/Adobe Lightroom.app", "/Applications/Adobe Lightroom CC/Adobe Lightroom CC.app",
+                  "/Applications/Adobe Lightroom.app", NSHomeDirectory() + "/Applications/Adobe Lightroom/Adobe Lightroom.app"]
+            where FileManager.default.fileExists(atPath: p) { return URL(fileURLWithPath: p) }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.adobe.lrmobilephone")
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.adobe.mas.lightroomCC")
+    }
+    /// Lightroom (cloud) has no plug-ins: the files are handed to it and it opens its Add Photos window with them.
+    static func sendToLightroomCloud(_ files: [URL]) throws -> String {
+        guard let lr = lightroomCloudApp() else {
+            throw NSError(domain: "Blickfang", code: 5, userInfo: [NSLocalizedDescriptionKey: "Adobe Lightroom was not found in Applications."])
+        }
+        NSWorkspace.shared.open(files, withApplicationAt: lr, configuration: NSWorkspace.OpenConfiguration())
+        return "\(files.count) photos handed to Lightroom: click Add in its window (original files)."
+    }
+
+    /// Moves (cut and paste, not copy) each file into a "Selected" folder inside the folder it is in, together
+    /// with its .xmp sidecar. Returns old path → new path for the files that moved.
+    static func moveIntoSelected(_ files: [URL], folderName: String = "Selected") -> (moved: [String: String], failed: Int) {
+        let fm = FileManager.default
+        var moved: [String: String] = [:], failed = 0
+        for f in files {
+            let parent = f.deletingLastPathComponent()
+            if parent.lastPathComponent == folderName { continue }             // already sorted
+            let dest = parent.appendingPathComponent(folderName, isDirectory: true)
+            do {
+                try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+                var target = dest.appendingPathComponent(f.lastPathComponent)
+                var n = 2
+                while fm.fileExists(atPath: target.path) {
+                    target = dest.appendingPathComponent("\(f.deletingPathExtension().lastPathComponent)-\(n).\(f.pathExtension)"); n += 1
+                }
+                try fm.moveItem(at: f, to: target)
+                let side = f.deletingPathExtension().appendingPathExtension("xmp")
+                let sideTo = target.deletingPathExtension().appendingPathExtension("xmp")
+                if fm.fileExists(atPath: side.path), !fm.fileExists(atPath: sideTo.path) { try? fm.moveItem(at: side, to: sideTo) }
+                moved[f.path] = target.path
+            } catch { failed += 1 }
+        }
+        return (moved, failed)
+    }
+
     static var lightroomRunning: Bool {
         NSWorkspace.shared.runningApplications.contains { ($0.localizedName ?? "").hasPrefix("Adobe Lightroom Classic") || $0.bundleIdentifier == "com.adobe.LightroomClassicCC7" }
     }

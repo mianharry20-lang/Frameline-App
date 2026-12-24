@@ -259,7 +259,7 @@ final class Library: ObservableObject {
 
     // MARK: path safety
     /// A photo added without copying lives at a full path outside the library. Only plain absolute paths count
-    /// (no "~", no "." / ".." parts), and such files are only ever read: Bildfang never moves or deletes them.
+    /// (no "~", no "." / ".." parts), and such files are only read, except that "Import to Lightroom" moves the chosen ones into a "Selected" folder next to them when the user asks for it.
     nonisolated static func linkedURL(_ path: String) -> URL? {
         guard path.hasPrefix("/"), !path.contains("\0"), !path.contains("\\") else { return nil }
         for c in path.dropFirst().split(separator: "/", omittingEmptySubsequences: false) where c.isEmpty || c == "." || c == ".." { return nil }

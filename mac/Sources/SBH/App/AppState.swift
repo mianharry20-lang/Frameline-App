@@ -330,9 +330,29 @@ final class AppState: ObservableObject {
 
     #if os(macOS)
     /// One click to Lightroom Classic: the selected photos, or all picks when nothing is selected.
-    func sendToLightroom() {
+    /// Import to Lightroom: the selected photos (or all picks) are first moved into a "Selected" folder where they
+    /// are, so the keepers sit apart from the rest, then go into Lightroom Classic (or Lightroom) in one click.
+    func sendToLightroom(classic: Bool = true) {
         guard let lib = library else { return }
-        let chosen = selection.isEmpty ? lib.photos.filter { $0.flag == 1 } : lib.photos.filter { selection.contains($0.id) }
+        var chosen = selection.isEmpty ? lib.photos.filter { $0.flag == 1 } : lib.photos.filter { selection.contains($0.id) }
+        guard !chosen.isEmpty else { flash("Select photos or flag picks first (P)."); return }
+        if UserDefaults.standard.object(forKey: "lr.moveSelected") as? Bool ?? true {
+            let (moved, failed) = LightroomLink.moveIntoSelected(chosen.map { lib.url(for: $0) })
+            for p in chosen {
+                guard let to = moved[lib.url(for: p).path] else { continue }
+                lib.update(p.id) { ph in
+                    if ph.linked != nil { ph.linked = to }
+                    else if let rel = to.range(of: lib.originals.path + "/").map({ String(to[$0.upperBound...]) }) { ph.file = rel }
+                }
+            }
+            lib.saveNow()
+            chosen = chosen.compactMap { lib.photo($0.id) }
+            if failed > 0 { flash("\(failed) photos could not be moved into “Selected” (read-only drive?): they are sent from where they are.") }
+        }
+        if !classic {
+            do { flash(try LightroomLink.sendToLightroomCloud(chosen.map { lib.url(for: $0) })) } catch { flash(error.localizedDescription) }
+            return
+        }
         let items = chosen.map { LightroomLink.Item(path: lib.url(for: $0).path, flag: $0.flag, stars: $0.rating) }
         let date = DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .none)
         do { flash(try LightroomLink.send(items, collection: "\(lib.root.lastPathComponent) – \(appDisplayName) picks \(date)")) }

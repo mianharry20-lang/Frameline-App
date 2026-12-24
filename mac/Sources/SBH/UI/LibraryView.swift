@@ -31,9 +31,14 @@ struct LibrarySidebar: View {
         ScrollView {
             VStack(spacing: 0) {
                 LibrariesPanel()
-                Panel("Lightroom Classic", startOpen: Edition.isCull) {
-                    SmallButton("Send to Lightroom Classic", prominent: Edition.isCull) { state.sendToLightroom() }
-                    Text("Selected photos (or all picks) go into Lightroom in one click: original files, no copy, with flags and stars.")
+                Panel("Lightroom", startOpen: Edition.isCull) {
+                    SmallButton("Import to Lightroom Classic", prominent: true) { state.sendToLightroom(classic: true) }
+                    SmallButton("Import to Lightroom") { state.sendToLightroom(classic: false) }
+                    Toggle("Move them into a “Selected” folder first", isOn: Binding(
+                        get: { UserDefaults.standard.object(forKey: "lr.moveSelected") as? Bool ?? true },
+                        set: { UserDefaults.standard.set($0, forKey: "lr.moveSelected"); state.objectWillChange.send() }))
+                        .font(.system(size: 10.5)).toggleStyle(.checkbox)
+                    Text("Selected photos (or all picks) are moved (cut, not copied) into a “Selected” folder where they are, then go into Lightroom in one click: original quality, with flags and stars.")
                         .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 Panel("Catalog") {

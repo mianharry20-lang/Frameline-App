@@ -246,6 +246,25 @@ enum EngineTest {
             try? FileManager.default.removeItem(at: dir)
         }
 
+        // ── Import to Lightroom: picks move (not copy) into a "Selected" folder where they are
+        #if os(macOS)
+        do {
+            let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lr-move-test", isDirectory: true)
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let a = dir.appendingPathComponent("A.CR3"), b = dir.appendingPathComponent("B.CR3")
+            try? Data([1]).write(to: a); try? Data([2]).write(to: b); try? Data([3]).write(to: dir.appendingPathComponent("A.xmp"))
+            let r = LightroomLink.moveIntoSelected([a])
+            let sel = dir.appendingPathComponent("Selected")
+            let ok = r.moved[a.path] == sel.appendingPathComponent("A.CR3").path
+                && !FileManager.default.fileExists(atPath: a.path)
+                && FileManager.default.fileExists(atPath: sel.appendingPathComponent("A.xmp").path)
+                && FileManager.default.fileExists(atPath: b.path)
+            log.check("Import to Lightroom moves picks into “Selected” (with sidecar), rest stays", ok, "\(r.moved)")
+            try? FileManager.default.removeItem(at: dir)
+        }
+        #endif
+
         // ── culling: keep emotions and different framings of the same moment
         do {
             func make(_ shot: String, _ score: Double, _ feel: Double) -> CullInfo { var c = CullInfo(); c.shot = shot; c.score = score; c.emotion = feel; return c }
