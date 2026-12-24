@@ -1,0 +1,1 @@
+_G.AdobeLinkRunning = false
