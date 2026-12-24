@@ -79,7 +79,9 @@ enum ClaudeDesktopConfig {
         guard lic == .valid, let serial = info?.serial else {
             throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Bildfang license only. Activate Bildfang first (the free trial does not include Claude)."])
         }
-        let pair = ClaudePairing.create(serial: serial)
+        _ = serial
+        let pair = try newPairing()
+        UserDefaults.standard.set("desktop", forKey: "claudeTarget")
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var root: [String: Any] = [:]
@@ -98,7 +100,58 @@ enum ClaudeDesktopConfig {
         try out.write(to: url, options: .atomic)
     }
 
+    /// Claude Code (the terminal app): adds Bildfang with `claude mcp add`, so Claude Code uses it with the
+    /// customer's own Claude Code login or API key.
+    static func connectClaudeCode() throws -> String {
+        let pair = try newPairing()
+        let cmd = ["mcp", "add", "--scope", "user", "bildfang", "--", executable, "--mcp", "--pair", pair]
+        let shown = "claude " + cmd.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
+        guard let claude = claudeCLI() else {
+            UserDefaults.standard.set("code", forKey: "claudeTarget")
+            return "Claude Code was not found on this Mac. Install it (claude.ai/code), then run this in Terminal:\n\(shown)"
+        }
+        _ = run(claude, ["mcp", "remove", "--scope", "user", "bildfang"])
+        let (ok, out) = run(claude, cmd)
+        guard ok else { throw NSError(domain: "SBH", code: 4, userInfo: [NSLocalizedDescriptionKey: "Claude Code did not accept Bildfang: \(out.prefix(300))\nYou can run it yourself:\n\(shown)"]) }
+        UserDefaults.standard.set("code", forKey: "claudeTarget")
+        return "Added to Claude Code. Start `claude` in Terminal and ask it to edit photos in Bildfang (check with /mcp)."
+    }
+    /// Any other Claude / MCP app the customer chooses: the setup to paste there.
+    static func customSetup() throws -> String {
+        let pair = try newPairing()
+        UserDefaults.standard.set("custom", forKey: "claudeTarget")
+        let entry: [String: Any] = ["mcpServers": ["bildfang": ["command": executable, "args": ["--mcp", "--pair", pair]]]]
+        let d = (try? JSONSerialization.data(withJSONObject: entry, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])) ?? Data()
+        return String(decoding: d, as: UTF8.self)
+    }
+    /// Connected to Claude Code or a custom app (the pairing exists and that was the choice).
+    static var connectedElsewhere: Bool {
+        ClaudePairing.stored() != nil && ["code", "custom"].contains(UserDefaults.standard.string(forKey: "claudeTarget") ?? "")
+    }
+    private static func newPairing() throws -> String {
+        let (lic, info) = LicenseStore.current()
+        guard lic == .valid, let serial = info?.serial else {
+            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Bildfang license only. Activate Bildfang first (the free trial does not include Claude)."])
+        }
+        return ClaudePairing.create(serial: serial)
+    }
+    static func claudeCLI() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for p in ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", home + "/.claude/local/claude", home + "/.local/bin/claude", home + "/.npm-global/bin/claude"]
+            where FileManager.default.isExecutableFile(atPath: p) { return p }
+        return nil
+    }
+    private static func run(_ exe: String, _ args: [String]) -> (Bool, String) {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: exe); p.arguments = args
+        let out = Pipe(); p.standardOutput = out; p.standardError = out
+        do { try p.run() } catch { return (false, error.localizedDescription) }
+        p.waitUntilExit()
+        return (p.terminationStatus == 0, String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+    }
+
     static func disconnect() throws {
+        UserDefaults.standard.removeObject(forKey: "claudeTarget")
+        if let claude = claudeCLI() { _ = run(claude, ["mcp", "remove", "--scope", "user", "bildfang"]) }
         ClaudePairing.remove()
         guard let d = try? Data(contentsOf: url), var root = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
@@ -110,9 +163,11 @@ enum ClaudeDesktopConfig {
 
 struct ClaudeConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var connected = ClaudeDesktopConfig.isConnected()
+    @State private var connected = ClaudeDesktopConfig.isConnected() || ClaudeDesktopConfig.connectedElsewhere
     @State private var message: String?
     @State private var testing = false
+    @State private var target = UserDefaults.standard.string(forKey: "claudeTarget") ?? "desktop"
+    @State private var customJSON = ""
     private let licensed = LicenseStore.current().0 == .valid
     private let stale: Bool = {
         if let p = ClaudeDesktopConfig.connectedPath() { return p != ClaudeDesktopConfig.executable }
@@ -157,6 +212,23 @@ struct ClaudeConnectSheet: View {
                 Label("The Claude app for Mac was not found. Install it from claude.ai/download first.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
+            Picker("Connect to", selection: $target) {
+                Text("Claude app").tag("desktop")
+                Text("Claude Code").tag("code")
+                Text("Other (custom)").tag("custom")
+            }
+            .pickerStyle(.segmented)
+            Text(target == "desktop" ? "Uses the Claude app on this Mac and the Claude account signed in there (Free, Pro or Max)."
+                 : target == "code" ? "Uses Claude Code in Terminal with its own login or API key."
+                 : "For any other Claude or MCP app you choose: paste the setup below into it.")
+                .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Label("Claude always runs on the customer's own subscription or key, whichever app is chosen. Bildfang has no Claude account or key of its own.", systemImage: "person.badge.key.fill")
+                .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            if target == "custom" && !customJSON.isEmpty {
+                ScrollView { Text(customJSON).font(.system(size: 10.5, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(height: 90).padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Theme.fill))
+                SmallButton("Copy setup") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(customJSON, forType: .string) }
+            }
             if !licensed {
                 Label("Claude is for activated Bildfang licenses. Activate Bildfang with your license key to connect your own Claude.", systemImage: "lock.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -180,14 +252,19 @@ struct ClaudeConnectSheet: View {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(connected ? "Connect Again" : "Connect") {
                     do {
-                        try ClaudeDesktopConfig.connect()
+                        switch target {
+                        case "code": message = try ClaudeDesktopConfig.connectClaudeCode()
+                        case "custom": customJSON = try ClaudeDesktopConfig.customSetup(); message = "Paste this setup into your Claude / MCP app, then restart it. The pairing key works only with this licensed copy on this Mac."
+                        default:
+                            try ClaudeDesktopConfig.connect()
+                            message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Bildfang is under “+” → Connectors (or the sliders icon)."
+                        }
                         if let s = ClaudeBridge.shared.state { ClaudeBridge.shared.start(state: s) }
                         connected = true
-                        message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Bildfang is under “+” → Connectors (or the sliders icon)."
                     } catch { message = error.localizedDescription }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(ClaudeDesktopConfig.translocated || !licensed)
+                .disabled((ClaudeDesktopConfig.translocated && target != "custom") || !licensed)
             }
         }
         .padding(22)
