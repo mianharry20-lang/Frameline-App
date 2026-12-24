@@ -220,6 +220,32 @@ enum EngineTest {
                              got.p50, ref.p50, got.p01, ref.p01, castGot, castRef, got.chroma, ref.chroma))
         }
 
+        // ── Auto Tone learned from Lightroom Classic
+        do {
+            let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lr-auto-test", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let photo = dir.appendingPathComponent("IMG_1.CR3")
+            try? Data().write(to: photo)
+            try? #"<x:xmpmeta><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.65" crs:Contrast2012="-4" crs:Highlights2012="-48" crs:Shadows2012="+37" crs:Whites2012="+18" crs:Blacks2012="-22" crs:Vibrance="+12" crs:Saturation="+3"/></x:xmpmeta>"#
+                .write(to: dir.appendingPathComponent("IMG_1.xmp"), atomically: true, encoding: .utf8)
+            let v = LightroomAutoModel.lightroomValues(for: photo)
+            log.check("reads Lightroom's Auto values from an XMP sidecar", v == [0.65, -4, -48, 37, 18, -22, 12, 3], "\(v ?? [])")
+            // a made-up "Lightroom" that brightens dark photos and pulls bright highlights: the fit must find it again
+            var X: [[Double]] = [], Y: [[Double]] = []
+            for i in 0..<30 {
+                let p50 = 0.15 + Double(i) * 0.02, hi = Double(i % 7) * 0.01
+                var f = [1.0, 0.01, 0.05, 0.08, p50 * 0.6, p50, p50 * 1.3, min(1, p50 * 1.6), min(1, p50 * 2), p50, hi, 0.02]
+                f[3] += Double(i % 3) * 0.01
+                X.append(f)
+                Y.append([2.0 - 4 * p50, 5, -20 - 900 * hi, 40 - 60 * p50, 10, -15, 10, 2])
+            }
+            let m = LightroomAutoModel.fit(X, Y, ridge: 0.0001)
+            let got = m.predict(X[12]), want = Y[12]
+            log.check("learned Auto Tone matches Lightroom's choices", abs(got[0] - want[0]) < 0.08 && abs(got[2] - want[2]) < 3 && abs(got[3] - want[3]) < 3,
+                      String(format: "exposure %.2f vs %.2f, highlights %.0f vs %.0f, shadows %.0f vs %.0f", got[0], want[0], got[2], want[2], got[3], want[3]))
+            try? FileManager.default.removeItem(at: dir)
+        }
+
         // ── culling: keep emotions and different framings of the same moment
         do {
             func make(_ shot: String, _ score: Double, _ feel: Double) -> CullInfo { var c = CullInfo(); c.shot = shot; c.score = score; c.emotion = feel; return c }

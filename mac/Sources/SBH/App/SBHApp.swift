@@ -56,6 +56,9 @@ struct SBHApp: App {
                 Divider()
                 Button("Change Library Location…") { state.needsLibraryChoice = true }
                 Button("Connect to Claude…") { state.showClaudeConnect = true }
+                Divider()
+                Button("Learn Auto Tone from Lightroom Classic…") { state.learnLightroomAuto() }
+                Button("Use Bildfang's Own Auto Tone") { state.forgetLightroomAuto() }
                 Button("Show Library in Finder") { if let r = state.library?.root { NSWorkspace.shared.activateFileViewerSelecting([r]) } }
             }
             CommandGroup(replacing: .undoRedo) {

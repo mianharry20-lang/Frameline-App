@@ -881,6 +881,10 @@ final class Engine {
     /// dark with deep blacks (only lifted a little), high-key photos stay bright, and when the dark parts have
     /// a strong colour cast (a blue night sky, coloured street light) they are not lifted and colour is not boosted.
     func autoTone(_ src: CIImage, base: DevelopSettings) -> DevelopSettings {
+        // learned from the photographer's own Lightroom Classic: set what Lightroom's Auto would set
+        if let m = LightroomAutoModel.load(), m.samples >= 8 {
+            return m.apply(lightroomFeatures(src, base: base), to: base)
+        }
         var neutral = DevelopSettings(); neutral.temp = base.temp; neutral.tint = base.tint
         let h = histogram(output(src, neutral, Options()))
         func pct(_ a: [Float], _ q: Float) -> Double {

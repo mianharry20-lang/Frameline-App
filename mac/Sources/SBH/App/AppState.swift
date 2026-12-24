@@ -786,6 +786,46 @@ final class AppState: ObservableObject {
         flash("Preset “\(name)” saved")
     }
 
+    #if os(macOS)
+    /// Learn Auto Tone from Lightroom Classic: photos in a folder on which Lightroom's Auto was applied and saved
+    /// to XMP (Lightroom: select, Auto, then Metadata › Save Metadata to Files, ⌘S).
+    func learnLightroomAuto() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.message = "Choose a folder of photos on which Lightroom Classic's Auto was applied and saved (⌘S). 20 or more photos of different light work best."
+        p.prompt = "Learn"
+        guard p.runModal() == .OK, let dir = p.url else { return }
+        busyMessage = "Learning Lightroom's Auto Tone…"
+        Task.detached(priority: .userInitiated) {
+            let exts: Set<String> = ["jpg", "jpeg", "tif", "tiff", "dng", "heic", "png", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw"]
+            let raws: Set<String> = ["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw"]
+            let en = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+            var X: [[Double]] = [], Y: [[Double]] = []
+            while let u = en?.nextObject() as? URL {
+                let ext = u.pathExtension.lowercased()
+                guard exts.contains(ext), let lr = LightroomAutoModel.lightroomValues(for: u) else { continue }
+                guard let src = Engine.shared.source(url: u, isRaw: raws.contains(ext), maxPixels: 900, settings: DevelopSettings()) else { continue }
+                X.append(Engine.shared.lightroomFeatures(src, base: DevelopSettings()))
+                Y.append(lr)
+            }
+            let found = X.count
+            var msg: String
+            if found < 8 {
+                msg = "Found \(found) photo(s) with Lightroom Auto values. Apply Auto in Lightroom to at least 8 (better 20+) photos and save the metadata (⌘S), then try again."
+            } else {
+                let m = LightroomAutoModel.fit(X, Y)
+                do {
+                    try m.save()
+                    let e = m.meanError
+                    msg = String(format: "Learned Lightroom's Auto from %d photos. Average difference: exposure %.2f, highlights %.0f, shadows %.0f, whites %.0f, blacks %.0f. Auto Tone now follows Lightroom.", found, e[0], e[2], e[3], e[4], e[5])
+                } catch { msg = "Could not save: \(error.localizedDescription)" }
+            }
+            await MainActor.run { self.busyMessage = nil; self.flash(msg) }
+        }
+    }
+    func forgetLightroomAuto() { LightroomAutoModel.forget(); flash("Auto Tone uses Bildfang's own rules again") }
+    #endif
+
     func autoTone() {
         guard let src = proxy else {
             // library: run on each target
