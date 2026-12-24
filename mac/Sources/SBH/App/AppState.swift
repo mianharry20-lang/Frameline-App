@@ -202,7 +202,7 @@ final class AppState: ObservableObject {
         // Only runs while Bildfang is connected to Claude: otherwise nothing listens at all.
         ClaudeBridge.shared.state = self
         if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains)
-            && ClaudeDesktopConfig.connectedPath() != nil {
+            && ClaudeDesktopConfig.connectedPath() != nil && licenseState == .valid {
             ClaudeBridge.shared.start(state: self)
         }
         #endif

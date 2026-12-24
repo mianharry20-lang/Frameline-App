@@ -62,7 +62,10 @@ enum MCPServer {
             for _ in 0..<40 where info == nil { Thread.sleep(forTimeInterval: 0.5); info = liveBridge() }
         }
         guard let info else { return text("Bildfang is not running and could not be opened. Open Bildfang and try again.") }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["token": info.token, "tool": tool, "args": args]) else {
+        // the pairing key Bildfang wrote into Claude's settings when the customer clicked Connect
+        let args0 = CommandLine.arguments
+        let pair = args0.firstIndex(of: "--pair").flatMap { $0 + 1 < args0.count ? args0[$0 + 1] : nil } ?? ""
+        guard let body = try? JSONSerialization.data(withJSONObject: ["token": info.token, "pair": pair, "tool": tool, "args": args]) else {
             return text("Could not encode the request.")
         }
         guard let data = exchange(port: info.port, body + Data([10])),

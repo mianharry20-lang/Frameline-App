@@ -26,6 +26,43 @@ enum BridgeFile {
     static func remove() { try? FileManager.default.removeItem(at: url) }
 }
 
+/// The pairing between this licensed copy of Bildfang and the Claude app on this Mac. Made when the customer clicks
+/// Connect (only possible with an activated license), kept in this Mac's Keychain together with the license number.
+/// The connector entry in Claude's settings carries the same pairing key: a copied settings file, another Mac, a
+/// trial or a different license cannot use it.
+enum ClaudePairing {
+    private static let service = "com.shotbyharis.bildfang.claude-pairing"
+    private static let account = "pairing"
+
+    static func stored() -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    /// A new pairing key for this license ("serial-random").
+    @discardableResult static func create(serial: UInt32) -> String {
+        remove()
+        var b = [UInt8](repeating: 0, count: 24)
+        if SecRandomCopyBytes(kSecRandomDefault, b.count, &b) != errSecSuccess { b = (0..<24).map { _ in UInt8.random(in: 0...255) } }
+        let key = "\(serial)-" + b.map { String(format: "%02x", $0) }.joined()
+        let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                  kSecAttrAccount as String: account, kSecValueData as String: Data(key.utf8),
+                                  kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemAdd(add as CFDictionary, nil)
+        return key
+    }
+    static func remove() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account] as CFDictionary)
+    }
+    /// The key Claude's connector presented matches this Mac's pairing, made for the license that is active now.
+    static func valid(_ given: String?, serial: UInt32?) -> Bool {
+        guard let given, let serial, let mine = stored(), mine.hasPrefix("\(serial)-") else { return false }
+        return ClaudeBridge.same(given, mine)
+    }
+}
+
 /// Small local server inside the app. Only accepts connections from this Mac (127.0.0.1) that know the secret.
 /// The Claude connector (`SBH --mcp`, started by the Claude desktop app) forwards Claude's tool calls here.
 @MainActor
@@ -102,8 +139,16 @@ final class ClaudeBridge {
         var reply: [String: Any]
         if let req = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
            let t = req["token"] as? String, Self.same(t, token), let tool = req["tool"] as? String, let state {
-            let r = await state.claudeTool(tool, req["args"] as? [String: Any] ?? [:])
-            reply = ["content": r.content, "isError": r.isError]
+            // only the licensed customer's own copy, paired on this Mac, answers Claude
+            let (lic, info) = LicenseStore.current()
+            if lic != .valid {
+                reply = ["content": [["type": "text", "text": "Claude works with an activated Bildfang license only. Activate Bildfang with your license key, then click Connect in Bildfang → Edit with Claude."]], "isError": true]
+            } else if !ClaudePairing.valid(req["pair"] as? String, serial: info?.serial) {
+                reply = ["content": [["type": "text", "text": "This Claude app is not paired with this copy of Bildfang. In Bildfang open Edit with Claude and click Connect, then restart Claude."]], "isError": true]
+            } else {
+                let r = await state.claudeTool(tool, req["args"] as? [String: Any] ?? [:])
+                reply = ["content": r.content, "isError": r.isError]
+            }
         } else {
             reply = ["content": [["type": "text", "text": "Bildfang refused the request (bad or missing secret)."]], "isError": true]
         }

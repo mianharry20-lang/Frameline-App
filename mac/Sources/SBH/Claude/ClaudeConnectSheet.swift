@@ -19,7 +19,11 @@ enum ClaudeDesktopConfig {
     static func isConnected() -> Bool {
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let s = (o["mcpServers"] as? [String: Any])?["bildfang"] as? [String: Any] else { return false }
-        return (s["command"] as? String) == executable
+        guard (s["command"] as? String) == executable else { return false }
+        // connected = Claude carries this Mac's pairing key (older entries without one must connect again)
+        let args = s["args"] as? [String] ?? []
+        guard let i = args.firstIndex(of: "--pair"), i + 1 < args.count, let mine = ClaudePairing.stored() else { return false }
+        return args[i + 1] == mine
     }
 
     /// The app path Claude was told to start, if Bildfang is in Claude's settings at all.
@@ -69,7 +73,13 @@ enum ClaudeDesktopConfig {
     }
 
     /// Adds or updates only the "bildfang" entry (and removes the old "sbh" one from before the rename); every other setting in the file is kept. A backup is written first.
+    /// Only an activated Bildfang can connect: the pairing key is made for its license number.
     static func connect() throws {
+        let (lic, info) = LicenseStore.current()
+        guard lic == .valid, let serial = info?.serial else {
+            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Bildfang license only. Activate Bildfang first (the free trial does not include Claude)."])
+        }
+        let pair = ClaudePairing.create(serial: serial)
         let fm = FileManager.default
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var root: [String: Any] = [:]
@@ -82,13 +92,14 @@ enum ClaudeDesktopConfig {
         }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
         servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline")   // entries from before the renames
-        servers["bildfang"] = ["command": executable, "args": ["--mcp"]]
+        servers["bildfang"] = ["command": executable, "args": ["--mcp", "--pair", pair]]
         root["mcpServers"] = servers
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes])
         try out.write(to: url, options: .atomic)
     }
 
     static func disconnect() throws {
+        ClaudePairing.remove()
         guard let d = try? Data(contentsOf: url), var root = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
         servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline"); servers.removeValue(forKey: "bildfang")
@@ -102,6 +113,7 @@ struct ClaudeConnectSheet: View {
     @State private var connected = ClaudeDesktopConfig.isConnected()
     @State private var message: String?
     @State private var testing = false
+    private let licensed = LicenseStore.current().0 == .valid
     private let stale: Bool = {
         if let p = ClaudeDesktopConfig.connectedPath() { return p != ClaudeDesktopConfig.executable }
         return false
@@ -145,6 +157,13 @@ struct ClaudeConnectSheet: View {
                 Label("The Claude app for Mac was not found. Install it from claude.ai/download first.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
+            if !licensed {
+                Label("Claude is for activated Bildfang licenses. Activate Bildfang with your license key to connect your own Claude.", systemImage: "lock.fill")
+                    .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else if connected, let serial = LicenseStore.current().1?.serial {
+                Label("Paired with this Mac for license #\(serial). Other Macs, copies or trials cannot use this connection.", systemImage: "lock.shield.fill")
+                    .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
             if let message {
                 Text(message).font(.system(size: 11.5)).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
             }
@@ -168,7 +187,7 @@ struct ClaudeConnectSheet: View {
                     } catch { message = error.localizedDescription }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(ClaudeDesktopConfig.translocated)
+                .disabled(ClaudeDesktopConfig.translocated || !licensed)
             }
         }
         .padding(22)
