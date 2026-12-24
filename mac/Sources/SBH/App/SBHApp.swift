@@ -58,6 +58,7 @@ struct SBHApp: App {
                 Button("Connect to Claude…") { state.showClaudeConnect = true }
                 Divider()
                 Button("Learn Auto Tone from Lightroom Classic…") { state.learnLightroomAuto() }
+                Button("Learn Colour from Lightroom Exports…") { state.learnLightroomColour() }
                 Button("Use Bildfang's Own Auto Tone") { state.forgetLightroomAuto() }
                 Button("Show Library in Finder") { if let r = state.library?.root { NSWorkspace.shared.activateFileViewerSelecting([r]) } }
             }

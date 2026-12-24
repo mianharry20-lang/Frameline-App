@@ -823,6 +823,51 @@ final class AppState: ObservableObject {
             await MainActor.run { self.busyMessage = nil; self.flash(msg) }
         }
     }
+    /// Learn the photographer's Lightroom colour: JPEGs exported from Lightroom next to (or in a folder with) the
+    /// originals with the same file names. Each pair is matched and the average becomes the preset
+    /// "Lightroom Look (learned)" in the Presets list.
+    func learnLightroomColour() {
+        guard let lib = library else { return }
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.message = "Choose the folder of JPEGs exported from Lightroom Classic. Bildfang finds the originals with the same names (same folder, a subfolder, or this library)."
+        p.prompt = "Learn"
+        guard p.runModal() == .OK, let dir = p.url else { return }
+        let byName = Dictionary(lib.photos.map { (($0.name as NSString).deletingPathExtension.lowercased(), (lib.url(for: $0), $0.isRaw)) }, uniquingKeysWith: { a, _ in a })
+        busyMessage = "Learning your Lightroom colour…"
+        Task.detached(priority: .userInitiated) {
+            let raws: Set<String> = ["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw"]
+            let files = (FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?.allObjects as? [URL]) ?? []
+            var originals: [String: (URL, Bool)] = byName
+            for f in files where raws.contains(f.pathExtension.lowercased()) { originals[f.deletingPathExtension().lastPathComponent.lowercased()] = (f, true) }
+            var sums: [String: Double] = [:], n = 0
+            for f in files where ["jpg", "jpeg"].contains(f.pathExtension.lowercased()) {
+                let key = f.deletingPathExtension().lastPathComponent.lowercased()
+                guard let o = originals[key], o.0 != f,
+                      let exported = CIImage(contentsOf: f, options: [.applyOrientationProperty: true]),
+                      let src = Engine.shared.source(url: o.0, isRaw: o.1, maxPixels: 900, settings: DevelopSettings()) else { continue }
+                let d = Engine.shared.matchLook(reference: Engine.shared.lookProfile(exported), target: src, base: DevelopSettings())
+                for (k, v) in d { if let x = v as? Double { sums[k, default: 0] += x } }
+                n += 1
+                if n >= 60 { break }
+            }
+            let count = n
+            await MainActor.run {
+                self.busyMessage = nil
+                guard count >= 3 else { self.flash("Found \(count) export/original pair(s). Export at least 3 (better 10+) edited photos from Lightroom with their original names."); return }
+                // the shared look: colour and tone, not each photo's exposure (Auto Tone handles that)
+                var look: [String: Any] = [:]
+                for k in ["temp", "tint", "contrast", "highlights", "shadows", "whites", "blacks", "saturation", "vignetteAmount"] {
+                    if let v = sums[k] { look[k] = (v / Double(count)).rounded() }
+                }
+                guard let data = try? JSONSerialization.data(withJSONObject: look), let json = String(data: data, encoding: .utf8) else { return }
+                lib.presets.removeAll { $0.name == "Lightroom Look (learned)" }
+                lib.presets.append(UserPreset(name: "Lightroom Look (learned)", folder: "Lightroom", json: json))
+                lib.saveNow()
+                self.flash("Learned your Lightroom colour from \(count) photos: preset “Lightroom Look (learned)” is in Presets ▸ Lightroom.")
+            }
+        }
+    }
     func forgetLightroomAuto() { LightroomAutoModel.forget(); flash("Auto Tone uses Bildfang's own rules again") }
     #endif
 
