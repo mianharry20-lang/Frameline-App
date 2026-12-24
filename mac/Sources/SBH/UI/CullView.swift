@@ -30,6 +30,7 @@ struct CullSidebar: View {
         let n = state.counts
         ScrollView {
             VStack(spacing: 0) {
+                LibrariesPanel()
                 Panel("AI Cull") {
                     SmallButton(state.cullProgress == nil ? "Cull Photos…" : "Culling…", prominent: true) { state.showCull = true }
                         .disabled(state.cullProgress != nil)

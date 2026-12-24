@@ -46,6 +46,10 @@ struct SBHApp: App {
         .defaultSize(width: 1440, height: 900)
         .commands {
             CommandGroup(replacing: .newItem) {
+                Button("New Library…") { state.newLibraryPanel() }.keyboardShortcut("n", modifiers: [.command, .option])
+                Button("Open Library…") { state.openLibraryPanel() }.keyboardShortcut("o", modifiers: [.command, .option])
+                Button("Close Library") { state.closeLibrary() }.keyboardShortcut("w", modifiers: [.command, .shift]).disabled(state.library == nil)
+                Divider()
                 Button("Import Photos…") { state.importPanel() }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Install Presets (Lightroom .xmp / .lrtemplate / .zip)…") { state.importPresetsPanel() }
                 Button("Export…") { state.showExport = true }.keyboardShortcut("e", modifiers: [.command, .shift])

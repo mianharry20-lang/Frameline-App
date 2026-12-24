@@ -34,6 +34,8 @@ final class AppState: ObservableObject {
     // library
     @Published var library: Library?
     @Published var needsLibraryChoice = false
+    /// Libraries opened before, newest first (paths). The Home screen and the Libraries panel list them.
+    @Published var recentLibraries: [String] = UserDefaults.standard.stringArray(forKey: "recentLibraries") ?? []
     @Published var licenseState: License.State = .missing
     /// The free trial while Bildfang is not activated (nil once it is).
     @Published var trial: Trial.Status?
@@ -190,9 +192,10 @@ final class AppState: ObservableObject {
         #if os(iOS)
         openLibrary(LibraryLocations.phone)     // the app's folder moves when iOS updates the app: never a stored path
         #else
+        // the last library opens again; after Close Library (or the first time) the Home screen shows instead
         if let path = UserDefaults.standard.string(forKey: "libraryPath") {
             openLibrary(URL(fileURLWithPath: path, isDirectory: true))
-        } else { needsLibraryChoice = true }
+        }
         #endif
         #if os(macOS)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -260,11 +263,14 @@ final class AppState: ObservableObject {
 
     // MARK: library
     func openLibrary(_ url: URL) {
+        if let cur = library, cur.root.standardizedFileURL == url.standardizedFileURL { return }
+        library?.saveNow()                                   // switching: the open library is saved first
         do {
             let lib = try Library(root: url)
             library = lib
             libSink = lib.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
             UserDefaults.standard.set(url.path, forKey: "libraryPath")
+            rememberLibrary(url.path)
             needsLibraryChoice = false
             if splashQuote == nil { Task { @MainActor [weak self] in try? await Task.sleep(nanoseconds: 600_000_000); self?.askBrandingIfNeeded() } }
             let last = UserDefaults.standard.string(forKey: "activeID").flatMap(UUID.init(uuidString:))
@@ -274,6 +280,53 @@ final class AppState: ObservableObject {
             flash("Cannot open library: \(error.localizedDescription)")
         }
     }
+
+    /// Close Library: everything on screen goes away (the library itself stays on disk and can be opened again).
+    func closeLibrary() {
+        guard let lib = library else { return }
+        lib.saveNow()
+        library = nil
+        libSink = nil
+        visibleCache = nil
+        selection = []
+        UserDefaults.standard.removeObject(forKey: "libraryPath")
+        UserDefaults.standard.removeObject(forKey: "activeID")
+        flash("Library “\(lib.root.lastPathComponent)” closed. Open it again from the Libraries list.")
+    }
+
+    func rememberLibrary(_ path: String) {
+        recentLibraries.removeAll { $0 == path }
+        recentLibraries.insert(path, at: 0)
+        if recentLibraries.count > 20 { recentLibraries.removeLast(recentLibraries.count - 20) }
+        UserDefaults.standard.set(recentLibraries, forKey: "recentLibraries")
+    }
+    func forgetLibrary(_ path: String) {
+        recentLibraries.removeAll { $0 == path }
+        UserDefaults.standard.set(recentLibraries, forKey: "recentLibraries")
+    }
+
+    #if os(macOS)
+    /// New Library: a new, empty library folder (name and place chosen by the user).
+    func newLibraryPanel() {
+        let p = NSSavePanel()
+        p.title = "New Library"
+        p.message = "Name the new library (e.g. the client or the event). Photos you import go into it."
+        p.nameFieldStringValue = "New Library"
+        p.prompt = "Create"
+        p.canCreateDirectories = true
+        guard p.runModal() == .OK, let u = p.url else { return }
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        openLibrary(u)
+    }
+    /// Open Library: any library folder made before.
+    func openLibraryPanel() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = "Open"
+        p.message = "Choose a library folder"
+        if p.runModal() == .OK, let u = p.url { openLibrary(u) }
+    }
+    #endif
 
     var photos: [Photo] { library?.photos ?? [] }
 

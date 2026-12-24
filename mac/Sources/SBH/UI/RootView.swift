@@ -20,7 +20,7 @@ struct RootView: View {
             if let t = state.trial, t.phase == .active { TrialBar(trial: t) }
             ZStack {
                 if state.library == nil {
-                    Theme.bg
+                    LibraryHome()                 // no library open: choose one (like Photoshop / Final Cut Pro)
                 } else if state.module == .library {
                     LibraryView(hideLeft: hideLeft, hideRight: hideRight)
                 } else if state.module == .cull {

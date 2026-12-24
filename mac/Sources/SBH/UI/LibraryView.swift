@@ -30,6 +30,7 @@ struct LibrarySidebar: View {
         let n = state.counts
         ScrollView {
             VStack(spacing: 0) {
+                LibrariesPanel()
                 Panel("Catalog") {
                     source("All Photographs", "photo.on.rectangle", "all", n.all)
                     source("Picks", "flag", "picks", n.picks)
