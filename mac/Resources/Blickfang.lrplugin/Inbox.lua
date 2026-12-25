@@ -45,10 +45,11 @@ local function importList(file)
 	end, { timeout = 30 })
 
 	local added, missing = 0, 0
-	for i = 1, #items, 40 do
+	for i = 1, #items, 250 do
+		if #items > 250 then LrDialogs.showBezel(string.format('Blickfang: adding %d–%d of %d…', i, math.min(i + 249, #items), #items), 2) end
 		catalog:withWriteAccessDo('Import from Blickfang', function()
 			local batch = {}
-			for j = i, math.min(i + 39, #items) do
+			for j = i, math.min(i + 249, #items) do
 				local it = items[j]
 				if LrFileUtils.exists(it.path) then
 					local photo = catalog:findPhotoByPath(it.path)

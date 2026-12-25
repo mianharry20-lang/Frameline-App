@@ -92,10 +92,18 @@ enum LightroomLink {
         guard let src = bundledPlugin else { throw NSError(domain: "Blickfang", code: 1, userInfo: [NSLocalizedDescriptionKey: "The Lightroom plug-in is missing from Blickfang."]) }
         let fm = FileManager.default
         let isNew = !fm.fileExists(atPath: installedPlugin.path)
+        if !isNew, samePlugin(src, installedPlugin) { return false }
         try fm.createDirectory(at: modules, withIntermediateDirectories: true)
         if fm.fileExists(atPath: installedPlugin.path) { try fm.removeItem(at: installedPlugin) }
         try fm.copyItem(at: src, to: installedPlugin)
         return isNew
+    }
+
+    private static func samePlugin(_ a: URL, _ b: URL) -> Bool {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: a.path),
+              let other = try? fm.contentsOfDirectory(atPath: b.path), Set(names) == Set(other) else { return false }
+        return names.allSatisfy { fm.contentsEqual(atPath: a.appendingPathComponent($0).path, andPath: b.appendingPathComponent($0).path) }
     }
 
     struct Item { var path: String; var flag: Int; var stars: Int }

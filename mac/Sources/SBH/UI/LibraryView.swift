@@ -409,7 +409,9 @@ struct GridCell: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { state.setActive(photo.id); state.setModule(.develop) }
         .onTapGesture { click() }
-        .draggable(photo.id.uuidString) { ThumbView(photo: photo, url: state.library!.url(for: photo), maskDir: state.library!.masksDir, size: 200).frame(width: 90, height: 90) }
+        .draggable(photo.id.uuidString) {
+            if let lib = state.library { ThumbView(photo: photo, url: lib.url(for: photo), maskDir: lib.masksDir, size: 200).frame(width: 90, height: 90) }
+        }
         .contextMenu {
             Menu("Rating") { ForEach(0...5, id: \.self) { r in Button(r == 0 ? "None" : String(repeating: "★", count: r)) { ensureSelected(); state.setRating(r) } } }
             Menu("Flag") {

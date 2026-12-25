@@ -1024,7 +1024,7 @@ final class Engine {
         }
         enum Space: String, Codable, CaseIterable { case srgb = "sRGB", p3 = "Display P3" }
         var format: Format = .jpeg
-        var quality: Double = 90
+        var quality: Double = 100        // full quality like Lightroom's 100 (no colour subsampling)
         var resize = false
         var longEdge: Double = 2048
         var space: Space = .srgb
@@ -1057,6 +1057,7 @@ final class Engine {
             let o = ExportOptions()
             format = try c.decodeIfPresent(Format.self, forKey: .format) ?? o.format
             quality = try c.decodeIfPresent(Double.self, forKey: .quality) ?? o.quality
+            if quality == 90 { quality = 100 }   // 90 was the old default: it softened colour edges and fine detail
             resize = try c.decodeIfPresent(Bool.self, forKey: .resize) ?? o.resize
             longEdge = try c.decodeIfPresent(Double.self, forKey: .longEdge) ?? o.longEdge
             space = try c.decodeIfPresent(Space.self, forKey: .space) ?? o.space

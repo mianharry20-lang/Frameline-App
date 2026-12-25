@@ -187,6 +187,7 @@ final class AppState: ObservableObject {
         #endif
         #if os(macOS)
         UpdateCheck.autoCheck(state: self)  // at most once a day, silent unless a new version is out
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { OldCopies.check() }   // the Downloads copy makes it show twice
         #endif
         engine.warmUp()                     // compile the GPU effects in the background, so the first edit is quick
         #if os(iOS)
@@ -283,19 +284,31 @@ final class AppState: ObservableObject {
 
     /// Close Library: everything on screen goes away (the library itself stays on disk and can be opened again).
     func closeLibrary() {
-        guard let lib = library else { return }
+        guard let lib = library, busyMessage == nil, cullProgress == nil else {
+            if library != nil { flash("Wait until the current job has finished, then close the library.") }
+            return
+        }
         lib.saveNow()
-        library = nil
-        libSink = nil
-        visibleCache = nil
-        selection = []
-        UserDefaults.standard.removeObject(forKey: "libraryPath")
-        UserDefaults.standard.removeObject(forKey: "activeID")
-        flash("Library “\(lib.root.lastPathComponent)” closed. Open it again from the Libraries list.")
+        // The Close button and the menu that asked live inside the library screen: let them finish before that
+        // screen goes away (removing a view while its own menu or button is still handling the click crashes).
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.library === lib else { return }
+            if self.module == .develop { self.module = Edition.isCull ? .cull : .library }
+            self.surveyIDs = nil
+            self.setActive(nil)
+            self.selection = []
+            self.visibleCache = nil
+            self.libSink = nil
+            self.library = nil
+            UserDefaults.standard.removeObject(forKey: "libraryPath")
+            UserDefaults.standard.removeObject(forKey: "activeID")
+            self.flash("Library “\(lib.root.lastPathComponent)” closed. Open it again from the Libraries list.")
+        }
     }
 
-    func rememberLibrary(_ path: String) {
-        recentLibraries.removeAll { $0 == path }
+    func rememberLibrary(_ path0: String) {
+        let path = URL(fileURLWithPath: path0).standardizedFileURL.path
+        recentLibraries.removeAll { URL(fileURLWithPath: $0).standardizedFileURL.path == path }
         recentLibraries.insert(path, at: 0)
         if recentLibraries.count > 20 { recentLibraries.removeLast(recentLibraries.count - 20) }
         UserDefaults.standard.set(recentLibraries, forKey: "recentLibraries")
@@ -334,10 +347,28 @@ final class AppState: ObservableObject {
     /// are, so the keepers sit apart from the rest, then go into Lightroom Classic (or Lightroom) in one click.
     func sendToLightroom(classic: Bool = true) {
         guard let lib = library else { return }
-        var chosen = selection.isEmpty ? lib.photos.filter { $0.flag == 1 } : lib.photos.filter { selection.contains($0.id) }
+        let chosen = selection.isEmpty ? lib.photos.filter { $0.flag == 1 } : lib.photos.filter { selection.contains($0.id) }
         guard !chosen.isEmpty else { flash("Select photos or flag picks first (P)."); return }
-        if UserDefaults.standard.object(forKey: "lr.moveSelected") as? Bool ?? true {
-            let (moved, failed) = LightroomLink.moveIntoSelected(chosen.map { lib.url(for: $0) })
+        guard busyMessage == nil else { return }
+        let move = UserDefaults.standard.object(forKey: "lr.moveSelected") as? Bool ?? true
+        let files = chosen.map { lib.url(for: $0) }
+        let ids = chosen.map(\.id)
+        if move { busyMessage = "Moving \(files.count) photo\(files.count == 1 ? "" : "s") into “Selected”…" }
+        Task.detached(priority: .userInitiated) {
+            let result: (moved: [String: String], failed: Int) = move ? LightroomLink.moveIntoSelected(files) : ([:], 0)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.busyMessage = nil
+                guard let lib = self.library else { return }
+                self.finishSendToLightroom(lib, ids.compactMap { lib.photo($0) }, moved: move ? result : nil, classic: classic)
+            }
+        }
+    }
+
+    private func finishSendToLightroom(_ lib: Library, _ chosen0: [Photo], moved result: (moved: [String: String], failed: Int)?, classic: Bool) {
+        var chosen = chosen0
+        if let result {
+            let moved = result.moved, failed = result.failed
             for p in chosen {
                 guard let to = moved[lib.url(for: p).path] else { continue }
                 lib.update(p.id) { ph in
