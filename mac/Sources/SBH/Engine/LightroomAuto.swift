@@ -39,13 +39,23 @@ struct LightroomAutoModel: Codable {
         var mean = 0.0
         for i in 0..<256 { mean += Double(h.l[i]) * Double(i) / 255 }
         mean /= total
-        let hi = Double(h.l[245...].reduce(0, +)) / total, lo = Double(h.l[..<10].reduce(0, +)) / total
-        let p = [0.005, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.995].map { pct(h.l, Float($0)) }
-        return [1] + p + [mean, hi, lo]
+        let hiSum: Float = h.l[245...].reduce(0, +), loSum: Float = h.l[..<10].reduce(0, +)
+        let hi: Double = Double(hiSum) / total, lo: Double = Double(loSum) / total
+        let qs: [Float] = [0.005, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.995]
+        var out: [Double] = [1]
+        for q in qs { out.append(pct(h.l, q)) }
+        out.append(mean); out.append(hi); out.append(lo)
+        return out
     }
 
     func predict(_ f: [Double]) -> [Double] {
-        coef.map { row in zip(row, f).reduce(0) { $0 + $1.0 * $1.1 } }
+        var out: [Double] = []
+        for row in coef {
+            var sum: Double = 0
+            for (a, b) in zip(row, f) { sum += a * b }
+            out.append(sum)
+        }
+        return out
     }
 
     /// The settings Lightroom would choose for this photo (on top of `base`: white balance and the rest stay).
@@ -86,7 +96,13 @@ struct LightroomAutoModel: Codable {
             }
             let w = (0..<k).map { A[$0][k] }
             rows.append(w)
-            let e = (0..<n).map { i in abs(zip(w, X[i]).reduce(0) { $0 + $1.0 * $1.1 } - Y[i][o]) }.reduce(0, +) / Double(max(1, n))
+            var errSum: Double = 0
+            for i in 0..<n {
+                var pred: Double = 0
+                for (a, b) in zip(w, X[i]) { pred += a * b }
+                errSum += abs(pred - Y[i][o])
+            }
+            let e: Double = errSum / Double(max(1, n))
             errs.append(e)
         }
         return LightroomAutoModel(coef: rows, samples: n, meanError: errs)
@@ -116,8 +132,10 @@ struct LightroomAutoModel: Codable {
                 return nil
             }
             guard let ex = num("Exposure2012") else { continue }
-            let v = [ex, num("Contrast2012") ?? 0, num("Highlights2012") ?? 0, num("Shadows2012") ?? 0,
-                     num("Whites2012") ?? 0, num("Blacks2012") ?? 0, num("Vibrance") ?? 0, num("Saturation") ?? 0]
+            var v: [Double] = [ex]
+            for key in ["Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Vibrance", "Saturation"] {
+                v.append(num(key) ?? 0)
+            }
             if v.contains(where: { $0 != 0 }) { return v }
         }
         return nil
