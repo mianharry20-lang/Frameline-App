@@ -12,6 +12,14 @@ enum SBHMain {
             if i + 1 < CommandLine.arguments.count { try? id.write(toFile: CommandLine.arguments[i + 1], atomically: true, encoding: .utf8) } else { print(id) }
             exit(0)
         }
+        // Same as "Connect" with "Other" in Edit with Claude: needs an activated license, makes this Mac's pairing
+        // key and prints it (the build machine uses it for the connector test).
+        if CommandLine.arguments.contains("--claude-pair") {
+            let (lic, info) = LicenseStore.current()
+            guard lic == .valid, let serial = info?.serial else { print("FAIL not activated"); exit(3) }
+            print(ClaudePairing.create(serial: serial))
+            exit(0)
+        }
         // Build machine: test the picture engine without opening a window
         if let i = CommandLine.arguments.firstIndex(of: "--enginetest") {
             guard LicenseStore.current().0 == .valid else { print("FAIL not activated"); exit(3) }

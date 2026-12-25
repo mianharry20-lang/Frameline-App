@@ -68,20 +68,21 @@ done
 # Claude connector test: the app runs, and "Bildfang --mcp" answers MCP requests through the local bridge.
 # For privacy the bridge only listens while Bildfang is set up in Claude's settings, so the test sets it up
 # the way "Connect to Claude" does (only when this Mac has no Claude settings of its own) and removes it after.
+PAIR=$("$APP/Contents/MacOS/Bildfang" --claude-pair | tail -1)
 CLAUDE_CFG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
 made_cfg=0
 if [ ! -e "$CLAUDE_CFG" ]; then
   mkdir -p "$(dirname "$CLAUDE_CFG")"
-  python3 -c 'import json,sys; json.dump({"mcpServers":{"bildfang":{"command":sys.argv[2],"args":["--mcp"]}}}, open(sys.argv[1],"w"))' \
-    "$CLAUDE_CFG" "$APP/Contents/MacOS/Bildfang"
+  python3 -c 'import json,sys; json.dump({"mcpServers":{"bildfang":{"command":sys.argv[2],"args":["--mcp","--pair",sys.argv[3]]}}}, open(sys.argv[1],"w"))' \
+    "$CLAUDE_CFG" "$APP/Contents/MacOS/Bildfang" "$PAIR"
   made_cfg=1
 fi
 open -n "$APP" --args -SBHAppearance dark
 sleep 8
 # drive "Bildfang --mcp" the way Claude does: one request at a time, using the photo ids it gives back
-python3 - "$APP/Contents/MacOS/Bildfang" "$OUT/mcp.txt" > "$OUT/mcp-check.txt" <<'PY2'
+python3 - "$APP/Contents/MacOS/Bildfang" "$OUT/mcp.txt" "$PAIR" > "$OUT/mcp-check.txt" <<'PY2'
 import json, subprocess, sys
-p = subprocess.Popen([sys.argv[1], "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+p = subprocess.Popen([sys.argv[1], "--mcp", "--pair", sys.argv[3]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 log = open(sys.argv[2], "w"); n = [0]
 def rpc(method, params=None, notify=False):
     msg = {"jsonrpc": "2.0", "method": method}
@@ -118,6 +119,7 @@ grep -q "^FAIL" "$OUT/mcp-check.txt" && { echo "CLAUDE CONNECTOR TEST FAILED"; s
 screencapture -x "$OUT/claude-edit.png"
 pkill -x Bildfang; sleep 2
 [ "$made_cfg" = 1 ] && rm -f "$CLAUDE_CFG"
+security delete-generic-password -s com.shotbyharis.bildfang.claude-pairing -a pairing >/dev/null 2>&1 || true
 # big-catalog timing: 50,000 entries that reuse the sample files
 PERF="$HOME/SBH-Perf-Library"; rm -rf "$PERF"; mkdir -p "$PERF/Originals"; cp -R "$LIB/Originals/2026" "$PERF/Originals/"
 python3 - "$PERF" <<'PY3'

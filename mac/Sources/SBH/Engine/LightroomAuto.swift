@@ -71,15 +71,31 @@ struct LightroomAutoModel: Codable {
     }
 
     /// Least squares with a little ridge, solved with Gaussian elimination (features × features).
+    /// The features are standardized first (feature 0 is the bias), so the ridge treats a feature with a small range
+    /// (like the share of clipped highlights) the same as one with a large range; the weights are turned back after.
     static func fit(_ X: [[Double]], _ Y: [[Double]], ridge: Double = 0.02) -> LightroomAutoModel {
         let n = X.count, k = X.first?.count ?? 0
+        var mean = [Double](repeating: 0, count: k), sd = [Double](repeating: 1, count: k)
+        if n > 0 {
+            for j in 1..<max(1, k) {
+                var m: Double = 0
+                for i in 0..<n { m += X[i][j] }
+                m /= Double(n)
+                var v: Double = 0
+                for i in 0..<n { let d = X[i][j] - m; v += d * d }
+                let s: Double = (v / Double(n)).squareRoot()
+                mean[j] = m; sd[j] = s > 1e-9 ? s : 1
+            }
+        }
+        var Z: [[Double]] = X
+        for i in 0..<n { for j in 1..<max(1, k) { Z[i][j] = (X[i][j] - mean[j]) / sd[j] } }
         var rows: [[Double]] = []
         var errs: [Double] = []
         for o in 0..<outputs.count {
             var A = [[Double]](repeating: [Double](repeating: 0, count: k + 1), count: k)
             for i in 0..<n { for a in 0..<k {
-                for b in 0..<k { A[a][b] += X[i][a] * X[i][b] }
-                A[a][k] += X[i][a] * Y[i][o]
+                for b in 0..<k { A[a][b] += Z[i][a] * Z[i][b] }
+                A[a][k] += Z[i][a] * Y[i][o]
             } }
             for a in 1..<k { A[a][a] += ridge * Double(n) }      // not on the bias
             // solve
@@ -94,7 +110,13 @@ struct LightroomAutoModel: Codable {
                     if f != 0 { for j in col...k { A[r][j] -= f * A[col][j] } }
                 }
             }
-            let w = (0..<k).map { A[$0][k] }
+            let ws: [Double] = (0..<k).map { A[$0][k] }
+            var w: [Double] = ws
+            if k > 0 {
+                var bias: Double = ws[0]
+                for j in 1..<k { w[j] = ws[j] / sd[j]; bias -= ws[j] * mean[j] / sd[j] }
+                w[0] = bias
+            }
             rows.append(w)
             var errSum: Double = 0
             for i in 0..<n {
