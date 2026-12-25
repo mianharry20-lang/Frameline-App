@@ -18,7 +18,7 @@ enum MCPServer {
                 let v = params["protocolVersion"] as? String ?? "2025-06-18"
                 reply(id, ["protocolVersion": v,
                            "capabilities": ["tools": ["listChanged": false]],
-                           "serverInfo": ["name": "filmfang", "title": "Filmfang", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"],
+                           "serverInfo": ["name": "cinera", "title": "Cinera", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"],
                            "instructions": instructions])
             case "ping": reply(id, [:])
             case "tools/list": reply(id, ["tools": tools])
@@ -52,11 +52,11 @@ enum MCPServer {
             }
             for _ in 0..<40 where info == nil { Thread.sleep(forTimeInterval: 0.5); info = liveBridge() }
         }
-        guard let info else { return text("Filmfang is not running and could not be opened. Open Filmfang and try again.") }
+        guard let info else { return text("Cinera is not running and could not be opened. Open Cinera and try again.") }
         guard let body = try? JSONSerialization.data(withJSONObject: ["token": info.token, "tool": tool, "args": args]) else { return text("Could not encode the request.") }
         guard let data = exchange(port: info.port, body + Data([10])),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return text("Filmfang did not answer. Make sure the app is open and not showing a dialog.")
+            return text("Cinera did not answer. Make sure the app is open and not showing a dialog.")
         }
         return o
     }
@@ -94,15 +94,15 @@ enum MCPServer {
     // MARK: what Claude sees
 
     static let instructions = """
-    Filmfang is a video editor (DaVinci-Resolve-style pages: Media, Cull, Edit, Color, Audio, Deliver) running on this Mac.
-    CLIENT PRIVACY: the footage belongs to the editor's clients (weddings, nikah, dua). Filmfang never sends you video, frames, audio,
+    Cinera is a video editor (DaVinci-Resolve-style pages: Media, Cull, Edit, Color, Audio, Deliver) running on this Mac.
+    CLIENT PRIVACY: the footage belongs to the editor's clients (weddings, nikah, dua). Cinera never sends you video, frames, audio,
     file names, folder paths, camera serials, dates or locations – only anonymous ids (clip-1, clip-2 … for footage; shot-1, shot-2 … for
     pieces on the timeline), technical facts (length, frame rate, portrait/landscape, log format) and the AI-cull decisions. Do not ask
     for the footage; ask the editor how a shot looks instead.
     Typical workflow: filmfang_status → list_clips → analyze_clips (AI cull: drops shaky, blurry, too dark/bright parts and camera moves,
     keeps clips where people talk – nikah, dua, speeches – whole) → review parts with get_clip, change decisions with set_part / set_keep_whole
     → build_selects (good parts → timeline) → list_timeline → grade_shots / apply_look → add_transitions → export.
-    Every change appears live in Filmfang and can be undone (undo). Nothing deletes or changes the original files.
+    Every change appears live in Cinera and can be undone (undo). Nothing deletes or changes the original files.
     grade_shots settings (all optional): exposure (stops −3…3), convert_log (true = turn S-Log3 / Apple Log / HLG into normal Rec.709),
     contrast 0…2 (1 = none), pivot 0…1, saturation 0…2 (1 = none), hue −180…180, temp −100…100 (+ warmer), tint −100…100 (+ magenta),
     shadows −100…100, highlights −100…100, lift/gamma/gain/offset = {"x": −1…1, "y": −1…1, "master": −1…1} (x,y = colour push on the wheel,
@@ -120,13 +120,13 @@ enum MCPServer {
     }
 
     static let tools: [[String: Any]] = [
-        tool("filmfang_status", "Filmfang status", "What is open: page, number of clips, timeline length and format, exports running.", readOnly: true),
+        tool("filmfang_status", "Cinera status", "What is open: page, number of clips, timeline length and format, exports running.", readOnly: true),
         tool("list_clips", "List footage", "Footage in the project with anonymous id, length, fps, size, portrait/landscape, colour format (log or normal) and the AI-cull summary. No names or paths (client privacy).", readOnly: true),
         tool("get_clip", "Footage details", "One clip's AI-cull parts (keep/drop, times, reasons), talking detected, keep-whole setting.", ["id": ["type": "string"]], required: ["id"], readOnly: true),
-        tool("analyze_clips", "AI cull", "Runs Filmfang's on-device culling on footage: finds shaky, out-of-focus, too dark/bright parts, junk at start/end and camera moves; splits recordings into separate shots; keeps clips where people talk whole.",
+        tool("analyze_clips", "AI cull", "Runs Cinera's on-device culling on footage: finds shaky, out-of-focus, too dark/bright parts, junk at start/end and camera moves; splits recordings into separate shots; keeps clips where people talk whole.",
              ["ids": mediaIDs, "strictness": ["type": "string", "enum": ["lenient", "normal", "strict"]],
               "shortest_shot": ["type": "number", "description": "Shortest part worth keeping, seconds (default 1)."]], readOnly: false),
-        tool("set_keep_whole", "Keep clip whole", "Keep a clip whole (no cuts inside, e.g. nikah, dua, speech), allow cuts, or let Filmfang decide (auto). Re-analyses the clip.",
+        tool("set_keep_whole", "Keep clip whole", "Keep a clip whole (no cuts inside, e.g. nikah, dua, speech), allow cuts, or let Cinera decide (auto). Re-analyses the clip.",
              ["id": ["type": "string"], "mode": ["type": "string", "enum": ["whole", "cut", "auto"]]], required: ["id", "mode"], readOnly: false),
         tool("set_part", "Keep or drop a part", "Changes the AI decision for one part of a clip (index from get_clip).",
              ["id": ["type": "string"], "index": ["type": "integer"], "keep": ["type": "boolean"]], required: ["id", "index", "keep"], readOnly: false),
@@ -140,7 +140,7 @@ enum MCPServer {
         tool("reset_grade", "Reset grade", "Removes all grading from shots (undoable).", ["ids": shotIDs], readOnly: false),
         tool("add_transitions", "Add transitions", "Adds a transition on cuts: at the start of the given shots, or on every cut. Kinds: \(TransitionKind.allCases.map(\.name).joined(separator: ", ")).",
              ["kind": ["type": "string"], "seconds": ["type": "number"], "ids": shotIDs], required: ["kind"], readOnly: false),
-        tool("export", "Export", "Renders the active timeline into ~/Movies/Filmfang Exports. Presets: \(ExportPreset.all.map(\.name).joined(separator: " | ")).",
+        tool("export", "Export", "Renders the active timeline into ~/Movies/Cinera Exports. Presets: \(ExportPreset.all.map(\.name).joined(separator: " | ")).",
              ["preset": ["type": "string", "description": "Preset name or a word from it, e.g. \"Reel\", \"ProRes 422\", \"YouTube 4K\"."]], required: ["preset"], readOnly: false),
         tool("undo", "Undo", "Undoes the last change.", readOnly: false),
     ]

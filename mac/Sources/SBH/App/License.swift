@@ -6,7 +6,7 @@ import IOKit
 import UIKit
 #endif
 
-/// Bildfang licensing, the same on Mac and Windows.
+/// Editwise licensing, the same on Mac and Windows.
 ///
 /// A product key (fixed; only its hash is in the app) and a license key made by Haris's private key
 /// generator. The license key is an ECDSA P-256 signature over the product key, a serial number, an
@@ -23,7 +23,7 @@ enum License {
     static let productHash = "c8ac4fbc083b969db5f6a9eb065796eb5610de9f210c484cbbd0f1572d243192"
 
     static let platformMac: UInt8 = 1, platformWindows: UInt8 = 2
-    /// The order page of the Bildfang website (e.g. "https://bildfang.pk/"). When set, the activation screen
+    /// The order page of the Editwise website (e.g. "https://bildfang.pk/"). When set, the activation screen
     /// shows a Buy button that opens it with this Mac's ID already filled in. Empty: no Buy button.
     static let storeURL = ""
     static func buyLink(_ computerID: String) -> URL? {
@@ -102,14 +102,14 @@ enum License {
 
     static func message(_ s: State) -> String {
         switch s {
-        case .valid: return "Bildfang is activated."
+        case .valid: return "Editwise is activated."
         case .missing: return "Enter your product key and license key."
         case .wrongProductKey: return "That product key is not right."
-        case .badKey: return "That license key is not valid for Bildfang. Check that it was copied completely."
+        case .badKey: return "That license key is not valid for Editwise. Check that it was copied completely."
         case .otherComputer: return "This license key was made for another computer. Send Haris the Computer ID shown here."
         case .otherPlatform: return "This license key is not for Mac."
         case .expired: return "This license has ended. Ask Haris for a new license key."
-        case .clockBack: return "The Mac's date looks wrong. Set the correct date and time, then open Bildfang again."
+        case .clockBack: return "The Mac's date looks wrong. Set the correct date and time, then open Editwise again."
         }
     }
 
@@ -185,7 +185,7 @@ enum LicenseStore {
         try? Data(text.utf8).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
-    /// The saved activation, checked for this Mac. A date more than two days before the last day Bildfang
+    /// The saved activation, checked for this Mac. A date more than two days before the last day Editwise
     /// was used means the clock was turned back (to stretch a time-limited license).
     static func current() -> (License.State, License.Info?) {
         let s = load()

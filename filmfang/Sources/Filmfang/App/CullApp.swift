@@ -3,7 +3,7 @@ import AppKit
 import AVFoundation
 import Vision
 
-/// "Shotfang": a separate app for culling only. Import footage, press Cull, see how many shots are usable,
+/// "Trimly": a separate app for culling only. Import footage, press Cull, see how many shots are usable,
 /// then send the good parts as a timeline to Premiere Pro (XML) or to Filmfang. It is the same program as Filmfang,
 /// started from its own app bundle (its own name, icon and settings).
 enum AppMode {
@@ -20,7 +20,7 @@ struct FilmfangCullApp: App {
     @StateObject private var app = AppState()
 
     var body: some Scene {
-        Window("Shotfang", id: "main") {
+        Window("Trimly", id: "main") {
             CullRoot()
                 .environmentObject(app)
                 .frame(minWidth: 1100, minHeight: 680)
@@ -77,7 +77,7 @@ struct CullRoot: View {
         let running = !app.cullRunning.isEmpty
         return HStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 22, height: 22)
-            Text("Shotfang").font(.system(size: 13, weight: .bold))
+            Text("Trimly").font(.system(size: 13, weight: .bold))
             // the version always shows, so it is clear which build and which culling rules are running
             Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") · rules \(CullResult.currentEngine)")
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(FF.dim)
@@ -159,7 +159,7 @@ struct SendSheet: View {
                 Button { send(premiere: false) } label: {
                     VStack(spacing: 4) {
                         Image(systemName: "film.stack").font(.system(size: 26))
-                        Text("Filmfang").font(.system(size: 13, weight: .semibold))
+                        Text("Cinera").font(.system(size: 13, weight: .semibold))
                         Text("Opens as a new project").font(FF.small).foregroundStyle(FF.dim)
                     }.frame(width: 200, height: 96)
                 }.buttonStyle(FFButtonStyle(active: true)).disabled(plan == nil)
@@ -206,10 +206,10 @@ struct SendSheet: View {
                     } else {
                         NSWorkspace.shared.open([url], withApplicationAt: ff, configuration: cfg)   // running: hand it the file
                     }
-                    result = "Opened in Filmfang: \(url.lastPathComponent)"
+                    result = "Opened in Cinera: \(url.lastPathComponent)"
                 } else {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
-                    result = "Saved \(url.lastPathComponent). Filmfang.app was not found: open it from Filmfang (File › Open Project)."
+                    result = "Saved \(url.lastPathComponent). Cinera.app was not found: open it from Cinera (File › Open Project)."
                 }
             }
         } catch { result = "Could not save: \(error.localizedDescription)" }
@@ -413,7 +413,7 @@ enum CullExport {
     }
 
     static func filmfangApp() -> URL? {
-        let next = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Filmfang.app")
+        let next = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Cinera.app")
         if FileManager.default.fileExists(atPath: next.path) { return next }
         return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.shotbyharis.filmfang")
     }

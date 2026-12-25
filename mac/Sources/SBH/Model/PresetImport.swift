@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads Lightroom / Camera Raw presets (.xmp, .lrtemplate, DNG "mobile presets", or a .zip of them)
-/// and turns them into Bildfang presets. Only the settings a preset really contains are kept, so
+/// and turns them into Editwise presets. Only the settings a preset really contains are kept, so
 /// applying it changes just those sliders, like in Lightroom.
 enum PresetImport {
     struct Found { var name: String; var group: String?; var dict: [String: Any] }

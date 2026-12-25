@@ -26,7 +26,7 @@ enum BridgeFile {
     static func remove() { try? FileManager.default.removeItem(at: url) }
 }
 
-/// The pairing between this licensed copy of Bildfang and the Claude app on this Mac. Made when the customer clicks
+/// The pairing between this licensed copy of Editwise and the Claude app on this Mac. Made when the customer clicks
 /// Connect (only possible with an activated license), kept in this Mac's Keychain together with the license number.
 /// The connector entry in Claude's settings carries the same pairing key: a copied settings file, another Mac, a
 /// trial or a different license cannot use it.
@@ -142,15 +142,15 @@ final class ClaudeBridge {
             // only the licensed customer's own copy, paired on this Mac, answers Claude
             let (lic, info) = LicenseStore.current()
             if lic != .valid {
-                reply = ["content": [["type": "text", "text": "Claude works with an activated Bildfang license only. Activate Bildfang with your license key, then click Connect in Bildfang → Edit with Claude."]], "isError": true]
+                reply = ["content": [["type": "text", "text": "Claude works with an activated Editwise license only. Activate Editwise with your license key, then click Connect in Editwise → Edit with Claude."]], "isError": true]
             } else if !ClaudePairing.valid(req["pair"] as? String, serial: info?.serial) {
-                reply = ["content": [["type": "text", "text": "This Claude app is not paired with this copy of Bildfang. In Bildfang open Edit with Claude and click Connect, then restart Claude."]], "isError": true]
+                reply = ["content": [["type": "text", "text": "This Claude app is not paired with this copy of Editwise. In Editwise open Edit with Claude and click Connect, then restart Claude."]], "isError": true]
             } else {
                 let r = await state.claudeTool(tool, req["args"] as? [String: Any] ?? [:])
                 reply = ["content": r.content, "isError": r.isError]
             }
         } else {
-            reply = ["content": [["type": "text", "text": "Bildfang refused the request (bad or missing secret)."]], "isError": true]
+            reply = ["content": [["type": "text", "text": "Editwise refused the request (bad or missing secret)."]], "isError": true]
         }
         var out = (try? JSONSerialization.data(withJSONObject: reply)) ?? Data("{}".utf8)
         out.append(10)

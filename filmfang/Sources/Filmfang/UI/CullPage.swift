@@ -33,7 +33,7 @@ struct CullPage: View {
                     let total = analysed.reduce(0) { $0 + $1.duration }
                     Text(String(format: "%d analysed · keep %.0f s of %.0f s", analysed.count, keep, total)).font(FF.small).foregroundStyle(FF.dim)
                     if standalone {
-                        Button(action: onSend) { Label("Send timeline to Premiere Pro / Filmfang…", systemImage: "arrow.up.forward.app") }
+                        Button(action: onSend) { Label("Send timeline to Premiere Pro / Cinera…", systemImage: "arrow.up.forward.app") }
                             .buttonStyle(FFButtonStyle(active: true)).disabled(analysed.isEmpty)
                     } else {
                         Button { app.sendGoodParts(analysed.map(\.id), newSequence: true) } label: { Label("Good parts → new timeline", systemImage: "film.stack") }

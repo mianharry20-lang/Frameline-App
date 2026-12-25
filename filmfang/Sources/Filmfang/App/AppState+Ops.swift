@@ -14,7 +14,7 @@ extension AppState {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
         p.canChooseFiles = true
-        p.message = "Choose videos or folders. Nothing is copied: Filmfang edits the files where they are (NAS, SSD, card)."
+        p.message = "Choose videos or folders. Nothing is copied: Cinera edits the files where they are (NAS, SSD, card)."
         p.prompt = "Import"
         guard p.runModal() == .OK else { return }
         importURLs(p.urls)
@@ -267,7 +267,7 @@ extension AppState {
     #endif
     /// Adds a .cube LUT as a node on the clip being graded (a private copy is kept with the projects).
     func addLUT(from u: URL) {
-        guard CubeLUT.load(u.path) != nil else { status = "That file is not a .cube LUT Filmfang can read."; return }
+        guard CubeLUT.load(u.path) != nil else { status = "That file is not a .cube LUT Cinera can read."; return }
         // keep a private copy so the grade still works if the original is moved
         let dir = ProjectStore.folder.appendingPathComponent("LUTs", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -1,4 +1,4 @@
--- Runs when Lightroom starts (or the plug-in is enabled): looks for photos sent by Blickfang every 0.5 s.
+-- Runs when Lightroom starts (or the plug-in is enabled): looks for photos sent by Pickwise every 0.5 s.
 local LrTasks = import 'LrTasks'
 local Inbox = require 'Inbox'
 

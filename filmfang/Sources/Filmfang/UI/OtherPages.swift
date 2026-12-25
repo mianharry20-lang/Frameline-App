@@ -12,7 +12,7 @@ struct MediaPage: View {
                     PanelHeader("Storage")
                     VStack(alignment: .leading, spacing: 8) {
                         Button { app.importPanel() } label: { Label("Import media…", systemImage: "square.and.arrow.down") }.buttonStyle(FFButtonStyle(active: true))
-                        Text("Videos are linked, never copied. Filmfang reads them straight from your NAS, SSD or card, so your Mac's disk stays free.")
+                        Text("Videos are linked, never copied. Cinera reads them straight from your NAS, SSD or card, so your Mac's disk stays free.")
                             .font(FF.small).foregroundStyle(FF.dim)
                         Text("Drag folders from Finder into the Media Pool to import them.").font(FF.small).foregroundStyle(FF.dim)
                         Divider()
@@ -21,7 +21,7 @@ struct MediaPage: View {
                             Label("\(offline.count) offline file(s)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(FF.warn)
                             Text("Connect the drive they are on, or right-click → Relink.").font(FF.small).foregroundStyle(FF.dim)
                         }
-                        Text("Projects are saved automatically in Movies ▸ Filmfang Projects.").font(FF.small).foregroundStyle(FF.dim)
+                        Text("Projects are saved automatically in Movies ▸ Cinera Projects.").font(FF.small).foregroundStyle(FF.dim)
                         Spacer()
                     }.padding(10)
                 }

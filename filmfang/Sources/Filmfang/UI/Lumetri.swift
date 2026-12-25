@@ -67,7 +67,7 @@ struct LumetriPanel: View {
         if let m, m.input.isLog, let ev = m.autoEV, ev != 0 {
             Toggle(String(format: "Auto exposure %+.1f (camera shot it bright)", ev), isOn: Binding(get: { m.useAutoEV ?? true }, set: { app.setAutoExposure($0) }))
                 .font(.system(size: compact ? 13 : 11)).tint(FF.accent)
-                .help("Log and HLG footage is often exposed brighter on purpose. Filmfang brings it back to normal; your Exposure slider works on top.")
+                .help("Log and HLG footage is often exposed brighter on purpose. Cinera brings it back to normal; your Exposure slider works on top.")
         }
         if (c.grade.inputOverride ?? m?.input)?.isLog == true {
             Toggle("Log → normal (Rec.709)", isOn: Binding(get: { c.grade.convertLog }, set: { v in app.updateGrade { $0.convertLog = v } }))

@@ -231,16 +231,16 @@ extension AppState {
             guard let p = ExportPreset.available.first(where: { $0.name.lowercased() == want }) ?? ExportPreset.available.first(where: { $0.name.lowercased().contains(want) && !want.isEmpty })
             else { return fail("Unknown preset. Presets: \(ExportPreset.available.map(\.name).joined(separator: " | ")).") }
             #if os(macOS)
-            let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/Filmfang Exports")
+            let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/Cinera Exports")
             #else
             let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Exports")
             #endif
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let url = dir.appendingPathComponent("Filmfang \(stamp).\(p.ext)")
+            let url = dir.appendingPathComponent("Cinera \(stamp).\(p.ext)")
             export(p, to: url, inOutOnly: false)
             page = .deliver
-            return ok(["started": true, "preset": p.name, "folder": "Movies/Filmfang Exports", "note": "Check progress with filmfang_status."])
+            return ok(["started": true, "preset": p.name, "folder": "Movies/Cinera Exports", "note": "Check progress with filmfang_status."])
 
         case "undo":
             guard canUndo else { return fail("Nothing to undo.") }

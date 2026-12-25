@@ -34,7 +34,7 @@ struct TopBar: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "film").foregroundStyle(FF.accent)
-                Text("Filmfang").font(.system(size: 12, weight: .bold))
+                Text("Cinera").font(.system(size: 12, weight: .bold))
             }
             Divider().frame(height: 14)
             Menu {
@@ -109,7 +109,7 @@ enum NewProjectPrompt {
     let p = NSOpenPanel()
     p.directoryURL = ProjectStore.folder
     p.allowsOtherFileTypes = true
-    p.message = "Open a Filmfang project (.filmfang)"
+    p.message = "Open a Cinera project (.filmfang)"
     if p.runModal() == .OK, let u = p.url { app.saveNow(); app.open(u) }
 }
 

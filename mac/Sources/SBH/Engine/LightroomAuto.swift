@@ -1,11 +1,11 @@
 import Foundation
 import CoreImage
 
-/// Auto Tone learned from Lightroom Classic. Lightroom's own Auto is a closed Adobe algorithm, so Bildfang learns it:
-/// the photographer applies Auto in Lightroom to some photos and saves the metadata (⌘S / XMP); Bildfang reads the
+/// Auto Tone learned from Lightroom Classic. Lightroom's own Auto is a closed Adobe algorithm, so Editwise learns it:
+/// the photographer applies Auto in Lightroom to some photos and saves the metadata (⌘S / XMP); Editwise reads the
 /// values Lightroom chose (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance, Saturation), measures
-/// the same photos itself and fits how Lightroom decides. From then on Auto Tone in Bildfang sets what Lightroom
-/// would set. Without a learned model Bildfang uses its own Auto Tone.
+/// the same photos itself and fits how Lightroom decides. From then on Auto Tone in Editwise sets what Lightroom
+/// would set. Without a learned model Editwise uses its own Auto Tone.
 struct LightroomAutoModel: Codable {
     static let outputs = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance", "saturation"]
     var coef: [[Double]]          // one row per output, one weight per feature

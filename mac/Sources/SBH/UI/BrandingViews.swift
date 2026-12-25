@@ -15,7 +15,7 @@ struct BrandingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Make Bildfang yours").font(.system(size: 20, weight: .bold))
+            Text("Make Editwise yours").font(.system(size: 20, weight: .bold))
             Text("Your studio name and logo appear at the top of the window and on the welcome screen. They are only shown on your screen, never added to photos or exports.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 18) {
@@ -34,7 +34,7 @@ struct BrandingSheet: View {
                     TextField("e.g. SBH – Shot by Haris", text: $name).textFieldStyle(.roundedBorder).frame(width: 300)
                     Text("Tagline (optional)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     TextField("e.g. Wedding & Portrait Photography", text: $tagline).textFieldStyle(.roundedBorder).frame(width: 300)
-                    Toggle("Show the welcome screen when Bildfang starts", isOn: $splash).font(.system(size: 12))
+                    Toggle("Show the welcome screen when Editwise starts", isOn: $splash).font(.system(size: 12))
                 }
             }
             HStack {
@@ -93,7 +93,7 @@ struct SplashView: View {
                     }
                     .frame(width: 150, height: 150)
                     .scaleEffect(logoIn ? 1 : 0.7).opacity(logoIn ? 1 : 0)
-                    Text(Branding.name.isEmpty ? "Welcome to Bildfang" : "Welcome, \(Branding.name)")
+                    Text(Branding.name.isEmpty ? "Welcome to \(appDisplayName)" : "Welcome, \(Branding.name)")
                         .font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                     if !Branding.tagline.isEmpty { Text(Branding.tagline).font(.system(size: 15)).foregroundStyle(.white.opacity(0.7)) }
                 }

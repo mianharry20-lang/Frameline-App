@@ -5,7 +5,7 @@ import Metal
 ///
 /// A MacBook Air has no fan: when it gets warm it slows itself down, and an app that keeps every core and the
 /// whole GPU busy can then make the Mac's own screen stutter or freeze. A MacBook Pro / Mac Studio with more
-/// memory, more cores and a fan can safely do more at once. Bildfang reads the machine and sets its own limits:
+/// memory, more cores and a fan can safely do more at once. Editwise reads the machine and sets its own limits:
 ///  • how many photos are analysed at the same time (AI Culling, thumbnails),
 ///  • how big the quick preview and the cached thumbnails are,
 ///  • how big a full-size render for the screen may be.
@@ -139,7 +139,7 @@ final class DeviceProfile: @unchecked Sendable {
     var summary: String {
         let kind = fanless ? "MacBook Air (no fan)" : "Mac with a fan"
         var s = "\(chip.isEmpty ? model : chip) · \(Int(ramGB.rounded())) GB memory · \(cores) cores · \(kind)\n"
-        s += "Bildfang works in \(tier.title) mode (this Mac: \(hardwareTier.title)); setting: \(mode.rawValue)."
+        s += "Editwise works in \(tier.title) mode (this Mac: \(hardwareTier.title)); setting: \(mode.rawValue)."
         if thermal == .serious || thermal == .critical { s += "\nThe Mac is hot: background work is slowed down until it cools." }
         else if thermal == .fair && fanless { s += "\nThe Mac is warm: background work is a little slower." }
         if lowPower { s += "\nLow Power Mode is on." }

@@ -146,9 +146,9 @@ enum VideoCull {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
             kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
         out.alwaysCopiesSampleData = false
-        guard reader.canAdd(out) else { throw NSError(domain: "Filmfang", code: 2, userInfo: [NSLocalizedDescriptionKey: "Cannot read \(m.name)"]) }
+        guard reader.canAdd(out) else { throw NSError(domain: "Cinera", code: 2, userInfo: [NSLocalizedDescriptionKey: "Cannot read \(m.name)"]) }
         reader.add(out)
-        guard reader.startReading() else { throw reader.error ?? NSError(domain: "Filmfang", code: 3) }
+        guard reader.startReading() else { throw reader.error ?? NSError(domain: "Cinera", code: 3) }
         let fps = max(1, m.fps)
         let toDisplay = ColorEngine.inputTransform(m.input, convert: true, exposure: m.exposureOffset)
         var lumaMap = [Float](repeating: 0, count: 256)
@@ -249,7 +249,7 @@ enum VideoCull {
             if faces, (frames.count - 1) % faceStep == 0 { faceSamples.append(faceSample(pb, orientation: orient, t: t)) }
             if frames.count % 60 == 0, m.duration > 0 { progress(min(0.95, t / m.duration)) }
         }
-        if reader.status == .failed { throw reader.error ?? NSError(domain: "Filmfang", code: 4) }
+        if reader.status == .failed { throw reader.error ?? NSError(domain: "Cinera", code: 4) }
         // The rules are measured on the camera's move over 1/15 s. Every frame gets that number from the camera path
         // (the sum of the frame-to-frame shifts), so a 120 fps clip is judged on the same scale as a 25 fps one, just
         // 120 times a second.

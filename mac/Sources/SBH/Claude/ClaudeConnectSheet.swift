@@ -18,7 +18,7 @@ enum ClaudeDesktopConfig {
 
     static func isConnected() -> Bool {
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let s = (o["mcpServers"] as? [String: Any])?["bildfang"] as? [String: Any] else { return false }
+              let s = (o["mcpServers"] as? [String: Any])?["editwise"] as? [String: Any] else { return false }
         guard (s["command"] as? String) == executable else { return false }
         // connected = Claude carries this Mac's pairing key (older entries without one must connect again)
         let args = s["args"] as? [String] ?? []
@@ -26,10 +26,35 @@ enum ClaudeDesktopConfig {
         return args[i + 1] == mine
     }
 
-    /// The app path Claude was told to start, if Bildfang is in Claude's settings at all.
+    /// After the rename (Bildfang → Editwise): a connection made with the old app keeps working. The "bildfang"
+    /// entry in Claude's settings becomes "editwise" with this app's path and the same pairing key, and Claude Code
+    /// is told the same. Nothing happens when the old app was never connected.
+    static func migrateFromOldName() {
+        guard !Edition.isCull, !translocated, let d = try? Data(contentsOf: url),
+              var root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              var servers = root["mcpServers"] as? [String: Any], let old = servers["bildfang"] as? [String: Any] else { return }
+        var entry = old
+        entry["command"] = executable
+        servers.removeValue(forKey: "bildfang")
+        if servers["editwise"] == nil { servers["editwise"] = entry }
+        root["mcpServers"] = servers
+        try? d.write(to: url.deletingLastPathComponent().appendingPathComponent("claude_desktop_config.before-editwise.json"))
+        if let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes]) {
+            try? out.write(to: url, options: .atomic)
+        }
+        if UserDefaults.standard.string(forKey: "claudeTarget") == "code", let claude = claudeCLI(), let pair = ClaudePairing.stored() {
+            let exe = executable
+            DispatchQueue.global(qos: .utility).async {
+                _ = Self.run(claude, ["mcp", "remove", "--scope", "user", "bildfang"])
+                _ = Self.run(claude, ["mcp", "add", "--scope", "user", "editwise", "--", exe, "--mcp", "--pair", pair])
+            }
+        }
+    }
+
+    /// The app path Claude was told to start, if Editwise is in Claude's settings at all.
     static func connectedPath() -> String? {
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let s = (o["mcpServers"] as? [String: Any])?["bildfang"] as? [String: Any] else { return nil }
+              let s = (o["mcpServers"] as? [String: Any])?["editwise"] as? [String: Any] else { return nil }
         return s["command"] as? String
     }
 
@@ -43,7 +68,7 @@ enum ClaudeDesktopConfig {
         p.standardInput = input; p.standardOutput = output; p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return .failure(SBHError("The connector could not start: \(error.localizedDescription)")) }
         let msgs = [
-            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bildfang-check","version":"1"}}}"#,
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"editwise-check","version":"1"}}}"#,
             #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
             #"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
         ]
@@ -63,21 +88,21 @@ enum ClaudeDesktopConfig {
         return .failure(SBHError("The connector started but did not list its tools."))
     }
 
-    /// The last problem Claude logged about Bildfang, if any.
+    /// The last problem Claude logged about Editwise, if any.
     static func claudeLogProblem() -> String? {
-        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Claude/mcp-server-bildfang.log")
+        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Claude/mcp-server-editwise.log")
         guard let d = try? Data(contentsOf: log) else { return nil }
         let tail = String(decoding: d.suffix(6000), as: UTF8.self)
         return tail.split(separator: "\n").last { $0.localizedCaseInsensitiveContains("error") || $0.localizedCaseInsensitiveContains("disconnected") }
             .map { String($0.suffix(300)) }
     }
 
-    /// Adds or updates only the "bildfang" entry (and removes the old "sbh" one from before the rename); every other setting in the file is kept. A backup is written first.
-    /// Only an activated Bildfang can connect: the pairing key is made for its license number.
+    /// Adds or updates only the "editwise" entry (and removes the old "sbh" one from before the rename); every other setting in the file is kept. A backup is written first.
+    /// Only an activated Editwise can connect: the pairing key is made for its license number.
     static func connect() throws {
         let (lic, info) = LicenseStore.current()
         guard lic == .valid, let serial = info?.serial else {
-            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Bildfang license only. Activate Bildfang first (the free trial does not include Claude)."])
+            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Editwise license only. Activate Editwise first (the free trial does not include Claude)."])
         }
         _ = serial
         let pair = try newPairing()
@@ -87,40 +112,40 @@ enum ClaudeDesktopConfig {
         var root: [String: Any] = [:]
         if let d = try? Data(contentsOf: url), !d.isEmpty {
             guard let o = try JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                throw NSError(domain: "SBH", code: 1, userInfo: [NSLocalizedDescriptionKey: "Claude's settings file is not valid JSON, so Bildfang left it alone."])
+                throw NSError(domain: "SBH", code: 1, userInfo: [NSLocalizedDescriptionKey: "Claude's settings file is not valid JSON, so Editwise left it alone."])
             }
             root = o
-            try? d.write(to: url.deletingLastPathComponent().appendingPathComponent("claude_desktop_config.before-bildfang.json"))
+            try? d.write(to: url.deletingLastPathComponent().appendingPathComponent("claude_desktop_config.before-editwise.json"))
         }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline")   // entries from before the renames
-        servers["bildfang"] = ["command": executable, "args": ["--mcp", "--pair", pair]]
+        for old in ["sbh", "frameline", "bildfang"] { servers.removeValue(forKey: old) }   // entries from before the renames
+        servers["editwise"] = ["command": executable, "args": ["--mcp", "--pair", pair]]
         root["mcpServers"] = servers
         let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes])
         try out.write(to: url, options: .atomic)
     }
 
-    /// Claude Code (the terminal app): adds Bildfang with `claude mcp add`, so Claude Code uses it with the
+    /// Claude Code (the terminal app): adds Editwise with `claude mcp add`, so Claude Code uses it with the
     /// customer's own Claude Code login or API key.
     static func connectClaudeCode() throws -> String {
         let pair = try newPairing()
-        let cmd = ["mcp", "add", "--scope", "user", "bildfang", "--", executable, "--mcp", "--pair", pair]
+        let cmd = ["mcp", "add", "--scope", "user", "editwise", "--", executable, "--mcp", "--pair", pair]
         let shown = "claude " + cmd.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
         guard let claude = claudeCLI() else {
             UserDefaults.standard.set("code", forKey: "claudeTarget")
             return "Claude Code was not found on this Mac. Install it (claude.ai/code), then run this in Terminal:\n\(shown)"
         }
-        _ = run(claude, ["mcp", "remove", "--scope", "user", "bildfang"])
+        _ = run(claude, ["mcp", "remove", "--scope", "user", "editwise"])
         let (ok, out) = run(claude, cmd)
-        guard ok else { throw NSError(domain: "SBH", code: 4, userInfo: [NSLocalizedDescriptionKey: "Claude Code did not accept Bildfang: \(out.prefix(300))\nYou can run it yourself:\n\(shown)"]) }
+        guard ok else { throw NSError(domain: "SBH", code: 4, userInfo: [NSLocalizedDescriptionKey: "Claude Code did not accept Editwise: \(out.prefix(300))\nYou can run it yourself:\n\(shown)"]) }
         UserDefaults.standard.set("code", forKey: "claudeTarget")
-        return "Added to Claude Code. Start `claude` in Terminal and ask it to edit photos in Bildfang (check with /mcp)."
+        return "Added to Claude Code. Start `claude` in Terminal and ask it to edit photos in Editwise (check with /mcp)."
     }
     /// Any other Claude / MCP app the customer chooses: the setup to paste there.
     static func customSetup() throws -> String {
         let pair = try newPairing()
         UserDefaults.standard.set("custom", forKey: "claudeTarget")
-        let entry: [String: Any] = ["mcpServers": ["bildfang": ["command": executable, "args": ["--mcp", "--pair", pair]]]]
+        let entry: [String: Any] = ["mcpServers": ["editwise": ["command": executable, "args": ["--mcp", "--pair", pair]]]]
         let d = (try? JSONSerialization.data(withJSONObject: entry, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])) ?? Data()
         return String(decoding: d, as: UTF8.self)
     }
@@ -131,7 +156,7 @@ enum ClaudeDesktopConfig {
     private static func newPairing() throws -> String {
         let (lic, info) = LicenseStore.current()
         guard lic == .valid, let serial = info?.serial else {
-            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Bildfang license only. Activate Bildfang first (the free trial does not include Claude)."])
+            throw NSError(domain: "SBH", code: 3, userInfo: [NSLocalizedDescriptionKey: "Claude can be connected with an activated Editwise license only. Activate Editwise first (the free trial does not include Claude)."])
         }
         return ClaudePairing.create(serial: serial)
     }
@@ -151,11 +176,11 @@ enum ClaudeDesktopConfig {
 
     static func disconnect() throws {
         UserDefaults.standard.removeObject(forKey: "claudeTarget")
-        if let claude = claudeCLI() { _ = run(claude, ["mcp", "remove", "--scope", "user", "bildfang"]) }
+        if let claude = claudeCLI() { _ = run(claude, ["mcp", "remove", "--scope", "user", "editwise"]) }
         ClaudePairing.remove()
         guard let d = try? Data(contentsOf: url), var root = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline"); servers.removeValue(forKey: "bildfang")
+        servers.removeValue(forKey: "sbh"); servers.removeValue(forKey: "frameline"); servers.removeValue(forKey: "editwise")
         root["mcpServers"] = servers
         try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes]).write(to: url, options: .atomic)
     }
@@ -180,7 +205,7 @@ struct ClaudeConnectSheet: View {
                 Image(systemName: "sparkles").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.accentGradient)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Edit with Claude").font(.system(size: 16, weight: .semibold))
-                    Text("Talk to Claude in the Claude app; it sees and edits your photos in Bildfang.")
+                    Text("Talk to Claude in the Claude app; it sees and edits your photos in Editwise.")
                         .font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
             }
@@ -188,24 +213,24 @@ struct ClaudeConnectSheet: View {
                 bullet("Uses the Claude plan you already have (Free, Pro or Max). No API key, nothing extra to pay.")
                 bullet("Claude can change sliders, apply presets, make presets from a screenshot, rate, flag and run AI Cull.")
                 bullet("Every edit appears live, is saved in History as “Claude: …” and can be undone.")
-                bullet("Client privacy: Claude never sees your photos, file names, camera / GPS details, dates, keywords or captions. Bildfang only listens on this Mac, and only while Claude is connected.")
+                bullet("Client privacy: Claude never sees your photos, file names, camera / GPS details, dates, keywords or captions. Editwise only listens on this Mac, and only while Claude is connected.")
             }
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. Install the Claude app for Mac (claude.ai/download) and sign in.")
                     Text("2. Click Connect below.")
                     Text("3. Quit Claude completely (⌘Q, not just the red button) and open it again.")
-                    Text("4. In a new chat, click the “+” (or the sliders icon) under the message box → Connectors, and make sure Bildfang is switched on. Claude → Settings → Developer should show Bildfang as running.")
-                    Text("5. Ask for example: “Make the photo open in Bildfang warmer and brighter.”")
+                    Text("4. In a new chat, click the “+” (or the sliders icon) under the message box → Connectors, and make sure Editwise is switched on. Claude → Settings → Developer should show Editwise as running.")
+                    Text("5. Ask for example: “Make the photo open in Editwise warmer and brighter.”")
                 }
                 .font(.system(size: 11.5)).frame(maxWidth: .infinity, alignment: .leading).padding(4)
             }
             if ClaudeDesktopConfig.translocated {
-                Label("Move Bildfang to the Applications folder first, then open it from there and connect again.", systemImage: "exclamationmark.triangle.fill")
+                Label("Move Editwise to the Applications folder first, then open it from there and connect again.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange)
             }
             if stale {
-                Label("Claude is set up for another copy of Bildfang (it was moved or updated). Click Connect Again.", systemImage: "exclamationmark.triangle.fill")
+                Label("Claude is set up for another copy of Editwise (it was moved or updated). Click Connect Again.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if !ClaudeDesktopConfig.claudeInstalled {
@@ -222,7 +247,7 @@ struct ClaudeConnectSheet: View {
                  : target == "code" ? "Uses Claude Code in Terminal with its own login or API key."
                  : "For any other Claude or MCP app you choose: paste the setup below into it.")
                 .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
-            Label("Claude always runs on the customer's own subscription or key, whichever app is chosen. Bildfang has no Claude account or key of its own.", systemImage: "person.badge.key.fill")
+            Label("Claude always runs on the customer's own subscription or key, whichever app is chosen. Editwise has no Claude account or key of its own.", systemImage: "person.badge.key.fill")
                 .font(.system(size: 11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             if target == "custom" && !customJSON.isEmpty {
                 ScrollView { Text(customJSON).font(.system(size: 10.5, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -230,7 +255,7 @@ struct ClaudeConnectSheet: View {
                 SmallButton("Copy setup") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(customJSON, forType: .string) }
             }
             if !licensed {
-                Label("Claude is for activated Bildfang licenses. Activate Bildfang with your license key to connect your own Claude.", systemImage: "lock.fill")
+                Label("Claude is for activated Editwise licenses. Activate Editwise with your license key to connect your own Claude.", systemImage: "lock.fill")
                     .font(.system(size: 11.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             } else if connected, let serial = LicenseStore.current().1?.serial {
                 Label("Paired with this Mac for license #\(serial). Other Macs, copies or trials cannot use this connection.", systemImage: "lock.shield.fill")
@@ -243,7 +268,7 @@ struct ClaudeConnectSheet: View {
                 if connected {
                     Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12, weight: .medium))
                     Button("Disconnect") {
-                        do { try ClaudeDesktopConfig.disconnect(); ClaudeBridge.shared.stop(); connected = false; message = "Removed. Bildfang no longer listens for Claude. Restart Claude to finish." }
+                        do { try ClaudeDesktopConfig.disconnect(); ClaudeBridge.shared.stop(); connected = false; message = "Removed. Editwise no longer listens for Claude. Restart Claude to finish." }
                         catch { message = error.localizedDescription }
                     }
                 }
@@ -257,7 +282,7 @@ struct ClaudeConnectSheet: View {
                         case "custom": customJSON = try ClaudeDesktopConfig.customSetup(); message = "Paste this setup into your Claude / MCP app, then restart it. The pairing key works only with this licensed copy on this Mac."
                         default:
                             try ClaudeDesktopConfig.connect()
-                            message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Bildfang is under “+” → Connectors (or the sliders icon)."
+                            message = "Done. Now quit Claude (⌘Q) and open it again. In a new chat, Editwise is under “+” → Connectors (or the sliders icon)."
                         }
                         if let s = ClaudeBridge.shared.state { ClaudeBridge.shared.start(state: s) }
                         connected = true
@@ -281,10 +306,10 @@ struct ClaudeConnectSheet: View {
                 testing = false
                 switch r {
                 case .success(let n):
-                    var t = "Bildfang's connector works (\(n) tools)."
-                    t += inConfig ? " Claude is set up to use it: quit Claude with ⌘Q and open it again if Bildfang is not under “+” → Connectors yet."
+                    var t = "Editwise's connector works (\(n) tools)."
+                    t += inConfig ? " Claude is set up to use it: quit Claude with ⌘Q and open it again if Editwise is not under “+” → Connectors yet."
                                   : " Claude is not set up yet: click Connect."
-                    if let problem { t += "\nClaude's last message about Bildfang: \(problem)" }
+                    if let problem { t += "\nClaude's last message about Editwise: \(problem)" }
                     message = t
                 case .failure(let e):
                     message = e.localizedDescription + (problem.map { "\nClaude's log: \($0)" } ?? "")

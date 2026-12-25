@@ -212,9 +212,14 @@ final class AppState: ObservableObject {
         return c.isEmpty ? "Untitled" : c
     }
     func openLastProject() {
-        if let p = UserDefaults.standard.string(forKey: "lastProject"), FileManager.default.fileExists(atPath: p) {
-            open(URL(fileURLWithPath: p))
+        guard var p = UserDefaults.standard.string(forKey: "lastProject") else { return }
+        if !FileManager.default.fileExists(atPath: p) {
+            // saved before the rename: the folder is now "Cinera Projects" / "Trimly Sessions"
+            _ = ProjectStore.folder
+            p = p.replacingOccurrences(of: "/Filmfang Projects/", with: "/Cinera Projects/")
+                 .replacingOccurrences(of: "/Shotfang Sessions/", with: "/Trimly Sessions/")
         }
+        if FileManager.default.fileExists(atPath: p) { open(URL(fileURLWithPath: p)) }
     }
     func open(_ url: URL) {
         do {

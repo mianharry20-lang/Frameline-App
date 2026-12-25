@@ -19,7 +19,7 @@ struct FilmfangMain {
             SelfTest.runAndExit(report: out)
         }
         if AppMode.isCull {
-            ProjectStore.subfolder = "Shotfang Sessions"
+            ProjectStore.subfolder = "Trimly Sessions"
             FilmfangCullApp.main()
         } else {
             FilmfangApp.main()
@@ -49,7 +49,7 @@ struct FilmfangApp: App {
 
     var body: some Scene {
         // one window: projects sent from Shotfang (or opened in Finder) go into it instead of opening a second one
-        Window("Filmfang", id: "main") {
+        Window("Cinera", id: "main") {
             RootView()
                 .environmentObject(app)
                 .frame(minWidth: 1180, minHeight: 720)
@@ -63,6 +63,7 @@ struct FilmfangApp: App {
                         app.openLastProject()
                     }
                     ClaudeBridge.shared.state = app        // so "Connect" can start the bridge right away, without restarting Filmfang
+                    ClaudeDesktopConfig.migrateFromOldName()   // a Claude connection made with Filmfang keeps working
                     if ClaudeDesktopConfig.isConnected() { ClaudeBridge.shared.start(state: app) }
                     if monitor == nil { monitor = KeyHandler.install(app) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { OldCopies.check() }

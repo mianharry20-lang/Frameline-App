@@ -29,7 +29,7 @@ final class FullTestLog {
 }
 
 
-/// `Bildfang --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
+/// `Editwise --enginetest [photo]`: checks the picture engine with no window (the build machine's virtual
 /// GPU cannot draw the Develop screen, but Core Image works). Prints PASS / FAIL lines, then exits.
 @MainActor
 enum EngineTest {

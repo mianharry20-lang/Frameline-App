@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Check for Updates (Bildfang menu) plus an automatic check at most once a day when Bildfang starts
+/// Check for Updates (Editwise menu) plus an automatic check at most once a day when Editwise starts
 /// (can be turned off in the menu). One plain download of a small public file; nothing about the user,
 /// the Mac or the licence is sent. Same file as the Windows app.
 enum UpdateCheck {
@@ -50,7 +50,7 @@ enum UpdateCheck {
         if s.isEmpty { s = defaultURL }
         guard s.lowercased().hasPrefix("https://"), let url = URL(string: s) else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        req.setValue("Bildfang-update-check", forHTTPHeaderField: "User-Agent")
+        req.setValue("Editwise-update-check", forHTTPHeaderField: "User-Agent")
         req.httpShouldHandleCookies = false
         do {
             let (d, _) = try await URLSession(configuration: .ephemeral).data(for: req)
@@ -64,7 +64,7 @@ enum UpdateCheck {
             guard let r = await fetch() else { alert("Check for Updates", "The update address must start with https://"); return }
             guard case .success(let info) = r else {
                 if case .failure(let e) = r, (e as? URLError)?.code == .cannotParseResponse { alert("Check for Updates", "The update file could not be read."); return }
-                alert("Check for Updates", "No connection to the update address. You can try again later; Bildfang works fine without it."); return
+                alert("Check for Updates", "No connection to the update address. You can try again later; Editwise works fine without it."); return
             }
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "update.last")
             if !info.newer { alert("Check for Updates", "You have the latest version (\(current))."); return }
@@ -72,7 +72,7 @@ enum UpdateCheck {
         }
     }
 
-    /// Called a few seconds after Bildfang has opened. Silent unless a new version is out.
+    /// Called a few seconds after Editwise has opened. Silent unless a new version is out.
     @MainActor static func autoCheck(state: AppState) {
         guard autoDue(), !Branding.automated else { return }
         Task {
@@ -90,9 +90,9 @@ enum UpdateCheck {
     }
 
     @MainActor static func announce(_ info: Info, automatic: Bool) {
-        let a = NSAlert(); a.messageText = "Bildfang \(info.latest) is available"
+        let a = NSAlert(); a.messageText = "Editwise \(info.latest) is available"
         a.informativeText = "You have \(current).\n\n\(info.notes)\n\nYour library, edits and licence stay as they are when you update: download the new version and replace the old app."
-            + (info.download.isEmpty ? "\n\nAsk Bildfang support for the download link." : "")
+            + (info.download.isEmpty ? "\n\nAsk Editwise support for the download link." : "")
         if !info.download.isEmpty { a.addButton(withTitle: "Download Update"); a.addButton(withTitle: "Later") } else { a.addButton(withTitle: "OK") }
         if automatic { a.addButton(withTitle: "Skip This Version") }
         a.showsSuppressionButton = automatic

@@ -37,11 +37,11 @@ final class AppState: ObservableObject {
     /// Libraries opened before, newest first (paths). The Home screen and the Libraries panel list them.
     @Published var recentLibraries: [String] = UserDefaults.standard.stringArray(forKey: "recentLibraries") ?? []
     @Published var licenseState: License.State = .missing
-    /// The free trial while Bildfang is not activated (nil once it is).
+    /// The free trial while Editwise is not activated (nil once it is).
     @Published var trial: Trial.Status?
     /// The activation sheet, opened from the trial bar ("Enter keys").
     @Published var showActivation = false
-    /// Bildfang may be used: activated, or inside the 7-day trial.
+    /// Editwise may be used: activated, or inside the 7-day trial.
     var unlocked: Bool { licenseState == .valid || trial?.phase == .active }
     private var trialTimer: Timer?
     @Published var appearance: AppearanceMode = .current {
@@ -141,7 +141,7 @@ final class AppState: ObservableObject {
     init() {
         gridSize = UserDefaults.standard.double(forKey: "gridSize").nonZero ?? 190
         if let raw = UserDefaults.standard.string(forKey: "sort"), let s = SortOrder(rawValue: raw) { sort = s }
-        // nothing opens (library, Claude bridge, tests) until Bildfang is activated on this Mac
+        // nothing opens (library, Claude bridge, tests) until Editwise is activated on this Mac
         licenseState = LicenseStore.current().0
         #if os(iOS)
         // The iPhone build is installed by the owner from Xcode (not sold): no trial lock. A version for sale
@@ -203,8 +203,9 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.library?.saveNow(); ClaudeBridge.shared.stop() }
         }
         // local bridge for the Claude desktop app connector (127.0.0.1 only, secret in a private file).
-        // Only runs while Bildfang is connected to Claude: otherwise nothing listens at all.
+        // Only runs while Editwise is connected to Claude: otherwise nothing listens at all.
         ClaudeBridge.shared.state = self
+        ClaudeDesktopConfig.migrateFromOldName()   // a Claude connection made with Bildfang keeps working in Editwise
         if !["-SBHPathSelfTest", "-SBHCullTest", "-SBHKeyTest", "-SBHPerfTest", "-SBHFullTest"].contains(where: CommandLine.arguments.contains)
             && ClaudePairing.stored() != nil && licenseState == .valid && !Edition.isCull {
             ClaudeBridge.shared.start(state: self)
@@ -881,7 +882,7 @@ final class AppState: ObservableObject {
         guard let lib = library else { return }
         let p = NSOpenPanel()
         p.canChooseDirectories = true; p.canChooseFiles = false
-        p.message = "Choose the folder of JPEGs exported from Lightroom Classic. Bildfang finds the originals with the same names (same folder, a subfolder, or this library)."
+        p.message = "Choose the folder of JPEGs exported from Lightroom Classic. Editwise finds the originals with the same names (same folder, a subfolder, or this library)."
         p.prompt = "Learn"
         guard p.runModal() == .OK, let dir = p.url else { return }
         let byName = Dictionary(lib.photos.map { (($0.name as NSString).deletingPathExtension.lowercased(), (lib.url(for: $0), $0.isRaw)) }, uniquingKeysWith: { a, _ in a })
@@ -919,7 +920,7 @@ final class AppState: ObservableObject {
             }
         }
     }
-    func forgetLightroomAuto() { LightroomAutoModel.forget(); flash("Auto Tone uses Bildfang's own rules again") }
+    func forgetLightroomAuto() { LightroomAutoModel.forget(); flash("Auto Tone uses Editwise's own rules again") }
     #endif
 
     func autoTone() {
@@ -995,11 +996,11 @@ final class AppState: ObservableObject {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true; p.canChooseDirectories = true; p.canChooseFiles = true
         p.allowedContentTypes = Library.imageTypes
-        p.message = "Choose photos or folders to add to your Bildfang library"
+        p.message = "Choose photos or folders to add to your Editwise library"
         p.prompt = "Add"
         // Copy or not: by default photos stay where they are (a NAS or an external disk), so a 256 GB Mac does
-        // not fill up; Bildfang keeps only its catalog and small previews.
-        let copy = NSButton(checkboxWithTitle: "Copy the photos into the Bildfang library (uses space on this computer)", target: nil, action: nil)
+        // not fill up; Editwise keeps only its catalog and small previews.
+        let copy = NSButton(checkboxWithTitle: "Copy the photos into the Editwise library (uses space on this computer)", target: nil, action: nil)
         copy.state = importCopies ? .on : .off
         let note = NSTextField(wrappingLabelWithString: "Off: the photos stay where they are (for example on your NAS) and nothing is copied. Keep that folder connected while you edit.")
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor

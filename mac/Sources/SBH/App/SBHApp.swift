@@ -42,7 +42,7 @@ struct SBHApp: App {
     @AppStorage("perf.mode") private var perfMode = DeviceProfile.Mode.auto.rawValue
 
     var body: some Scene {
-        WindowGroup("Bildfang") {
+        WindowGroup(appDisplayName) {
             Group {
                 if state.unlocked { RootView() } else { ActivationView() }
             }
@@ -67,7 +67,7 @@ struct SBHApp: App {
                 Divider()
                 Button("Learn Auto Tone from Lightroom Classic…") { state.learnLightroomAuto() }
                 Button("Learn Colour from Lightroom Exports…") { state.learnLightroomColour() }
-                Button("Use Bildfang's Own Auto Tone") { state.forgetLightroomAuto() }
+                Button("Use Editwise's Own Auto Tone") { state.forgetLightroomAuto() }
                 Button("Show Library in Finder") { if let r = state.library?.root { NSWorkspace.shared.activateFileViewerSelecting([r]) } }
             }
             CommandGroup(replacing: .undoRedo) {
@@ -115,10 +115,10 @@ struct SBHApp: App {
                 Picker("Performance", selection: $perfMode) {
                     ForEach(DeviceProfile.Mode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                 }
-                Button("This Mac and Bildfang…") {
+                Button("This Mac and Editwise…") {
                     let a = NSAlert()
-                    a.messageText = "How Bildfang uses this Mac"
-                    a.informativeText = DeviceProfile.shared.summary + "\n\nAutomatic: Bildfang reads this Mac and sets its own limits. Cool & Quiet: least heat and fan noise. Full Speed: uses everything a Mac with a fan can give (heat and memory protection stay on)."
+                    a.messageText = "How Editwise uses this Mac"
+                    a.informativeText = DeviceProfile.shared.summary + "\n\nAutomatic: Editwise reads this Mac and sets its own limits. Cool & Quiet: least heat and fan noise. Full Speed: uses everything a Mac with a fan can give (heat and memory protection stay on)."
                     a.runModal()
                 }
             }
@@ -137,7 +137,7 @@ struct SBHApp: App {
                 Button("Studio Branding…") { state.showBranding = true }
             }
             CommandGroup(replacing: .help) {
-                Button("Bildfang Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)
+                Button("Editwise Keyboard Shortcuts") { state.showHelp = true }.keyboardShortcut("/", modifiers: .command)
             }
         }
     }

@@ -18,7 +18,7 @@ enum MCPServer {
                 let v = params["protocolVersion"] as? String ?? "2025-06-18"
                 reply(id, ["protocolVersion": v,
                            "capabilities": ["tools": ["listChanged": false]],
-                           "serverInfo": ["name": "bildfang", "title": "Bildfang", "version": appVersion()],
+                           "serverInfo": ["name": "editwise", "title": "Editwise", "version": appVersion()],
                            "instructions": instructions])
             case "ping":
                 reply(id, [:])
@@ -61,8 +61,8 @@ enum MCPServer {
             }
             for _ in 0..<40 where info == nil { Thread.sleep(forTimeInterval: 0.5); info = liveBridge() }
         }
-        guard let info else { return text("Bildfang is not running and could not be opened. Open Bildfang and try again.") }
-        // the pairing key Bildfang wrote into Claude's settings when the customer clicked Connect
+        guard let info else { return text("Editwise is not running and could not be opened. Open Editwise and try again.") }
+        // the pairing key Editwise wrote into Claude's settings when the customer clicked Connect
         let args0 = CommandLine.arguments
         let pair = args0.firstIndex(of: "--pair").flatMap { $0 + 1 < args0.count ? args0[$0 + 1] : nil } ?? ""
         guard let body = try? JSONSerialization.data(withJSONObject: ["token": info.token, "pair": pair, "tool": tool, "args": args]) else {
@@ -70,7 +70,7 @@ enum MCPServer {
         }
         guard let data = exchange(port: info.port, body + Data([10])),
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return text("Bildfang did not answer. Make sure the app is open and not showing a dialog.")
+            return text("Editwise did not answer. Make sure the app is open and not showing a dialog.")
         }
         return o
     }
@@ -111,10 +111,10 @@ enum MCPServer {
     // MARK: - What Claude sees
 
     static let instructions = """
-    Bildfang is a photo editor (Lightroom-style) running on this Mac. Use these tools to edit the photographer's photos.
-    CLIENT PRIVACY: the photos belong to the photographer's clients. Bildfang never sends you the photos themselves, their file names, camera or location details, dates, keywords or captions – only anonymous ids, develop settings, ratings / flags and AI-cull scores. Do not ask for them; ask the photographer how a photo looks instead.
+    Editwise is a photo editor (Lightroom-style) running on this Mac. Use these tools to edit the photographer's photos.
+    CLIENT PRIVACY: the photos belong to the photographer's clients. Editwise never sends you the photos themselves, their file names, camera or location details, dates, keywords or captions – only anonymous ids, develop settings, ratings / flags and AI-cull scores. Do not ask for them; ask the photographer how a photo looks instead.
     Workflow: sbh_status → list_photos → get_photo (current settings) → edit_photo → ask the photographer how it looks.
-    Edits are non-destructive, appear live in Bildfang, are added to the photo's history ("Claude: …") and can be undone.
+    Edits are non-destructive, appear live in Editwise, are added to the photo's history ("Claude: …") and can be undone.
     Prefer subtle, natural edits unless asked otherwise, and explain in plain words what you changed.
     Settings keys and ranges for edit_photo:
     - Basic: exposure (−5…5 stops), contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance, saturation, temp, tint (all −100…100); bw (true = black & white).
@@ -126,29 +126,29 @@ enum MCPServer {
     - Effects: vignetteAmount −100…100, vignetteMidpoint 0…100, vignetteFeather 0…100, grainAmount 0…100, grainSize 0…100, grainRoughness 0…100; glowAmount 0…100, glowSize 0…100, glowThreshold 0…100, glowWarmth −100…100; starAmount 0…100 (starburst rays on bright lights), starLength 0…100, starPoints 4/6/8/12, starAngle 0…90, starThreshold 0…100.
     - Geometry: angle (−45…45 degrees), crop = {"x","y","w","h"} 0…1 from the top-left, flipH.
     - Lens: lensProfile (bool), lensDistortion, lensVignetting, caRemoval; lensID (a lens profile id, "" = none), lensFocal (mm), lensDistortionAmount / lensVignettingAmount 0…200.
-    - White balance in kelvin: "kelvin": 2000…50000 (e.g. Lightroom "Temp 5200" on a RAW photo). Bildfang turns it into each photo's own Temp. For JPEGs, or when the screenshot shows Temp as a ±number, use temp instead.
+    - White balance in kelvin: "kelvin": 2000…50000 (e.g. Lightroom "Temp 5200" on a RAW photo). Editwise turns it into each photo's own Temp. For JPEGs, or when the screenshot shows Temp as a ±number, use temp instead.
 
     MAKING A PRESET FROM A SCREENSHOT (the photographer pastes a screenshot of a preset / edit and asks for "the same on my photos"):
-    1. If it shows sliders (Lightroom Classic, Lightroom mobile, Camera Raw, Capture One, Bildfang …): read EVERY visible value carefully, panel by panel, and keep the exact numbers and signs.
-       Lightroom names map 1:1 to Bildfang keys with the same ranges: Exposure→exposure, Contrast→contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity, Dehaze, Vibrance, Saturation, Tint→tint;
+    1. If it shows sliders (Lightroom Classic, Lightroom mobile, Camera Raw, Capture One, Editwise …): read EVERY visible value carefully, panel by panel, and keep the exact numbers and signs.
+       Lightroom names map 1:1 to Editwise keys with the same ranges: Exposure→exposure, Contrast→contrast, Highlights, Shadows, Whites, Blacks, Texture, Clarity, Dehaze, Vibrance, Saturation, Tint→tint;
        Temp in K→kelvin, Temp as ±number→temp; HSL / Color Mixer → hsl (8 bands, red…magenta; a band not shown = 0); Color Grading wheels → grading (Shadows/Midtones/Highlights/Global hue 0…360, sat 0…100, lum, Blending, Balance);
        Point curve → curveRGB/curveR/curveG/curveB with x,y in 0…1 (0…255 values are converted for you); Parametric curve → pcHighlights/pcLights/pcDarks/pcShadows;
        Sharpening → sharpenAmount/Radius/Detail/Masking; Noise → nrLuminance/nrColor; Vignette → vignetteAmount/Midpoint/Feather; Grain → grainAmount/Size/Roughness; Calibration → calibration {shadowTint, redHue, redSat, greenHue, greenSat, blueHue, blueSat}.
        Then call save_preset with a good name and ALL values in one go, applied to the photos the photographer means (scope "selected" by default, or "all" / "picks" / ids).
        Several screenshots of one preset (Basic, then HSL, then Color Grading …): collect all values first, then call save_preset once.
        If a panel is cut off or unreadable, say which values you could not read instead of guessing them.
-    2. If it shows an edited PHOTO (a look, no sliders): if the picture is a screenshot on the Desktop, in Downloads or in the screenshot folder, find it with find_screenshots, check it with view_image_file and call match_look (crop = the photo area if the screenshot shows app chrome) – Bildfang measures the look and applies it to each photo. Otherwise estimate the look from what you see and use save_preset.
+    2. If it shows an edited PHOTO (a look, no sliders): if the picture is a screenshot on the Desktop, in Downloads or in the screenshot folder, find it with find_screenshots, check it with view_image_file and call match_look (crop = the photo area if the screenshot shows app chrome) – Editwise measures the look and applies it to each photo. Otherwise estimate the look from what you see and use save_preset.
     3. Then ask the photographer to compare with the screenshot, and fine-tune with edit_photo (skin, HSL, curve) or save_preset again with the same name.
     Presets are fitted to each photo afterwards (highlights, shadows, faces) unless fit_each_photo is false; mention that to the photographer.
 
-    Ratings, flags (pick/reject), colour labels, keywords and captions are set with set_metadata. ai_cull runs Bildfang's on-device culling.
+    Ratings, flags (pick/reject), colour labels, keywords and captions are set with set_metadata. ai_cull runs Editwise's on-device culling.
     """
 
     static let ids: [String: Any] = ["type": "array", "items": ["type": "string"],
-                                      "description": "Photo ids (from list_photos). Leave out to use the photos selected in Bildfang."]
+                                      "description": "Photo ids (from list_photos). Leave out to use the photos selected in Editwise."]
     static let scope: [String: Any] = ["type": "string", "enum": ["selected", "view", "all", "picks", "edited", "unflagged", "active"],
                                         "description": "Which photos when ids are not given: selected (default), view (the grid now), all, picks, edited, unflagged, active (the open photo)."]
-    static let one: [String: Any] = ["type": "string", "description": "Photo id (from list_photos). Leave out for the photo open in Bildfang."]
+    static let one: [String: Any] = ["type": "string", "description": "Photo id (from list_photos). Leave out for the photo open in Editwise."]
 
     static func tool(_ name: String, _ title: String, _ desc: String, _ props: [String: Any] = [:], required: [String] = [], readOnly: Bool) -> [String: Any] {
         ["name": name, "title": title, "description": desc,
@@ -157,7 +157,7 @@ enum MCPServer {
     }
 
     static let tools: [[String: Any]] = [
-        tool("sbh_status", "Bildfang status", "What is open in Bildfang: library, module, the active photo, selection and counts.", readOnly: true),
+        tool("sbh_status", "Editwise status", "What is open in Editwise: library, module, the active photo, selection and counts.", readOnly: true),
         tool("list_photos", "List photos", "Lists photos with anonymous id, rating, flag, edit state and AI cull scores (no names or details: client privacy).",
              ["scope": ["type": "string", "enum": ["view", "all", "selected", "picks", "rejected", "unflagged", "edited"],
                         "description": "Which photos. view = what the grid shows now (default)."],
@@ -173,7 +173,7 @@ enum MCPServer {
              required: ["settings"], readOnly: false),
         tool("apply_preset", "Apply preset", "Applies a built-in or saved preset by name.", ["name": ["type": "string"], "ids": ids, "scope": scope], required: ["name"], readOnly: false),
         tool("save_preset", "Make preset (from a screenshot)",
-             "Saves a preset from settings you read off a screenshot (Lightroom, Camera Raw, Bildfang …) into Bildfang's Presets panel (folder \"From Claude\") and applies it to the photos. Use the same keys as edit_photo; Lightroom panel values map 1:1, kelvin for a Temp in K. Calling it again with the same name updates the preset.",
+             "Saves a preset from settings you read off a screenshot (Lightroom, Camera Raw, Editwise …) into Editwise's Presets panel (folder \"From Claude\") and applies it to the photos. Use the same keys as edit_photo; Lightroom panel values map 1:1, kelvin for a Temp in K. Calling it again with the same name updates the preset.",
              ["name": ["type": "string", "description": "Preset name, e.g. \"Warm Wedding (from screenshot)\"."],
               "folder": ["type": "string", "description": "Optional sub-folder inside \"From Claude\"."],
               "settings": ["type": "object", "description": "All values read from the screenshot, e.g. {\"kelvin\": 5200, \"tint\": 8, \"exposure\": 0.35, \"contrast\": -12, \"hsl\": {\"hue\": [..8], \"sat\": [..8], \"lum\": [..8]}}."],
@@ -182,7 +182,7 @@ enum MCPServer {
               "mode": ["type": "string", "enum": ["replace", "adjust"], "description": "replace (default) = the preset is the whole look, other settings reset (crop, masks, spots kept); adjust = only the given sliders change."],
               "fit_each_photo": ["type": "boolean", "description": "After applying, fit highlights, shadows and faces to each photo (default: the photographer's setting, normally on)."]],
              required: ["name", "settings"], readOnly: false),
-        tool("find_screenshots", "Find screenshots", "Lists the newest pictures directly on the Desktop, in Downloads and in the screenshot folder of this Mac (path and date). Photos in the Bildfang library are never listed.",
+        tool("find_screenshots", "Find screenshots", "Lists the newest pictures directly on the Desktop, in Downloads and in the screenshot folder of this Mac (path and date). Photos in the Editwise library are never listed.",
              ["limit": ["type": "integer", "description": "How many (default 12)."]], readOnly: true),
         tool("view_image_file", "View reference screenshot", "Shows a reference screenshot from the Desktop, Downloads or the screenshot folder (only there – never library photos).",
              ["path": ["type": "string"], "size": ["type": "integer", "description": "Long edge 256…1568 (default 1024)."]], required: ["path"], readOnly: true),
@@ -201,10 +201,10 @@ enum MCPServer {
               "flag": ["type": "string", "enum": ["pick", "reject", "none"]],
               "label": ["type": "string", "enum": ["red", "yellow", "green", "blue", "purple", "none"]],
               "add_keywords": ["type": "array", "items": ["type": "string"]], "caption": ["type": "string"]], readOnly: false),
-        tool("show_photo", "Show photo", "Opens a photo in Bildfang (Develop by default) so the photographer sees it.",
+        tool("show_photo", "Show photo", "Opens a photo in Editwise (Develop by default) so the photographer sees it.",
              ["id": one, "module": ["type": "string", "enum": ["develop", "library"]]], readOnly: false),
-        tool("select_photos", "Select photos", "Selects photos in the Bildfang grid.", ["ids": ids], required: ["ids"], readOnly: false),
-        tool("ai_cull", "AI cull", "Runs Bildfang's on-device culling (focus, closed eyes, exposure, similar-shot groups): flags picks and rejects. Keeps flags the photographer set.",
+        tool("select_photos", "Select photos", "Selects photos in the Editwise grid.", ["ids": ids], required: ["ids"], readOnly: false),
+        tool("ai_cull", "AI cull", "Runs Editwise's on-device culling (focus, closed eyes, exposure, similar-shot groups): flags picks and rejects. Keeps flags the photographer set.",
              ["scope": ["type": "string", "enum": ["view", "selected", "all"]],
               "reject_duplicates": ["type": "boolean"], "reject_exposure": ["type": "boolean"], "stars": ["type": "boolean"],
               "strictness": ["type": "string", "enum": ["relaxed", "normal", "strict"]]], readOnly: false),

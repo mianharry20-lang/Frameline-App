@@ -401,11 +401,11 @@ enum SelfTest {
         } else { check("Frame grab", false) }
 
         // --- project file round trip (+ a demo project for the screenshot run)
-        var p = Project(name: "Filmfang Demo")
+        var p = Project(name: "Cinera Demo")
         p.media = [sm, pm, lm]
         ts.clips = ts.clips.map { c in var c = c; if c.kind == .video && c.start == 0 { c.grade.nodes[0].gain = Wheel(x: 0.1, y: 0.1, master: 0.05) }; return c }
         p.sequences = [ts]; p.activeSequence = ts.id
-        let pu = ProjectStore.folder.appendingPathComponent("Filmfang Demo.filmfang")
+        let pu = ProjectStore.folder.appendingPathComponent("Cinera Demo.filmfang")
         try ProjectStore.save(p, to: pu)
         let back = try ProjectStore.load(pu)
         check("Project save/load", back.sequences.first?.clips.count == ts.clips.count && back.media.first?.cull?.segments.count == cr.segments.count)
@@ -422,9 +422,9 @@ enum SelfTest {
             check("Premiere XML: one clip per usable part", v == goodN && files == 1 && (a == goodN || !sm.hasAudio) && ins.count == goodN, "video \(v) audio \(a) files \(files) of \(goodN) parts")
         } else { check("Premiere XML parses", false, String(xml.prefix(300))) }
         if let fu = try? CullExport.filmfangProject([sm], name: "Selftest Selects", rate: .r25), let fp = try? ProjectStore.load(fu) {
-            check("Filmfang project from the cull", fp.sequences.first?.clips.filter { $0.kind == .video }.count == goodN, "\(fp.sequences.first?.clips.count ?? -1) clips")
+            check("Cinera project from the cull", fp.sequences.first?.clips.filter { $0.kind == .video }.count == goodN, "\(fp.sequences.first?.clips.count ?? -1) clips")
             try? FileManager.default.removeItem(at: fu)
-        } else { check("Filmfang project from the cull", false) }
+        } else { check("Cinera project from the cull", false) }
         #endif
         // only on a machine without a project of its own (build machine): never replace the editor's last project
         if UserDefaults.standard.string(forKey: "lastProject") == nil { UserDefaults.standard.set(pu.path, forKey: "lastProject") }

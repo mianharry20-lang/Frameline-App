@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import CoreImage
 
-/// The free trial, the same as on Windows: Bildfang runs fully for 7 days from the first start, then asks for
+/// The free trial, the same as on Windows: Editwise runs fully for 7 days from the first start, then asks for
 /// the keys. Works offline. The first-start day is written in several places, each sealed with this Mac's id,
 /// so copying a record from another Mac, editing it or deleting one copy does not restart the trial, and setting
 /// the clock back ends it. The earliest start found wins.
@@ -77,7 +77,7 @@ enum Trial {
     static func message(_ t: Status) -> String {
         if t.phase == .active { return t.daysLeft == 1 ? "Free trial: last day" : "Free trial: \(t.daysLeft) days left" }
         return t.clockBack ? "Your free trial has ended (the Mac's date was set back)."
-                           : "Your 7-day free trial has ended. Buy Bildfang to keep using it: your photos and edits are all kept."
+                           : "Your 7-day free trial has ended. Buy Editwise to keep using it: your photos and edits are all kept."
     }
 
     /// A QR code of the buy link, so the order can be finished on a phone.

@@ -92,7 +92,7 @@ class FFCompositor: NSObject, AVVideoCompositing {
 
     private func render(_ request: AVAsynchronousVideoCompositionRequest) {
         guard let out = request.renderContext.newPixelBuffer() else {
-            request.finish(with: NSError(domain: "Filmfang", code: 1, userInfo: [NSLocalizedDescriptionKey: "No output buffer"])); return
+            request.finish(with: NSError(domain: "Cinera", code: 1, userInfo: [NSLocalizedDescriptionKey: "No output buffer"])); return
         }
         let size = request.renderContext.size
         let e = CGRect(origin: .zero, size: size)

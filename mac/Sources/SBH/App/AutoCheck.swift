@@ -3,7 +3,7 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
-/// `Bildfang --autocheck <folder> <out>`: runs the Auto buttons (Auto WB, Auto Tone, Balance) and Night Mode on
+/// `Editwise --autocheck <folder> <out>`: runs the Auto buttons (Auto WB, Auto Tone, Balance) and Night Mode on
 /// every JPEG in a folder exactly as the Develop screen does (on the screen-size copy, faces found by Vision),
 /// writes a before / after picture of each, and times rendering at full size.
 @MainActor
@@ -12,7 +12,7 @@ enum AutoCheck {
         let e = Engine.shared
         let fm = FileManager.default
         try? fm.createDirectory(atPath: output, withIntermediateDirectories: true)
-        var log = "Bildfang Auto check\n"
+        var log = "Editwise Auto check\n"
         log += "device: \(DeviceProfile.shared.summary)\n\n"
         func say(_ s: String) { print(s); log += s + "\n" }
         func ms(_ t: CFAbsoluteTime) -> Int { Int((CFAbsoluteTimeGetCurrent() - t) * 1000) }

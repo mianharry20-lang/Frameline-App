@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>Filmfang</string>
+	<key>CFBundleExecutable</key><string>Cinera</string>
 	<key>CFBundleIdentifier</key><string>com.shotbyharis.filmfang</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Filmfang</string>
-	<key>CFBundleDisplayName</key><string>Filmfang</string>
+	<key>CFBundleName</key><string>Cinera</string>
+	<key>CFBundleDisplayName</key><string>Cinera</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.3</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>0.4</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
@@ -18,16 +18,16 @@
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>CFBundleDocumentTypes</key>
 	<array><dict>
-		<key>CFBundleTypeName</key><string>Filmfang Project</string>
+		<key>CFBundleTypeName</key><string>Cinera Project</string>
 		<key>CFBundleTypeRole</key><string>Editor</string>
 		<key>LSHandlerRank</key><string>Owner</string>
 		<key>CFBundleTypeExtensions</key><array><string>filmfang</string></array>
 	</dict></array>
 	<key>NSHumanReadableCopyright</key><string>© Haris</string>
-	<key>NSDesktopFolderUsageDescription</key><string>Filmfang opens videos you choose from your Desktop.</string>
-	<key>NSDocumentsFolderUsageDescription</key><string>Filmfang opens videos you choose from Documents.</string>
-	<key>NSDownloadsFolderUsageDescription</key><string>Filmfang opens videos you choose from Downloads.</string>
-	<key>NSRemovableVolumesUsageDescription</key><string>Filmfang opens videos from memory cards and external drives.</string>
-	<key>NSNetworkVolumesUsageDescription</key><string>Filmfang edits videos straight from your NAS.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Cinera opens videos you choose from your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Cinera opens videos you choose from Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Cinera opens videos you choose from Downloads.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Cinera opens videos from memory cards and external drives.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Cinera edits videos straight from your NAS.</string>
 </dict>
 </plist>

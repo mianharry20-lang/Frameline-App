@@ -1,4 +1,4 @@
-name: Filmfang test on latest macOS (VM)
+name: Cinera test on latest macOS (VM)
 
 # GitHub's macOS runners are Apple-silicon virtual machines. This one uses the newest macOS image and runs the
 # engine self-test several times plus the frame-by-frame cull report on the owner's test clips, with timings.
@@ -46,7 +46,7 @@ jobs:
           for i in $(seq 1 $N); do
             echo "=== run $i" | tee -a vm-selftest.txt
             S=$(date +%s)
-            dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/st-$i.txt" > st-$i.log 2>&1 & P=$!
+            dist/Cinera.app/Contents/MacOS/Cinera --selftest "$PWD/st-$i.txt" > st-$i.log 2>&1 & P=$!
             ( sleep 900; kill -9 $P 2>/dev/null ) & W=$!
             wait $P; RC=$?; kill $W 2>/dev/null || true
             echo "exit $RC in $(( $(date +%s) - S )) s" | tee -a vm-selftest.txt
@@ -57,7 +57,7 @@ jobs:
         working-directory: filmfang
         run: |
           S=$(date +%s)
-          dist/Filmfang.app/Contents/MacOS/Filmfang --cull-report "$PWD/testclips" "$PWD/vm-cull-report.txt" > vm-cull.log 2>&1 & P=$!
+          dist/Cinera.app/Contents/MacOS/Cinera --cull-report "$PWD/testclips" "$PWD/vm-cull-report.txt" > vm-cull.log 2>&1 & P=$!
           ( sleep 1500; kill -9 $P 2>/dev/null ) & W=$!
           wait $P || true; kill $W 2>/dev/null || true
           echo "cull report took $(( $(date +%s) - S )) s" | tee -a vm-cull-report.txt
@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=filmfang-vm-test-${{ matrix.os }}
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang – test on ${{ matrix.os }} VM" --notes "Automatic test run." --prerelease --target "$GITHUB_SHA"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Cinera – test on ${{ matrix.os }} VM" --notes "Automatic test run." --prerelease --target "$GITHUB_SHA"
           echo "$GITHUB_SHA" > vm-sha.txt
           for f in vm-sha.txt build.log vm-selftest.txt st-1.txt vm-cull-report.txt vm-cull.log; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || true; }; done
           true

@@ -90,13 +90,13 @@ extension AppState {
             log.check("Add without copying: the photo is in the library", added != nil && addedIDs.count == 1)
             log.check("Add without copying: nothing is copied to this computer", countOriginals() == before, "\(countOriginals() - before) new files in Originals")
             if let p = added {
-                log.check("Add without copying: Bildfang reads the photo where it is", lib.url(for: p).standardizedFileURL.path == src.standardizedFileURL.path && p.linked != nil)
+                log.check("Add without copying: Editwise reads the photo where it is", lib.url(for: p).standardizedFileURL.path == src.standardizedFileURL.path && p.linked != nil)
                 let img = Engine.shared.source(url: lib.url(for: p), isRaw: p.isRaw, maxPixels: 1024, settings: DevelopSettings())
                 log.check("Add without copying: the photo opens and develops", img.map { $0.extent.width > 0 } ?? false)
                 setActive(p.id)
                 _ = await waitFor(10) { self.proxy != nil }
                 log.check("Add without copying: opens in Develop", proxy != nil)
-                // the catalog keeps where the photo is (it must still open after Bildfang restarts)
+                // the catalog keeps where the photo is (it must still open after Editwise restarts)
                 let again = (try? JSONEncoder.sbh.encode(p)).flatMap { try? JSONDecoder.sbh.decode(Photo.self, from: $0) }
                 log.check("Add without copying: the catalog remembers where it is", again?.linked == p.linked && again.map { lib.url(for: $0) == lib.url(for: p) } ?? false)
                 setActive(a.id)
@@ -105,7 +105,7 @@ extension AppState {
                 try? fm.moveItem(at: src, to: moved)
                 log.check("Add without copying: a disconnected folder is noticed", !lib.isAvailable(p))
                 try? fm.moveItem(at: moved, to: src)
-                // removing the photo from Bildfang never deletes the file on the NAS
+                // removing the photo from Editwise never deletes the file on the NAS
                 lib.remove([p.id], deleteFiles: true)
                 log.check("Add without copying: removing it never deletes the original", fm.fileExists(atPath: src.path) && lib.photo(p.id) == nil)
             }

@@ -209,15 +209,20 @@ enum ProjectStore {
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Movies")
         #endif
         let f = u.appendingPathComponent(subfolder, isDirectory: true)
+        // the apps were called Filmfang and Shotfang before: their folder is renamed once, projects stay inside
+        let before = u.appendingPathComponent(subfolder.replacingOccurrences(of: "Cinera", with: "Filmfang")
+            .replacingOccurrences(of: "Trimly", with: "Shotfang"), isDirectory: true)
+        let fm = FileManager.default
+        if before != f, fm.fileExists(atPath: before.path), !fm.fileExists(atPath: f.path) { try? fm.moveItem(at: before, to: f) }
         try? FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
         return f
     }
-    /// "Filmfang Projects" for the editor, "Shotfang Sessions" for the culling app.
-    static var subfolder = "Filmfang Projects"
+    /// "Cinera Projects" for the editor, "Trimly Sessions" for the culling app.
+    static var subfolder = "Cinera Projects"
     /// Where the editor keeps its projects (the culling app saves the timelines it sends to Filmfang there).
     static var editorFolder: URL {
         let keep = subfolder
-        subfolder = "Filmfang Projects"
+        subfolder = "Cinera Projects"
         defer { subfolder = keep }
         return folder
     }

@@ -15,7 +15,7 @@ enum CullReport {
             let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
             let files = ((en?.allObjects as? [URL]) ?? []).filter { exts.contains($0.pathExtension.lowercased()) }
                 .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-            log("Filmfang cull report — \(files.count) clips")
+            log("Cinera cull report — \(files.count) clips")
             var media: [Media] = []
             let t0 = Date()
             for url in files {

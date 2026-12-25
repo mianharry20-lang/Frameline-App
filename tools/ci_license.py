@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-machine helper: lets the automatic tests run a COPY of Bildfang without Haris's private key.
+"""Build-machine helper: lets the automatic tests run a COPY of Editwise without Haris's private key.
 
   prepare <state-dir> <file>...      make a throw-away signing key and product key, and write them into
                                      copies of the app (the real public key / product-key hash are

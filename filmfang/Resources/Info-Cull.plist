@@ -3,24 +3,24 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleExecutable</key><string>Filmfang</string>
+	<key>CFBundleExecutable</key><string>Trimly</string>
 	<key>CFBundleIdentifier</key><string>com.shotbyharis.shotfang</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Shotfang</string>
-	<key>CFBundleDisplayName</key><string>Shotfang</string>
+	<key>CFBundleName</key><string>Trimly</string>
+	<key>CFBundleDisplayName</key><string>Trimly</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.3</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>0.4</string>
+	<key>CFBundleVersion</key><string>2</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key><string>© Haris</string>
-	<key>NSDesktopFolderUsageDescription</key><string>Filmfang opens videos you choose from your Desktop.</string>
-	<key>NSDocumentsFolderUsageDescription</key><string>Filmfang opens videos you choose from Documents.</string>
-	<key>NSDownloadsFolderUsageDescription</key><string>Filmfang opens videos you choose from Downloads.</string>
-	<key>NSRemovableVolumesUsageDescription</key><string>Filmfang opens videos from memory cards and external drives.</string>
-	<key>NSNetworkVolumesUsageDescription</key><string>Filmfang edits videos straight from your NAS.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Cinera opens videos you choose from your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Cinera opens videos you choose from Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Cinera opens videos you choose from Downloads.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Cinera opens videos from memory cards and external drives.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Cinera edits videos straight from your NAS.</string>
 </dict>
 </plist>

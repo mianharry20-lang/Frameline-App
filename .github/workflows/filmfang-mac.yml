@@ -1,4 +1,4 @@
-name: Build Filmfang for Mac
+name: Build Cinera for Mac
 
 on:
   push:
@@ -40,23 +40,23 @@ jobs:
         run: |
           set -o pipefail
           export SWIFT_BACKTRACE=enable=yes,interactive=no,color=no
-          dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest.txt" > selftest.log 2>&1 &
+          dist/Cinera.app/Contents/MacOS/Cinera --selftest "$PWD/selftest.txt" > selftest.log 2>&1 &
           P=$!; ( sleep 900; kill -9 $P 2>/dev/null ) & W=$!
           RC=0; wait $P || RC=$?; kill $W 2>/dev/null || true
           tail -80 selftest.log; echo "exit $RC" | tee -a selftest.log
           if [ "$RC" -gt 1 ]; then
-            lldb --batch -o run -k "bt 40" -k "thread backtrace all" -k quit -- dist/Filmfang.app/Contents/MacOS/Filmfang --selftest "$PWD/selftest2.txt" > crash.txt 2>&1 &
+            lldb --batch -o run -k "bt 40" -k "thread backtrace all" -k quit -- dist/Cinera.app/Contents/MacOS/Cinera --selftest "$PWD/selftest2.txt" > crash.txt 2>&1 &
             P=$!; ( sleep 600; kill -9 $P 2>/dev/null ) & W=$!
             wait $P || true; kill $W 2>/dev/null || true
             grep -n -A60 "stop reason" crash.txt | head -150
           fi
-          sleep 5; for f in ~/Library/Logs/DiagnosticReports/Filmfang*; do [ -f "$f" ] && head -c 60000 "$f" >> crash.txt; done; true
+          sleep 5; for f in ~/Library/Logs/DiagnosticReports/Cinera*; do [ -f "$f" ] && head -c 60000 "$f" >> crash.txt; done; true
       - name: Real footage cull report (owner's test clips)
         if: success()
         continue-on-error: true
         working-directory: filmfang
         run: |
-          dist/Filmfang.app/Contents/MacOS/Filmfang --cull-report "$PWD/testclips" "$PWD/cull-report.txt" "$PWD/selects.mp4" > cull.log 2>&1 &
+          dist/Cinera.app/Contents/MacOS/Cinera --cull-report "$PWD/testclips" "$PWD/cull-report.txt" "$PWD/selects.mp4" > cull.log 2>&1 &
           P=$!; ( sleep 900; kill -9 $P 2>/dev/null ) & W=$!
           RC=0; wait $P || RC=$?; kill $W 2>/dev/null || true
           tail -60 cull.log; echo "exit $RC"
@@ -66,25 +66,25 @@ jobs:
         working-directory: filmfang
         run: |
           mkdir -p shots
-          dist/Filmfang.app/Contents/MacOS/Filmfang --gpu-info --snapshots "$PWD/shots" > shots.log 2>&1 &
+          dist/Cinera.app/Contents/MacOS/Cinera --gpu-info --snapshots "$PWD/shots" > shots.log 2>&1 &
           P=$!; ( sleep 240; kill -9 $P 2>/dev/null ) & W=$!
           wait $P || true; kill $W 2>/dev/null || true
           grep -n -A50 "stop reason" shots.log | head -80 || true
           if ! ls shots/*.png >/dev/null 2>&1; then
             mkdir -p shots_nobg
             defaults delete com.shotbyharis.filmfang lastProject 2>/dev/null || true
-            FILMFANG_SAFE_UI=1 dist/Filmfang.app/Contents/MacOS/Filmfang --snapshots "$PWD/shots" > shots_nobg.log 2>&1 &
+            FILMFANG_SAFE_UI=1 dist/Cinera.app/Contents/MacOS/Cinera --snapshots "$PWD/shots" > shots_nobg.log 2>&1 &
             P=$!; ( sleep 120; kill -9 $P 2>/dev/null ) & W=$!
             wait $P || true; kill $W 2>/dev/null || true; tail -3 shots_nobg.log
           fi
           ls -la shots
-      - name: Screenshot of Shotfang (culls 6 test clips, every frame)
+      - name: Screenshot of Trimly (culls 6 test clips, every frame)
         if: success()
         continue-on-error: true
         working-directory: filmfang
         run: |
           mkdir -p shots
-          FILMFANG_SAFE_UI=1 "dist/Shotfang.app/Contents/MacOS/Filmfang" --snapshots "$PWD/shots" > cullshot.log 2>&1 & P=$!
+          FILMFANG_SAFE_UI=1 "dist/Trimly.app/Contents/MacOS/Trimly" --snapshots "$PWD/shots" > cullshot.log 2>&1 & P=$!
           ( sleep 400; kill -9 $P 2>/dev/null ) & W=$!
           wait $P || true; kill $W 2>/dev/null || true
           tail -5 cullshot.log; ls -la shots
@@ -96,10 +96,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=${{ matrix.tag }}
-          if [ -f "dist/Filmfang-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
+          if [ -f "dist/Cinera-mac.zip" ]; then echo "success ${GITHUB_SHA}" > status.txt; else echo "failure ${GITHUB_SHA}" > status.txt; fi
           touch build.log
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Filmfang for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of Filmfang." --prerelease --target "$GITHUB_SHA"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Cinera for Mac – latest build (${{ matrix.runner }})" --notes "Automatic build of Cinera." --prerelease --target "$GITHUB_SHA"
           gh release upload "$TAG" build.log status.txt --clobber || true
-          if [ -f "dist/Filmfang-mac.zip" ]; then gh release upload "$TAG" "dist/Filmfang-mac.zip" --clobber || true; fi
+          if [ -f "dist/Cinera-mac.zip" ]; then gh release upload "$TAG" "dist/Cinera-mac.zip" --clobber || true; fi
           for f in selftest.txt selftest.log crash.txt cull-report.txt cull.log selects.mp4 shots.log shots_nobg.log shots/*.png; do [ -s "$f" ] && { gh release upload "$TAG" "$f" --clobber || echo "could not upload $f"; }; done
           true

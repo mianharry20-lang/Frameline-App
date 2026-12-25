@@ -1,4 +1,4 @@
--- Reads the lists Blickfang writes to ~/Library/Application Support/Blickfang/Lightroom Inbox and adds the photos
+-- Reads the lists Pickwise writes to ~/Library/Application Support/Blickfang/Lightroom Inbox and adds the photos
 -- to the open catalog. Each list: a "collection<TAB>name" line, then one "path<TAB>flag<TAB>stars" line per photo
 -- (flag 1 = pick, 0 = none, -1 = reject).
 local LrApplication = import 'LrApplication'
@@ -25,7 +25,7 @@ end
 local function importList(file)
 	local lines = readLines(file)
 	LrFileUtils.delete(file)
-	local collName = 'Blickfang picks'
+	local collName = 'Pickwise picks'
 	local items = {}
 	for _, line in ipairs(lines) do
 		local name = line:match('^collection\t(.+)$')
@@ -40,14 +40,14 @@ local function importList(file)
 
 	local catalog = LrApplication.activeCatalog()
 	local collection
-	catalog:withWriteAccessDo('Blickfang collection', function()
+	catalog:withWriteAccessDo('Pickwise collection', function()
 		collection = catalog:createCollection(collName, nil, true)
 	end, { timeout = 30 })
 
 	local added, missing = 0, 0
 	for i = 1, #items, 250 do
-		if #items > 250 then LrDialogs.showBezel(string.format('Blickfang: adding %d–%d of %d…', i, math.min(i + 249, #items), #items), 2) end
-		catalog:withWriteAccessDo('Import from Blickfang', function()
+		if #items > 250 then LrDialogs.showBezel(string.format('Pickwise: adding %d–%d of %d…', i, math.min(i + 249, #items), #items), 2) end
+		catalog:withWriteAccessDo('Import from Pickwise', function()
 			local batch = {}
 			for j = i, math.min(i + 249, #items) do
 				local it = items[j]
@@ -68,7 +68,7 @@ local function importList(file)
 		end, { timeout = 180 })
 	end
 	if collection then catalog:setActiveSources({ collection }) end
-	local msg = string.format('Blickfang: %d photo%s added to “%s”', added, added == 1 and '' or 's', collName)
+	local msg = string.format('Pickwise: %d photo%s added to “%s”', added, added == 1 and '' or 's', collName)
 	if missing > 0 then msg = msg .. string.format(' (%d not found: drive not connected?)', missing) end
 	LrDialogs.showBezel(msg, 4)
 	return added

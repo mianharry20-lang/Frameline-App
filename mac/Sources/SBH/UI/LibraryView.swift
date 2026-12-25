@@ -56,7 +56,7 @@ struct LibrarySidebar: View {
                         // people seen in one photo only are usually guests in the background: listed only when asked
                         let people = showAllPeople ? all : all.filter { $0.1 >= 2 || !$0.0.name.hasPrefix("Person ") }
                         if !all.isEmpty {
-                            Text("Each face is a person Bildfang found. Right-click to name, merge or fix.")
+                            Text("Each face is a person Editwise found. Right-click to name, merge or fix.")
                                 .font(.system(size: 10.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                         }
                         ForEach(people.prefix(60), id: \.0.id) { item in

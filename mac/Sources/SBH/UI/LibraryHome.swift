@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// The app's name as installed (Bildfang, or Blickfang for the culling app).
+/// The app's name as installed (Editwise, or Pickwise for the culling app).
 var appDisplayName: String {
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Bildfang"
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Editwise"
 }
 
 /// Shown when no library is open (first start, or after Close Library), like the start screen of Photoshop or

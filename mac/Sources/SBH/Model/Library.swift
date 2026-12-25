@@ -440,7 +440,7 @@ extension JSONDecoder {
 /// Where libraries can live. Google Drive for desktop mounts at ~/Library/CloudStorage/GoogleDrive-<account>/My Drive.
 enum LibraryLocations {
     #if os(iOS)
-    /// On iPhone the library lives in the app's own folder (Files app › On My iPhone › Bildfang).
+    /// On iPhone the library lives in the app's own folder (Files app › On My iPhone › Editwise).
     static var phone: URL { named(in: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]) }
     #else
     static var googleDrive: URL? {
@@ -459,10 +459,13 @@ enum LibraryLocations {
     }
     #endif
     /// The app was called "SBH - Shot by Haris" before 1.5. A library made then keeps its folder name, so another
-    /// Mac choosing Google Drive still finds the same photos; new libraries are called "Bildfang".
+    /// Mac choosing Google Drive still finds the same photos; new libraries are called "Editwise".
     static func named(in parent: URL) -> URL {
         let old = parent.appendingPathComponent("SBH - Shot by Haris", isDirectory: true)
         if FileManager.default.fileExists(atPath: old.appendingPathComponent("catalog.json").path) { return old }
-        return parent.appendingPathComponent(Edition.isCull ? "Blickfang" : "Bildfang", isDirectory: true)
+        // the apps were called Bildfang and Blickfang before: their default library stays where it is
+        let before = parent.appendingPathComponent(Edition.isCull ? "Blickfang" : "Bildfang", isDirectory: true)
+        if FileManager.default.fileExists(atPath: before.appendingPathComponent("catalog.json").path) { return before }
+        return parent.appendingPathComponent(Edition.isCull ? "Pickwise" : "Editwise", isDirectory: true)
     }
 }
