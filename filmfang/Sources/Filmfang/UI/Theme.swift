@@ -13,20 +13,35 @@ enum FF {
     private static func c(_ hex: UInt32, _ a: Double = 1) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255).opacity(a)
     }
+    /// A colour for dark mode and one for light mode (System, Dark or Light under View › Appearance).
+    private static func ad(_ dark: UInt32, _ light: UInt32, _ a: Double = 1, _ la: Double? = nil) -> Color {
+        func comp(_ h: UInt32) -> (CGFloat, CGFloat, CGFloat) { (CGFloat((h >> 16) & 0xFF) / 255, CGFloat((h >> 8) & 0xFF) / 255, CGFloat(h & 0xFF) / 255) }
+        let d = comp(dark), l = comp(light), al = la ?? a
+        #if os(macOS)
+        return Color(nsColor: NSColor(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: d.0, green: d.1, blue: d.2, alpha: a) : NSColor(srgbRed: l.0, green: l.1, blue: l.2, alpha: al)
+        })
+        #else
+        return Color(uiColor: UIColor { tc in
+            tc.userInterfaceStyle == .light ? UIColor(red: l.0, green: l.1, blue: l.2, alpha: al) : UIColor(red: d.0, green: d.1, blue: d.2, alpha: a)
+        })
+        #endif
+    }
     // Shotfang / Filmfang look: flat dark indigo-grey panels (simple, Premiere-like) with the logo's gradient
     // (violet → blue → mint) for active buttons, selections and kept shots; amber for the playhead.
-    static let night = c(0x121218)
-    static let bgSolid = c(0x15151C)
-    static let bg = c(0x101018, 0.28)            // tint over the moving crystal backdrop
-    static let panel = c(0x1B1B28, 0.55)         // glass: the backdrop shows through
-    static let panel2 = c(0x262636, 0.50)
-    static let header = c(0x22222F, 0.45)
-    static let well = c(0x07070C, 0.60)
-    static let line = Color.white.opacity(0.08)
-    static let glassEdge = Color.white.opacity(0.16)
-    static let text = c(0xE2E2EA)
-    static let dim = c(0x9D9DB0)
-    static let faint = c(0x62627A)
+    static let night = ad(0x121218, 0xEEEEF5)
+    static let bgSolid = ad(0x15151C, 0xF4F4F8)
+    static let bg = ad(0x101018, 0xFFFFFF, 0.28, 0.30)            // tint over the moving crystal backdrop
+    static let panel = ad(0x1B1B28, 0xFFFFFF, 0.55, 0.62)         // glass: the backdrop shows through
+    static let panel2 = ad(0x262636, 0xEFEFF6, 0.50, 0.70)
+    static let header = ad(0x22222F, 0xFFFFFF, 0.45, 0.55)
+    static let well = ad(0x07070C, 0xE3E3EC, 0.60, 0.75)
+    static let line = ad(0xFFFFFF, 0x000000, 0.08, 0.09)
+    static let glassEdge = ad(0xFFFFFF, 0x000000, 0.16, 0.10)
+    static let text = ad(0xE2E2EA, 0x1C1C26)
+    static let dim = ad(0x9D9DB0, 0x5C5C70)
+    static let faint = ad(0x62627A, 0x9A9AAE)
     static let violet = c(0x965AFF)
     static let accent = c(0x2887FF)          // the gradient's blue (solid uses)
     static let accent2 = c(0x5C9EFF)
@@ -46,9 +61,9 @@ enum FF {
     /// Crystal backdrop: slowly drifting glows in the logo's colours (base, glow 1, glow 2, glow 3). The Color page is
     /// calmer so colour can still be judged.
     static func palette(_ p: Page) -> [Color] {
-        let v = c(0x4A2FB0), b = c(0x1F5FC0), m = c(0x1C8F78)
+        let v = ad(0x4A2FB0, 0xC2B2FF), b = ad(0x1F5FC0, 0xA9CBFF), m = ad(0x1C8F78, 0x9FE6D2)
         switch p {
-        case .color: return [night, c(0x2A2448), c(0x1E2A48), c(0x1E3A38)]
+        case .color: return [night, ad(0x2A2448, 0xDCD8EE), ad(0x1E2A48, 0xD6DEEE), ad(0x1E3A38, 0xD5E8E3)]
         case .audio: return [night, m, b, v]
         case .edit: return [night, b, v, m]
         default: return [night, v, b, m]
@@ -466,4 +481,12 @@ struct CrystalTabBar: View {
         .onHover { hover = $0 ? p : (hover == p ? nil : hover) }
         #endif
     }
+}
+
+/// View › Appearance: follow the Mac (System), or always Dark or Light. Viewers stay neutral either way.
+enum FFAppearance: String, CaseIterable, Identifiable {
+    case system = "System", dark = "Dark", light = "Light"
+    var id: String { rawValue }
+    var scheme: ColorScheme? { self == .dark ? .dark : self == .light ? .light : nil }
+    static let key = "ff.appearance"
 }

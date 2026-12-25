@@ -46,6 +46,7 @@ struct FilmfangApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var app = AppState()
     @State private var monitor: Any? = nil
+    @AppStorage(FFAppearance.key) private var appearance = FFAppearance.system.rawValue
 
     var body: some Scene {
         // one window: projects sent from Shotfang (or opened in Finder) go into it instead of opening a second one
@@ -75,6 +76,11 @@ struct FilmfangApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(after: .toolbar) {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(FFAppearance.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Project…") { NewProjectPrompt.ask(app) }.keyboardShortcut("n")
                 Button("Open Project…") { openProjectPanel(app) }.keyboardShortcut("o")

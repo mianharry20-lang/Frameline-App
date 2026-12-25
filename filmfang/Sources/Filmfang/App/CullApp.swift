@@ -18,6 +18,7 @@ final class CullAppDelegate: NSObject, NSApplicationDelegate {
 struct FilmfangCullApp: App {
     @NSApplicationDelegateAdaptor(CullAppDelegate.self) var delegate
     @StateObject private var app = AppState()
+    @AppStorage(FFAppearance.key) private var appearance = FFAppearance.system.rawValue
 
     var body: some Scene {
         Window("Trimly", id: "main") {
@@ -35,6 +36,11 @@ struct FilmfangCullApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(after: .toolbar) {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(FFAppearance.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Session…") { NewProjectPrompt.ask(app) }.keyboardShortcut("n")
                 Button("Open Session…") { openProjectPanel(app) }.keyboardShortcut("o")
@@ -46,6 +52,7 @@ struct FilmfangCullApp: App {
 }
 
 struct CullRoot: View {
+    @AppStorage(FFAppearance.key) private var appearance = FFAppearance.system.rawValue
     @EnvironmentObject var app: AppState
     @State private var showSend = false
 
@@ -57,7 +64,7 @@ struct CullRoot: View {
             CullPage(standalone: true, onSend: { showSend = true })
         }
         .background(ZStack { CrystalBackdrop(page: .media); FF.bg }.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme((FFAppearance(rawValue: appearance) ?? .system).scheme)
         .sheet(isPresented: $showSend) { SendSheet().environmentObject(app) }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for pr in providers {

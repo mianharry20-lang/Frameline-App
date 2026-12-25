@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 
 struct RootView: View {
+    @AppStorage(FFAppearance.key) private var appearance = FFAppearance.system.rawValue
     @EnvironmentObject var app: AppState
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +21,7 @@ struct RootView: View {
             PageBar()
         }
         .background(ZStack { CrystalBackdrop(page: app.page); FF.bg }.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme((FFAppearance(rawValue: appearance) ?? .system).scheme)
         .font(FF.font)
         .foregroundStyle(FF.text)
         .onChange(of: app.page) { _, p in if p == .color { app.updateScopes() } }
