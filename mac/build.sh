@@ -36,9 +36,9 @@ cp Resources/Info-Pickwise.plist "$BAPP/Contents/Info.plist"
 BICON=dist/BAppIcon.iconset
 mkdir -p "$BICON"
 for s in 16 32 128 256 512; do
-  sips -z $s $s Resources/icon-blickfang-1024.png --out "$BICON/icon_${s}x${s}.png" >/dev/null
+  sips -z $s $s Resources/icon-pickwise-1024.png --out "$BICON/icon_${s}x${s}.png" >/dev/null
   d=$((s * 2))
-  sips -z $d $d Resources/icon-blickfang-1024.png --out "$BICON/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $d $d Resources/icon-pickwise-1024.png --out "$BICON/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$BICON" -o "$BAPP/Contents/Resources/AppIcon.icns"
 rm -rf "$BICON"
